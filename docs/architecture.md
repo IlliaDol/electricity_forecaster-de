@@ -1,6 +1,10 @@
 # Architecture — DE-LU electricity price forecaster
 
-Status: design only. No code. This page is the structure to build against; every line of implementation is yours. Visual overview: `docs/architecture.html` (dark-mode HTML).
+Status: implementation starting. Ownership is split between the repo owner (`prices.py`, `model.py`,
+`recommend.py`, `README.template.md` and the product decisions — hand-written and understood cold)
+and the coding agent (`config.py`, `chart.py`, `report.py`, `cli.py`, `forecast.py`, `tests/`, the
+workflow and review comments — owner-reviewed before acceptance). Visual overview:
+`docs/architecture.html` (dark-mode HTML).
 
 ## Problem
 
@@ -193,6 +197,20 @@ pipeline a second way to run. Rejected from B: single-file code, which mixes a l
 into one owner and makes tests import a script; the notebook as the pipeline itself, for the
 reasons under Alternatives.
 
+## Ownership boundary
+
+Commits stay under the owner's identity. The split keeps the explainable core in the owner's hands
+and delegates the shell, tests and automation to the agent.
+
+- **Owner, hand-written and understood cold:** `forecaster/prices.py`, `forecaster/model.py`,
+  `forecaster/recommend.py`, `README.template.md`, the answers to the open questions, and final
+  review/commit of every change.
+- **Agent-written, owner-reviewed before acceptance:** `forecaster/config.py`, `forecaster/chart.py`,
+  `forecaster/report.py`, `forecaster/cli.py`, `forecast.py`, `tests/` (fixture and contract tests),
+  `.github/workflows/daily_forecast.yml`, plus review comments on the owner's core modules.
+- **Rule:** the agent reviews core code but does not edit it; the owner reads, runs and can explain
+  every agent module before merging it.
+
 ## Tradeoffs accepted
 
 - We accept ~7 small modules and a package instead of one script, in exchange for offline-testable
@@ -245,5 +263,7 @@ reasons under Alternatives.
 
 ## Next implementation step
 
-Write `forecaster/config.py` and `forecaster/prices.py`: parsing and validation first against
-`tests/fixtures/price_response.json`, then fetching, day hours, and the complete-days derivation.
+The agent's first slice is on disk: package skeleton, `forecaster/config.py`,
+`tests/fixtures/price_response.json` and failing `tests/test_prices.py`. The owner writes
+`forecaster/prices.py` — parsing, validation, Berlin day hours and complete-days derivation — until
+the contract tests pass; fetching follows with the next agent test batch.

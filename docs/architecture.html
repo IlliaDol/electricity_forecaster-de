@@ -468,7 +468,7 @@
 <div id="viz">
 
   <header class="hero">
-    <div class="eyebrow">Architecture visual · design only · every line of Python is yours</div>
+    <div class="eyebrow">Architecture visual · dark mode · core hand-written, plumbing agent-assisted</div>
     <h1>DE-LU electricity price forecaster</h1>
     <p class="lede">Once a day, unattended, free live day-ahead prices become the cheapest 3-hour window for tomorrow, a SARIMA forecast with a 95&nbsp;% band, and a backtest against a naive baseline — committed back to GitHub as <code>README.md</code> and <code>forecast.png</code>. No manual data, no API key, no notebook required to run.</p>
     <div class="chips">
@@ -737,7 +737,7 @@
           <li><span class="yes">✓</span><span><b>One way per task</b> — one fetch, one complete-days derivation, one window search, one template render.</span></li>
           <li><span class="yes">✓</span><span><b>Callers know least</b> — CI and you run one command; a REPL or notebook asks the pure pieces for plain values.</span></li>
         </ul>
-        <p class="note">Only the fetch operation, the CLI and the entry point are impure. Every piece is small enough to write by hand and test offline.</p>
+        <p class="note">Only the fetch operation, the CLI and the entry point are impure. Every core piece is small enough to write by hand and test offline.</p>
       </div>
       <div class="card shape">
         <div class="shape-head"><span class="shape-name"><span>B</span>Single-script pipeline + notebook lab</span><span class="badge mute">closest contender · lost</span></div>
@@ -838,16 +838,16 @@
 
   <!-- 11 -->
   <section>
-    <div class="sec-head"><span class="sec-num">11</span><h2>Next implementation step</h2><span class="sec-note">your turn</span></div>
+    <div class="sec-head"><span class="sec-num">11</span><h2>Next implementation step</h2><span class="sec-note">owner’s turn</span></div>
     <div class="next">
-      <h2>Write <code>forecaster/config.py</code> and <code>forecaster/prices.py</code> by hand</h2>
-      <p>Parsing and validation first against <code>tests/fixtures/price_response.json</code>, then fetching, Berlin day hours, and the complete-days derivation. <b>Every line of Python is yours</b> — the assistant reviews and verifies, it does not author code.</p>
+      <h2>Owner writes <code>forecaster/prices.py</code>; agent ships the scaffold</h2>
+      <p>Agent slice on disk: package skeleton, <code>forecaster/config.py</code>, <code>tests/fixtures/price_response.json</code> and failing <code>tests/test_prices.py</code>. Parsing, validation, Berlin day hours and complete-days derivation come first — then fetching. <b>Core modules are hand-written and reviewed by the owner</b>; the agent writes shell, tests and CI, and reviews core code without editing it.</p>
     </div>
   </section>
 
   <div class="foot">
     <span>Source: docs/architecture.md @ 30eb773 · this page: docs/architecture.html</span>
-    <span>Design only — no Python written by the assistant</span>
+    <span>Core modules hand-written by owner · shell, tests, CI agent-assisted</span>
     <span>Schematic chart: no real data</span>
     <span>Offline tests: python -m pytest -q</span>
   </div>
