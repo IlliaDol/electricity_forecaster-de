@@ -45,6 +45,21 @@ What a later explorer (REPL or notebook) can do without touching files: import t
 one price series, ask the same pieces for a forecast, a cheapest window, or a backtest, and get
 plain values back — the pure parts never write files and never read the clock.
 
+## What you learn by building it
+
+The build order is also the ARIMA learning path; each step adds one visible part of the repo:
+
+1. Look at the data: one fetched series, resampled to hours and plotted for a week — daily double
+   peak, weekend dip, midday solar trough, the occasional negative price.
+2. Beat the naive baseline first: positional repeat of the last 24 h, scored by the same backtest
+   SARIMA will face.
+3. Plain ARIMA: fit without seasonality and see the residual autocorrelation still spike at 24 h.
+4. SARIMA: add the 24 h seasonal order, read the forecast mean and its 95 % band from the fitted
+   model's own interval.
+5. Honest evaluation: rolling-origin folds that train strictly before each target day, pooled
+   squared errors, naive versus SARIMA on the same hours.
+6. Ship it: CLI, README template, chart, scheduled workflow — tomorrow's README updates itself.
+
 ## Shape
 
 ### Core concepts and their invariants
@@ -148,6 +163,34 @@ repo contents, checkout, Python 3.12 with pip cache, install `requirements.txt`,
 - **README prose lives in the template.** The renderer fills four named placeholders and refuses to
   emit a document with an unfilled one.
 
+## Synthesis decision
+
+Two shapes were sketched before committing to the one above.
+
+**A. Layered pure-core package (chosen).** The seven modules and thin CLI in Shape: settings, the
+time axis and data contract, the statistics, the window decision, the figure, the text, and the
+wiring each have one home; the fetch operation, the CLI and the entry point are the only impure
+pieces.
+
+**B. Single-script pipeline with a notebook lab.** One ~250-line `forecast.py` holding constants,
+fetch, parse, model, window, chart and wording top to bottom; a `notebooks/explore.ipynb` where
+ARIMA orders and residuals are tried interactively; tests importing functions from the script; the
+same README template.
+
+A became the base because it passes the ownership tests. Each piece of state has one owner:
+tunables in config, time and the published-vs-unknown derivation in prices, forecast and backtest
+in model, the window and source rule in recommend, the figure in chart, wording in report, and
+nothing outside the CLI touches the clock or the filesystem. Each task has one way to do it: one
+fetch, one complete-days derivation, one window search, one template render. Callers need to know
+least: CI and the user run one command; a notebook or REPL caller asks the pure pieces for plain
+values.
+
+From B, keep only the notebook idea: an optional `notebooks/` exploration client added after v1,
+outside the package and outside CI, is the right place to try ARIMA ideas without giving the
+pipeline a second way to run. Rejected from B: single-file code, which mixes a layer of concerns
+into one owner and makes tests import a script; the notebook as the pipeline itself, for the
+reasons under Alternatives.
+
 ## Tradeoffs accepted
 
 - We accept ~7 small modules and a package instead of one script, in exchange for offline-testable
@@ -164,14 +207,17 @@ repo contents, checkout, Python 3.12 with pip cache, install `requirements.txt`,
 - We accept no CLI flags in v1 (tunables only in settings), in exchange for one obvious way to run.
 - We accept that `README.md` is overwritten every run; prose that must survive belongs in
   `README.template.md`.
+- We accept shipping no notebook in v1, in exchange for one way to run and a narrow CI surface;
+  the notebook arrives as an optional exploration client once the pipeline is green.
 
 ## Alternatives considered
 
-- **Single `forecast.py` script** (the roadmap's two-file setup). The pieces would be the same
-  operations, but network, modeling, plotting and README strings share one file, tests would import
-  the script, and prose would live in Python. Lost to the package shape; still the closest contender.
+- **Single-script pipeline with a notebook lab** (Shape B in Synthesis). One file to read top to
+  bottom plus an interactive place to learn ARIMA, but network, modeling, plotting and wording
+  share one owner and tests import a script. Lost to the package; its notebook survives as an
+  optional exploration client.
 - **Notebook pipeline** (`analysis.ipynb` run by papermill in CI). Lost: noisy git diffs, harder to
-  unit-test, extra CI dependency. A notebook can still be added later as an exploration client.
+  unit-test, extra CI dependency.
 - **Stage pipeline with a mutable shared run context** threaded through fetch → model → render →
   publish. Lost: implicit ordering and shared mutable state for what is a linear ten-step flow;
   explicit wiring in the CLI stays traceable.
