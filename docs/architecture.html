@@ -1,0 +1,857 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DE-LU electricity price forecaster — architecture at a glance</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --background: #0a0f18;
+    --foreground: #e6edf6;
+    --card: #101827;
+    --card-foreground: #e6edf6;
+    --popover: #101827;
+    --popover-foreground: #e6edf6;
+    --primary: #5b9bff;
+    --primary-foreground: #07101f;
+    --secondary: #182235;
+    --secondary-foreground: #e6edf6;
+    --muted: #162033;
+    --muted-foreground: #93a4bc;
+    --accent: #a78bfa;
+    --accent-foreground: #0a0f18;
+    --destructive: #ff6b6b;
+    --destructive-foreground: #1f0606;
+    --border: #243149;
+    --input: #243149;
+    --ring: #5b9bff;
+    --info: #5db0ff;
+    --success: #3dd68c;
+    --warning: #eab354;
+    --chart-1: #5b9bff;
+    --chart-2: #38bdf8;
+    --chart-3: #a78bfa;
+    --chart-4: #f0b35e;
+    --chart-5: #f472b6;
+    --chart-6: #4ade80;
+    --code-background: #0d1524;
+    --radius: 10px;
+    --ink-muted: var(--muted-foreground, color-mix(in srgb, var(--foreground) 62%, transparent));
+    --tint: color-mix(in srgb, var(--foreground) 5%, transparent);
+    --hair: color-mix(in srgb, var(--border) 72%, transparent);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    color: var(--foreground);
+    font-family: var(--font-sans, ui-sans-serif, system-ui, "Segoe UI", sans-serif);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  #viz { display: flex; flex-direction: column; gap: 36px; width: 100%; }
+  code, .mono {
+    font-family: var(--font-mono, ui-monospace, "Cascadia Code", Consolas, monospace);
+    font-size: 0.92em;
+  }
+  code {
+    background: var(--code-background, var(--tint));
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  h1, h2, h3, p { margin: 0; }
+
+  .hero { display: flex; flex-direction: column; gap: 8px; }
+  .eyebrow {
+    font-size: 10.5px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    font-weight: 650;
+    color: var(--ink-muted);
+  }
+  h1 {
+    font-size: 27px;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    font-weight: 680;
+  }
+  .lede { font-size: 13.5px; color: var(--ink-muted); max-width: 74ch; line-height: 1.55; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
+  .chip {
+    font-size: 11px;
+    color: var(--ink-muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px 10px;
+    background: var(--tint);
+    white-space: nowrap;
+  }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 9px; }
+  .stat {
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 11px 12px;
+    background: var(--card);
+    min-width: 0;
+  }
+  .stat-v {
+    font-family: var(--font-mono, monospace);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .stat-k { font-size: 10.5px; color: var(--ink-muted); margin-top: 3px; line-height: 1.35; }
+
+  section { display: flex; flex-direction: column; gap: 12px; }
+  .sec-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+  .sec-num {
+    font-family: var(--font-mono, monospace);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    letter-spacing: 0.04em;
+  }
+  h2 { font-size: 17px; font-weight: 660; letter-spacing: -0.015em; line-height: 1.25; }
+  .sec-note { font-size: 11px; color: var(--ink-muted); margin-left: auto; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 16px;
+    min-width: 0;
+  }
+  .note { font-size: 12px; color: var(--ink-muted); line-height: 1.5; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+    line-height: 1.5;
+  }
+  .badge.ok {
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 13%, transparent);
+    border-color: color-mix(in srgb, var(--success) 35%, transparent);
+  }
+  .badge.info {
+    color: var(--info);
+    background: color-mix(in srgb, var(--info) 13%, transparent);
+    border-color: color-mix(in srgb, var(--info) 35%, transparent);
+  }
+  .badge.warn {
+    color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 13%, transparent);
+    border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+  }
+  .badge.hot {
+    color: var(--destructive);
+    background: color-mix(in srgb, var(--destructive) 12%, transparent);
+    border-color: color-mix(in srgb, var(--destructive) 35%, transparent);
+  }
+  .badge.mute {
+    color: var(--ink-muted);
+    background: var(--tint);
+    border-color: var(--border);
+  }
+
+  .cmds { display: flex; flex-direction: column; gap: 5px; }
+  .cmd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; font-size: 12px; color: var(--ink-muted); }
+  .cmd code { color: var(--foreground); font-weight: 600; }
+
+  /* data flow */
+  .flow { list-style: none; margin: 0; padding: 2px 0 0; display: flex; flex-direction: column; }
+  .step {
+    position: relative;
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 12px;
+    padding: 11px 0;
+    align-items: start;
+  }
+  .step:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    left: 14px;
+    top: 40px;
+    bottom: -10px;
+    width: 2px;
+    background: var(--border);
+  }
+  .step-n {
+    position: relative;
+    z-index: 1;
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-mono, monospace);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--c, var(--foreground));
+    background: color-mix(in srgb, var(--c, var(--foreground)) 12%, var(--card));
+    border: 1.5px solid color-mix(in srgb, var(--c, var(--border)) 55%, var(--border));
+  }
+  .step-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-top: 3px; }
+  .step h3 { font-size: 13.5px; font-weight: 650; line-height: 1.35; }
+  .step p { font-size: 12.4px; color: var(--ink-muted); line-height: 1.5; }
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+  .tag {
+    font-family: var(--font-mono, monospace);
+    font-size: 10px;
+    color: var(--ink-muted);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1px 6px;
+    background: var(--tint);
+    white-space: nowrap;
+  }
+
+  /* outputs */
+  .out-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; align-items: start; }
+  .chart-svg { display: block; width: 100%; height: 232px; }
+  .chart-svg .grid { stroke: var(--border); stroke-width: 1; opacity: 0.55; }
+  .chart-svg .axis { stroke: var(--border); stroke-width: 1.5; }
+  .chart-svg .rule { stroke: var(--ink-muted); stroke-width: 1; stroke-dasharray: 2 4; opacity: 0.55; }
+  .chart-svg .hist { fill: none; stroke: var(--info); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart-svg .fc { fill: none; stroke: var(--warning); stroke-width: 2.2; stroke-dasharray: 5 4; stroke-linejoin: round; stroke-linecap: round; }
+  .chart-svg .band { fill: color-mix(in srgb, var(--warning) 22%, transparent); stroke: none; }
+  .chart-svg .win { fill: color-mix(in srgb, var(--success) 16%, transparent); stroke: var(--success); stroke-width: 1.2; stroke-dasharray: 3 3; }
+  .chart-svg text { font-family: var(--font-mono, monospace); font-size: 10px; fill: var(--ink-muted); }
+  .chart-svg .winlabel { fill: var(--success); font-weight: 700; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11px; color: var(--ink-muted); margin-top: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
+  .sw-line-real { height: 3px; background: var(--info); border-radius: 2px; }
+  .sw-line-fc { height: 0; border-top: 3px dashed var(--warning); background: none; }
+  .sw-band { background: color-mix(in srgb, var(--warning) 22%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent); }
+  .sw-win { background: color-mix(in srgb, var(--success) 16%, transparent); border: 1px dashed var(--success); }
+  .readme-title { font-family: var(--font-mono, monospace); font-size: 12px; font-weight: 700; margin-bottom: 9px; }
+  .readme-title span { font-weight: 400; color: var(--ink-muted); }
+  ul.checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  ul.checklist li { font-size: 12.2px; line-height: 1.5; color: var(--ink-muted); display: grid; grid-template-columns: 15px 1fr; gap: 5px; }
+  ul.checklist li::before { content: "→"; color: var(--ink-muted); font-size: 11px; line-height: 1.7; }
+  ul.checklist b { color: var(--foreground); font-weight: 600; }
+
+  /* published vs unknown */
+  .scenarios { display: grid; grid-template-columns: 1fr; gap: 12px; align-items: stretch; }
+  .scenario { display: flex; flex-direction: column; gap: 10px; }
+  .scenario-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .scenario-title { font-size: 13px; font-weight: 650; }
+  .days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .day {
+    border-radius: 8px;
+    padding: 9px 9px 8px;
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 108px;
+    min-width: 0;
+  }
+  .day-name { font-size: 11.5px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.3; }
+  .day-state { font-family: var(--font-mono, monospace); font-size: 10px; font-weight: 700; letter-spacing: 0.04em; }
+  .day-meta { font-size: 10.5px; color: var(--ink-muted); line-height: 1.4; margin-top: auto; }
+  .day.real { background: color-mix(in srgb, var(--info) 10%, var(--card)); border-color: color-mix(in srgb, var(--info) 35%, var(--border)); }
+  .day.real .day-state { color: var(--info); }
+  .day.fc { background: color-mix(in srgb, var(--warning) 9%, var(--card)); border-color: color-mix(in srgb, var(--warning) 48%, var(--border)); border-style: dashed; }
+  .day.fc .day-state { color: var(--warning); }
+  .day.beyond { border-style: dashed; color: var(--ink-muted); background: transparent; }
+  .day.beyond .day-meta { color: var(--ink-muted); }
+  .rule-line {
+    font-size: 12.5px;
+    line-height: 1.5;
+    padding: 11px 14px;
+    border-radius: var(--radius, 10px);
+    border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
+    background: color-mix(in srgb, var(--accent) 7%, var(--card));
+  }
+  .rule-line b { font-weight: 650; }
+
+  /* facts */
+  .kv {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 4px 12px;
+    padding: 9px 0;
+    border-top: 1px solid var(--hair);
+    font-size: 12.2px;
+    line-height: 1.5;
+  }
+  .kv:first-child { border-top: 0; padding-top: 0; }
+  .kv:last-child { padding-bottom: 0; }
+  .kv .k {
+    font-family: var(--font-mono, monospace);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    padding-top: 2px;
+  }
+  .kv .v { min-width: 0; overflow-wrap: anywhere; }
+  .kv .v code { white-space: normal; }
+
+  /* repo + modules */
+  .tree {
+    margin: 0;
+    overflow-x: auto;
+    font-family: var(--font-mono, monospace);
+    font-size: 11.3px;
+    line-height: 1.68;
+    white-space: pre;
+    color: var(--foreground);
+  }
+  .mods { display: grid; grid-template-columns: repeat(auto-fit, minmax(228px, 1fr)); gap: 10px; }
+  .mod {
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    background: var(--card);
+    padding: 12px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .mod-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+  .mod-name { font-family: var(--font-mono, monospace); font-size: 11.5px; font-weight: 700; }
+  .mod p { font-size: 11.8px; line-height: 1.52; color: var(--ink-muted); }
+  .mod p b { color: var(--foreground); font-weight: 600; }
+
+  /* table */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius, 10px); background: var(--card); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.2px; min-width: 570px; }
+  th {
+    text-align: left;
+    font-size: 9.5px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    font-weight: 650;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td { padding: 9px 14px; border-bottom: 1px solid var(--hair); vertical-align: top; line-height: 1.45; }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 650; white-space: nowrap; }
+  td.muted { color: var(--ink-muted); }
+
+  /* shapes */
+  .shapes { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; align-items: stretch; }
+  .shape { display: flex; flex-direction: column; gap: 10px; }
+  .shape.chosen {
+    border-color: color-mix(in srgb, var(--success) 55%, var(--border));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--success) 22%, transparent);
+  }
+  .shape-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .shape-name { font-size: 13px; font-weight: 660; }
+  .shape-name span { font-family: var(--font-mono, monospace); color: var(--ink-muted); font-weight: 700; margin-right: 5px; }
+  .mini { display: flex; flex-wrap: wrap; gap: 5px; }
+  .mini span {
+    font-family: var(--font-mono, monospace);
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--tint);
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+  .mini span.em { color: var(--foreground); border-color: color-mix(in srgb, var(--foreground) 25%, var(--border)); }
+  .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+  .checks li { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 5px; font-size: 11.8px; line-height: 1.45; color: var(--ink-muted); }
+  .checks li b { color: var(--foreground); font-weight: 600; }
+  .checks .yes { color: var(--success); font-weight: 700; }
+  .checks .no { color: var(--destructive); font-weight: 700; }
+  .verdict {
+    font-size: 12.5px;
+    line-height: 1.55;
+    padding: 12px 15px;
+    border-radius: var(--radius, 10px);
+    border: 1px solid color-mix(in srgb, var(--success) 38%, var(--border));
+    background: color-mix(in srgb, var(--success) 6%, var(--card));
+  }
+  .verdict b { font-weight: 660; }
+
+  /* decisions */
+  .decisions { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 9px; }
+  .decision {
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    background: var(--card);
+    padding: 11px 13px;
+    font-size: 11.8px;
+    line-height: 1.5;
+    color: var(--ink-muted);
+  }
+  .decision b { display: block; color: var(--foreground); font-weight: 650; font-size: 12px; margin-bottom: 2px; }
+
+  /* learning */
+  .learn { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .lcard {
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--c, var(--border));
+    border-radius: var(--radius, 10px);
+    background: var(--card);
+    padding: 12px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .lnum { font-family: var(--font-mono, monospace); font-size: 10.5px; font-weight: 700; color: var(--c, var(--ink-muted)); }
+  .lcard h3 { font-size: 12.5px; font-weight: 660; line-height: 1.35; }
+  .lcard p { font-size: 11.5px; color: var(--ink-muted); line-height: 1.5; }
+
+  /* tradeoffs + alternatives */
+  .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; align-items: start; }
+  .col-title { font-size: 12.5px; font-weight: 660; margin-bottom: 9px; }
+  ul.tight { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+  ul.tight li { position: relative; padding-left: 13px; font-size: 11.8px; line-height: 1.5; color: var(--ink-muted); }
+  ul.tight li::before { content: ""; position: absolute; left: 2px; top: 6.5px; width: 4px; height: 4px; border-radius: 50%; background: color-mix(in srgb, var(--foreground) 35%, transparent); }
+  ul.tight li b { color: var(--foreground); font-weight: 600; }
+
+  /* open questions */
+  .oq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 10px; align-items: start; }
+  .oq {
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--warning);
+    border-radius: var(--radius, 10px);
+    background: var(--card);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .oq.decide { border-left-color: var(--info); }
+  .oq.risk { border-left-color: var(--destructive); }
+  .oq-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .oq h3 { font-size: 12.8px; font-weight: 660; line-height: 1.35; }
+  .oq p { font-size: 11.8px; color: var(--ink-muted); line-height: 1.5; }
+
+  .next {
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+    background: color-mix(in srgb, var(--accent) 7%, var(--card));
+    border-radius: var(--radius, 10px);
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .next h2 { font-size: 16px; }
+  .next p { font-size: 12.8px; color: var(--ink-muted); line-height: 1.55; }
+  .next b { color: var(--foreground); font-weight: 640; }
+
+  .foot { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 10.8px; color: var(--ink-muted); line-height: 1.5; }
+
+  @media (max-width: 460px) {
+    h1 { font-size: 23px; }
+    .days { grid-template-columns: 1fr; }
+    .day { min-height: 0; }
+    .kv { grid-template-columns: 72px minmax(0, 1fr); }
+    .sec-note { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div id="viz">
+
+  <header class="hero">
+    <div class="eyebrow">Architecture visual · design only · every line of Python is yours</div>
+    <h1>DE-LU electricity price forecaster</h1>
+    <p class="lede">Once a day, unattended, free live day-ahead prices become the cheapest 3-hour window for tomorrow, a SARIMA forecast with a 95&nbsp;% band, and a backtest against a naive baseline — committed back to GitHub as <code>README.md</code> and <code>forecast.png</code>. No manual data, no API key, no notebook required to run.</p>
+    <div class="chips">
+      <span class="chip">Energy-Charts API · no key</span>
+      <span class="chip">15-min → hourly · Europe/Berlin</span>
+      <span class="chip">SARIMA (1,1,1)(1,1,1,24)</span>
+      <span class="chip">GitHub Actions cron <span class="mono">0 17 * * *</span> UTC</span>
+      <span class="chip">ct/kWh · 60-day history</span>
+      <span class="chip">source: <span class="mono">docs/architecture.md</span> @ <span class="mono">30eb773</span></span>
+    </div>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-v">1</div><div class="stat-k">command to run<br><span class="mono">python forecast.py</span></div></div>
+    <div class="stat"><div class="stat-v">8</div><div class="stat-k">Python files<br>entry + 7 package modules</div></div>
+    <div class="stat"><div class="stat-v">0</div><div class="stat-k">API keys<br>public Energy-Charts endpoint</div></div>
+    <div class="stat"><div class="stat-v">6</div><div class="stat-k">SARIMA fits per run<br>5 backtest folds + live forecast</div></div>
+    <div class="stat"><div class="stat-v">2</div><div class="stat-k">generated artifacts<br><span class="mono">README.md</span> + <span class="mono">forecast.png</span></div></div>
+    <div class="stat"><div class="stat-v">1 h</div><div class="stat-k">target grid<br>from 15-min API data</div></div>
+  </div>
+
+  <!-- 01 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">01</span><h2>The daily run</h2><span class="sec-note">one linear flow · outputs last</span></div>
+    <div class="cmds">
+      <div class="cmd"><code>python forecast.py</code><span>fetch → model → overwrite <code>forecast.png</code> + <code>README.md</code> → print recommendation. The only command CI and you need.</span></div>
+      <div class="cmd"><code>python -m pytest -q</code><span>offline test suite · no network</span></div>
+    </div>
+    <div class="card">
+      <ol class="flow">
+        <li class="step" style="--c: var(--chart-1)">
+          <span class="step-n">1</span>
+          <div class="step-body">
+            <h3>Read the clock once</h3>
+            <p>Now in Europe/Berlin time. The only clock read in the whole run.</p>
+            <div class="tags"><span class="tag">cli.py</span></div>
+          </div>
+        </li>
+        <li class="step" style="--c: var(--chart-2)">
+          <span class="step-n">2</span>
+          <div class="step-body">
+            <h3>Fetch 60 Berlin days, ending tomorrow</h3>
+            <p>Both dates inclusive, as the API defines them. Parsing validates keys, equal lengths, unit and the deprecated flag; divides EUR/MWh by 10 to ct/kWh; resamples 15-minute points to hourly in UTC; converts to Europe/Berlin hour-start; refuses gaps or NaNs.</p>
+            <div class="tags"><span class="tag">prices.py · network</span><span class="tag">DataError</span></div>
+          </div>
+        </li>
+        <li class="step" style="--c: var(--chart-2)">
+          <span class="step-n">3</span>
+          <div class="step-body">
+            <h3>Derive what is real</h3>
+            <p>The contiguous run of fully published Berlin days at the tail of the series; its last day is “covered”. Nothing else decides what is real or what is missing.</p>
+            <div class="tags"><span class="tag">prices.py</span></div>
+          </div>
+        </li>
+        <li class="step" style="--c: var(--chart-3)">
+          <span class="step-n">4</span>
+          <div class="step-body">
+            <h3>Forecast the first unpublished day</h3>
+            <p>Forecast day = day after covered. Train strictly before it; predict that day’s own hour count (23, 24 or 25). The returned forecast index must match those hours or the run fails. Mean, lower and upper band are aligned on one index, with lower ≤ mean ≤ upper checked at creation.</p>
+            <div class="tags"><span class="tag">model.py · SARIMA</span><span class="tag">ModelSpec</span></div>
+          </div>
+        </li>
+        <li class="step" style="--c: var(--chart-3)">
+          <span class="step-n">5</span>
+          <div class="step-body">
+            <h3>Backtest the last N complete days</h3>
+            <p>For each target day, train strictly before it, score the naive baseline (positional repeat of the last 24 h) and SARIMA on the same published hours, pool squared errors into one RMSE per model. Fewer than folds + 14 complete days is an error.</p>
+            <div class="tags"><span class="tag">model.py</span><span class="tag">rolling origin · no leakage</span></div>
+          </div>
+        </li>
+        <li class="step" style="--c: var(--chart-4)">
+          <span class="step-n">6</span>
+          <div class="step-body">
+            <h3>Recommend the cheapest 3-hour window for tomorrow</h3>
+            <p>If every hour of tomorrow is published → search tomorrow’s prices; source = day-ahead. Otherwise use the forecast for tomorrow; source = forecast. Ties go to the earliest window. If neither covers tomorrow’s hours → fail.</p>
+            <div class="tags"><span class="tag">recommend.py</span><span class="tag">Window(start inclusive, end exclusive)</span></div>
+          </div>
+        </li>
+        <li class="step" style="--c: var(--chart-5)">
+          <span class="step-n">7</span>
+          <div class="step-body">
+            <h3>Write outputs — only after everything succeeded</h3>
+            <p>Build the figure and render <code>README.md</code> from <code>README.template.md</code>, refusing any leftover placeholder. Save both to the repo root (independent of working directory), print the recommendation, exit 0. Expected API or data errors → one message and exit 1, previous README and chart untouched.</p>
+            <div class="tags"><span class="tag">chart.py</span><span class="tag">report.py</span><span class="tag">cli.py</span></div>
+          </div>
+        </li>
+      </ol>
+    </div>
+    <p class="note">A later explorer (REPL or notebook) can import the package, fetch one price series, ask the same pieces for a forecast, a cheapest window, or a backtest, and get plain values back — the pure parts never write files and never read the clock.</p>
+
+    <div class="out-grid">
+      <div class="card">
+        <div class="readme-title">forecast.png <span>— schematic, not real data</span></div>
+        <svg class="chart-svg" viewBox="0 0 680 220" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Schematic: 48 hours of published prices, then a 24-hour SARIMA forecast with 95 percent band and a shaded recommended 3-hour window">
+          <line class="grid" x1="24" y1="60" x2="664" y2="60"/>
+          <line class="grid" x1="24" y1="100" x2="664" y2="100"/>
+          <line class="grid" x1="24" y1="140" x2="664" y2="140"/>
+          <line class="grid" x1="24" y1="180" x2="664" y2="180"/>
+          <rect class="win" x="245" y="28" width="26.1" height="156" rx="3"/>
+          <text class="winlabel" x="258" y="22" text-anchor="middle">3 h window</text>
+          <polygon class="band" points="444.0,96.9 453.4,119.8 462.8,140.5 472.2,154.9 481.6,160.2 491.0,155.2 500.3,140.9 509.7,120.1 519.1,96.8 528.5,75.0 537.9,58.1 547.3,47.8 556.7,44.1 566.1,45.3 575.5,48.7 584.9,51.5 594.3,51.5 603.7,47.9 613.0,41.7 622.4,35.1 631.8,31.1 641.2,32.4 650.6,40.8 660.0,56.4 660.0,108.1 650.6,90.9 641.2,80.8 631.8,77.9 622.4,80.3 613.0,85.3 603.7,89.8 594.3,91.7 584.9,90.1 575.5,85.7 566.1,80.6 556.7,77.8 547.3,79.8 537.9,88.5 528.5,103.8 519.1,123.9 509.7,145.6 500.3,164.8 491.0,177.4 481.6,180.8 472.2,173.9 462.8,157.8 453.4,135.5 444.0,111.0"/>
+          <line class="rule" x1="440" y1="30" x2="440" y2="190"/>
+          <polyline class="hist" points="28.0,107.4 36.7,131.2 45.4,152.6 54.0,167.9 62.7,174.0 71.4,169.8 80.1,156.4 88.8,136.4 97.4,113.9 106.1,92.9 114.8,76.8 123.5,67.3 132.2,64.4 140.9,66.5 149.5,70.7 158.2,74.3 166.9,75.1 175.6,72.4 184.3,67.0 192.9,61.2 201.6,58.0 210.3,60.1 219.0,69.4 227.7,85.7 236.3,107.4 245.0,131.2 253.7,152.6 262.4,167.9 271.1,174.0 279.7,169.8 288.4,156.4 297.1,136.4 305.8,113.9 314.5,92.9 323.1,76.8 331.8,67.3 340.5,64.4 349.2,66.5 357.9,70.7 366.6,74.3 375.2,75.1 383.9,72.4 392.6,67.0 401.3,61.2 410.0,58.0 418.6,60.1 427.3,69.4 436.0,85.7"/>
+          <polyline class="fc" points="444.0,103.9 453.4,127.6 462.8,149.1 472.2,164.4 481.6,170.5 491.0,166.3 500.3,152.8 509.7,132.9 519.1,110.4 528.5,89.4 537.9,73.3 547.3,63.8 556.7,60.9 566.1,63.0 575.5,67.2 584.9,70.8 594.3,71.6 603.7,68.9 613.0,63.5 622.4,57.7 631.8,54.5 641.2,56.6 650.6,65.8 660.0,82.2"/>
+          <line class="axis" x1="24" y1="190" x2="664" y2="190"/>
+          <text x="28" y="207">−48 h</text>
+          <text x="440" y="207" text-anchor="middle">now</text>
+          <text x="660" y="207" text-anchor="end">+24 h</text>
+        </svg>
+        <div class="legend">
+          <span><i class="sw sw-line-real"></i>published prices · last 48 h</span>
+          <span><i class="sw sw-line-fc"></i>SARIMA mean · 24 h</span>
+          <span><i class="sw sw-band"></i>95 % band</span>
+          <span><i class="sw sw-win"></i>recommended 3 h window</span>
+        </div>
+        <p class="note" style="margin-top:8px">The real chart is built by <code>chart.py</code>; the CLI saves it.</p>
+      </div>
+      <div class="card">
+        <div class="readme-title">README.md <span>— regenerated every run</span></div>
+        <ul class="checklist">
+          <li><span><b>Recommendation line</b>: day, cheapest 3-hour window, average ct/kWh, and whether it rests on published prices or the forecast.</span></li>
+          <li><span><b>Backtest table</b>: naive vs SARIMA RMSE on the same target hours, plus folds and hours evaluated.</span></li>
+          <li><span><b>forecast.png</b>: last 48 h published, 24 h SARIMA mean and band, recommended window shaded.</span></li>
+          <li><span><b>Template contract</b>: fills <code>updated_at</code>, <code>recommendation</code>, <code>backtest_table</code>, <code>forecast_day</code>; refuses to emit if one remains.</span></li>
+          <li><span><b>Prose stays in <code>README.template.md</code></b> — editable without touching Python; anything not in the template is overwritten.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">02</span><h2>Published vs unknown — the load-bearing insight</h2><span class="sec-note">derived from the data, never assumed</span></div>
+    <div class="rule-line">At 18:00 CET the day-ahead auction has already published <b>tomorrow</b> through 23:45. The next genuinely unknown 24 h is the <b>day after tomorrow</b>. “Last 24 rows = tomorrow” is wrong half the day — so the published tail is derived and the same code path handles both cases.</div>
+    <div class="scenarios">
+      <div class="card scenario">
+        <div class="scenario-head"><span class="scenario-title">Normal run · after the auction</span><span class="badge ok">18:00 CET</span></div>
+        <div class="days">
+          <div class="day real"><span class="day-name">Today</span><span class="day-state">PUBLISHED</span><span class="day-meta">real prices · history</span></div>
+          <div class="day real"><span class="day-name">Tomorrow</span><span class="day-state">PUBLISHED</span><span class="day-meta">→ recommendation for tomorrow · source: day-ahead</span></div>
+          <div class="day fc"><span class="day-name">Day after tomorrow</span><span class="day-state">UNKNOWN</span><span class="day-meta">→ SARIMA forecast + 95 % band (chart)</span></div>
+        </div>
+        <p class="note">Covered = tomorrow. The forecast targets the day after tomorrow, contiguous with published history on the chart. The recommendation is a real published-price read.</p>
+      </div>
+      <div class="card scenario">
+        <div class="scenario-head"><span class="scenario-title">Morning / pre-auction run</span><span class="badge warn">before ~13:00 CET</span></div>
+        <div class="days">
+          <div class="day real"><span class="day-name">Today</span><span class="day-state">PUBLISHED</span><span class="day-meta">real prices · history</span></div>
+          <div class="day fc"><span class="day-name">Tomorrow</span><span class="day-state">NOT YET</span><span class="day-meta">→ forecast for tomorrow · also the recommendation (source: forecast)</span></div>
+          <div class="day beyond"><span class="day-name">Day after tomorrow</span><span class="day-state">BEYOND</span><span class="day-meta">not needed this run</span></div>
+        </div>
+        <p class="note">Covered = today. The forecast day is tomorrow and the forecast itself is the recommendation. Same flow, no special case.</p>
+      </div>
+    </div>
+    <p class="note">Every full Berlin day has its own hour count — 23, 24 or 25 — and a forecast must match that day’s own hours. The backtest always targets complete days before the forecast day, never the day being recommended.</p>
+  </section>
+
+  <!-- 03 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">03</span><h2>Source contract — verified live 2026-12-20</h2><span class="sec-note">the only external runtime dependency</span></div>
+    <div class="card">
+      <div class="kv"><span class="k">Endpoint</span><span class="v"><code>GET https://api.energy-charts.info/price?bzn=DE-LU&amp;start=YYYY-MM-DD&amp;end=YYYY-MM-DD</code> — no API key. Response carries <code>unix_seconds</code>, <code>price</code>, <code>unit</code> (<code>"EUR / MWh"</code>), <code>deprecated</code>, <code>license_info</code>.</span></div>
+      <div class="kv"><span class="k">Resolution</span><span class="v">15-minute, not hourly — 96 points on a normal Berlin day, 100 on the October fall-back day, 92 on the spring-forward day. Resampled to hourly in UTC, then converted to Europe/Berlin hour-start. EUR/MWh is divided by 10 once, in parsing, to ct/kWh.</span></div>
+      <div class="kv"><span class="k">Dates</span><span class="v"><code>start</code> and <code>end</code> are Europe/Berlin calendar dates, <b>both inclusive</b>; <code>end</code> may be in the future. Day boundaries align to Berlin midnight.</span></div>
+      <div class="kv"><span class="k">Values</span><span class="v">Can be negative. 60 days held zero nulls and no gaps. Sorting, uniqueness, no gaps and no NaNs are enforced at the parse boundary.</span></div>
+      <div class="kv"><span class="k">Tail</span><span class="v">The end of the response is <b>already-published tomorrow</b> at 18:00 CET; the next genuinely unknown 24 h is the day after tomorrow.</span></div>
+      <div class="kv"><span class="k">Risk</span><span class="v">API timed out intermittently (<span class="mono">ConnectTimeout</span>) from this machine during design. Behavior when <code>end</code> is past the last published slot was not verified. Planned shape: timeout + status check on fetch, complete-days derivation tolerates missing or partial tails by falling back to the forecast; a gap in the middle of history fails the run.</span></div>
+    </div>
+  </section>
+
+  <!-- 04 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">04</span><h2>Repo layout &amp; module ownership</h2><span class="sec-note">validate at the boundary · trust inside · pure core, thin shell</span></div>
+    <div class="card">
+<pre class="tree">electricity_forecaster-de/
+├── forecast.py                 entry point: python forecast.py → cli
+├── README.template.md          hand-written prose + 4 named placeholders
+├── README.md                   GENERATED every run — never hand-edit
+├── forecast.png                GENERATED every run
+├── requirements.txt            requests, pandas, numpy, statsmodels, matplotlib, pytest
+├── forecaster/
+│   ├── __init__.py
+│   ├── config.py               tunables only — one owner of every constant
+│   ├── prices.py               time axis + data contract · the only network
+│   ├── model.py                naive, SARIMA, backtest · no I/O
+│   ├── recommend.py            window + source rule · no I/O
+│   ├── chart.py                matplotlib figure · no I/O
+│   ├── report.py               markdown text · no I/O
+│   └── cli.py                  wiring only: clock → fetch → model → recommend → files
+├── tests/
+│   ├── fixtures/price_response.json     trimmed real payload (a few hours, 15-min)
+│   ├── test_prices.py          validation, unit, lengths, timezone, DST day
+│   ├── test_model.py           naive mapping, forecast invariants, small-spec backtest
+│   ├── test_recommend.py       cheapest window, tie-break, day-ahead vs forecast source
+│   └── test_report.py          placeholders filled, leftover placeholder refused
+├── .github/workflows/daily_forecast.yml
+├── .gitignore
+└── docs/
+    ├── architecture.md         prose design contract (source of this page)
+    └── architecture.html       this dark-mode visual</pre>
+    </div>
+    <div class="mods">
+      <div class="mod">
+        <div class="mod-head"><span class="mod-name">forecast.py</span><span class="badge mute">entry</span></div>
+        <p><b>Owns</b> handing control to the CLI. <b>Does not</b> do anything else.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head"><span class="mod-name">config.py</span><span class="badge ok">pure</span></div>
+        <p><b>Owns</b> the Settings value and its defaults: DE-LU, Europe/Berlin, 60 days, 3 h window, 5 folds, 95 % band, API URL. Immutable; one owner of every constant. <b>Does not</b> hold logic — nothing else hard-codes these numbers.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head"><span class="mod-name">prices.py</span><span class="badge info">boundary · network</span></div>
+        <p><b>Owns</b> the time axis and data contract: validate payload (keys, equal lengths, unit, deprecated flag), convert units, resample 15-min → hourly UTC → Berlin, raise the one <code>DataError</code> on gaps or violations; knows a Berlin day’s hours (23/24/25); derives the contiguous run of fully published Berlin days. Fetching is its one network operation. <b>Does not</b> model, decide or write files.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head"><span class="mod-name">model.py</span><span class="badge ok">pure</span></div>
+        <p><b>Owns</b> everything statistical: the naive baseline, the SARIMA forecast with its 95 % band, the rolling-origin backtest. A ModelSpec lets tests use cheaper orders than (1,1,1)(1,1,1,24). <b>Does not</b> touch network, files or formatting.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head"><span class="mod-name">recommend.py</span><span class="badge ok">pure</span></div>
+        <p><b>Owns</b> the cheapest 3-hour window over a contiguous hourly run (ties → earliest) and the rule for tomorrow: published prices if all hours are present, otherwise the forecast. Source is part of the recommendation value. <b>Does not</b> fetch, model or format.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head"><span class="mod-name">chart.py</span><span class="badge ok">pure</span></div>
+        <p><b>Owns</b> turning history, forecast and recommendation into a matplotlib figure: last 48 h observed, forecast mean + band, shaded window. <b>Does not</b> save files — the CLI saves.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head"><span class="mod-name">report.py</span><span class="badge ok">pure</span></div>
+        <p><b>Owns</b> wording: recommendation line, backtest table, filling <code>README.template.md</code>’s placeholders; refuses to emit text with an unfilled placeholder left. <b>Does not</b> read templates from disk — the CLI passes the text in.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head"><span class="mod-name">cli.py</span><span class="badge warn">shell</span></div>
+        <p><b>Owns</b> the run itself: read the clock once, call modules in order, write <code>forecast.png</code> and <code>README.md</code> to the repo root (independent of working directory), print the recommendation; expected API/data errors → message and exit 1. <b>Does not</b> contain any domain logic.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">05</span><h2>Core concepts &amp; invariants</h2><span class="sec-note">callers get plain values back</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Concept</th><th>Meaning</th><th>Invariant — checked when created</th></tr></thead>
+        <tbody>
+          <tr><td>Settings</td><td class="muted">Tunables: DE-LU, Europe/Berlin, 60 days of history, 3-hour window, 5 backtest folds, 95 % band, API URL.</td><td>Created once with defaults; immutable; nothing else hard-codes these numbers.</td></tr>
+          <tr><td>Price series</td><td class="muted">Hourly prices in ct/kWh, indexed by Europe/Berlin hour-start timestamps.</td><td>Float, sorted, unique hours, no gaps, no NaNs. Only the parsing step creates one.</td></tr>
+          <tr><td>Model spec</td><td class="muted">The ARIMA and seasonal ARIMA orders as an explicit value.</td><td>Lets tests and experiments use cheaper orders than (1,1,1)(1,1,1,24).</td></tr>
+          <tr><td>Forecast</td><td class="muted">Mean plus lower and upper band on the future hourly index.</td><td>Three aligned series on one index starting the hour after training data ends; lower ≤ mean ≤ upper, checked at creation.</td></tr>
+          <tr><td>Window</td><td class="muted">Start (inclusive), end (exclusive), average ct/kWh.</td><td>End is exclusive so 13:00–16:00 reads naturally.</td></tr>
+          <tr><td>Recommendation</td><td class="muted">A Window plus its source: published day-ahead prices, or the forecast.</td><td>Source is part of the value, never inferred later from timestamps.</td></tr>
+          <tr><td>Backtest result</td><td class="muted">One score per model: model label and pooled RMSE in ct/kWh, plus folds and hours evaluated.</td><td>Naive and SARIMA scored on the same target hours.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 06 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">06</span><h2>Two shapes, one pick</h2><span class="sec-note">synthesis decision</span></div>
+    <div class="shapes">
+      <div class="card shape chosen">
+        <div class="shape-head"><span class="shape-name"><span>A</span>Layered pure-core package</span><span class="badge ok">chosen</span></div>
+        <div class="mini"><span class="em">forecast.py</span><span>→</span><span>cli.py</span><span>→</span><span>config</span><span>prices</span><span>model</span><span>recommend</span><span>chart</span><span>report</span></div>
+        <ul class="checks">
+          <li><span class="yes">✓</span><span><b>One owner per state</b> — tunables in config; time axis &amp; published-vs-unknown in prices; forecast &amp; backtest in model; window &amp; source rule in recommend; figure in chart; wording in report; nothing outside CLI touches clock or filesystem.</span></li>
+          <li><span class="yes">✓</span><span><b>One way per task</b> — one fetch, one complete-days derivation, one window search, one template render.</span></li>
+          <li><span class="yes">✓</span><span><b>Callers know least</b> — CI and you run one command; a REPL or notebook asks the pure pieces for plain values.</span></li>
+        </ul>
+        <p class="note">Only the fetch operation, the CLI and the entry point are impure. Every piece is small enough to write by hand and test offline.</p>
+      </div>
+      <div class="card shape">
+        <div class="shape-head"><span class="shape-name"><span>B</span>Single-script pipeline + notebook lab</span><span class="badge mute">closest contender · lost</span></div>
+        <div class="mini"><span class="em">forecast.py ~250 lines</span><span>notebooks/explore.ipynb</span><span>tests/ import the script</span><span>README.template.md</span></div>
+        <ul class="checks">
+          <li><span class="yes">✓</span><span><b>One file to read top to bottom</b> and an interactive place to try ARIMA orders, residuals and bands.</span></li>
+          <li><span class="no">✗</span><span><b>One owner for too much</b> — network, modeling, plotting and wording share one file; tests import a script; single-file code mixes a layer of concerns.</span></li>
+        </ul>
+        <p class="note">From B only the notebook survives: an optional <code>notebooks/</code> exploration client after v1, outside the package and outside CI — a place to try ARIMA ideas without giving the pipeline a second way to run.</p>
+      </div>
+    </div>
+    <div class="verdict"><b>Verdict:</b> A is the base — each piece of state has one owner, each task has one way to do it, and callers need to know least. The notebook idea from B is kept as an optional later client; the single-script layout is rejected.</div>
+  </section>
+
+  <!-- 07 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">07</span><h2>Load-bearing decisions</h2><span class="sec-note">where each boundary sits</span></div>
+    <div class="decisions">
+      <div class="decision"><b>Time is owned by prices.py</b>Every public series is tz-aware Europe/Berlin hour-start. UTC appears only inside parsing/resampling and request-date math. One conversion point.</div>
+      <div class="decision"><b>One unit outside the boundary: ct/kWh</b>EUR/MWh is divided by 10 once, in parsing. Nothing downstream sees EUR/MWh.</div>
+      <div class="decision"><b>Validate at the boundary, trust inside</b>Parsing checks keys, lengths, unit, deprecated flag and gap-freeness. Later functions take the price-series contract as given; value constructors check only their own invariant.</div>
+      <div class="decision"><b>Published vs unknown is derived</b>The complete-days derivation is the single answer to “what is real”; forecast day, recommendation source and backtest targets all follow from it.</div>
+      <div class="decision"><b>No leakage</b>Every evaluation trains only on data strictly before its target day; the live forecast trains only through “covered”.</div>
+      <div class="decision"><b>Pure core, thin shell</b>Network only in fetch; clock, filesystem and error handling only in CLI; matplotlib isolated in chart; prose only in the template.</div>
+      <div class="decision"><b>Outputs last, all-or-nothing</b>Files are written only after fetch, model, backtest, recommendation and figure succeed, so a failed run leaves the previous README and chart intact.</div>
+      <div class="decision"><b>README prose lives in the template</b>The renderer fills four named placeholders and refuses to emit a document with an unfilled one.</div>
+    </div>
+  </section>
+
+  <!-- 08 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">08</span><h2>What you learn by building it</h2><span class="sec-note">build order = ARIMA learning path</span></div>
+    <div class="learn">
+      <div class="lcard" style="--c: var(--chart-1)"><span class="lnum">01</span><h3>Look at the data</h3><p>One fetched series, resampled to hours and plotted for a week — daily double peak, weekend dip, midday solar trough, the occasional negative price.</p></div>
+      <div class="lcard" style="--c: var(--chart-2)"><span class="lnum">02</span><h3>Beat the naive baseline first</h3><p>Positional repeat of the last 24 h, scored by the same rolling backtest SARIMA will face.</p></div>
+      <div class="lcard" style="--c: var(--chart-3)"><span class="lnum">03</span><h3>Plain ARIMA</h3><p>Fit without seasonality and see the residual autocorrelation still spike at 24 h.</p></div>
+      <div class="lcard" style="--c: var(--chart-4)"><span class="lnum">04</span><h3>SARIMA</h3><p>Add the 24 h seasonal order; read the forecast mean and its 95 % band from the fitted model’s own interval.</p></div>
+      <div class="lcard" style="--c: var(--chart-5)"><span class="lnum">05</span><h3>Honest evaluation</h3><p>Rolling-origin folds that train strictly before each target day; pooled squared errors; naive vs SARIMA on the same hours.</p></div>
+      <div class="lcard" style="--c: var(--chart-6)"><span class="lnum">06</span><h3>Ship it</h3><p>CLI, README template, chart, scheduled workflow — tomorrow’s README updates itself.</p></div>
+    </div>
+  </section>
+
+  <!-- 09 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">09</span><h2>Tradeoffs accepted &amp; alternatives considered</h2><span class="sec-note">what a future reader might mistake for an oversight</span></div>
+    <div class="two-col">
+      <div class="card">
+        <div class="col-title">Tradeoffs accepted</div>
+        <ul class="tight">
+          <li><b>~7 small modules and a package</b> instead of one script — for offline-testable pure parts and README prose editable without touching Python.</li>
+          <li><b>A plain pandas Series with a documented contract</b> instead of a wrapper type — for pandas-native ergonomics; the contract is enforced only at entry points.</li>
+          <li><b>Two meanings of “tomorrow”</b> (recommendation from published prices; forecast for the first unpublished day) — for never showing a forecast where real published prices exist and keeping the chart’s forecast honest.</li>
+          <li><b>SARIMA fitted folds + 1 times per run</b> — for a pooled multi-day backtest instead of one noisy holdout; runtime measured in Milestone 2.</li>
+          <li><b>Fail the whole run on any data-contract violation</b> (red X, no commit) — for never letting filled or partial prices reach the published recommendation.</li>
+          <li><b>No CLI flags in v1</b> (tunables only in settings) — for one obvious way to run.</li>
+          <li><b><span class="mono">README.md</span> overwritten every run</b> — prose that must survive belongs in <span class="mono">README.template.md</span>.</li>
+          <li><b>No notebook in v1</b> — for one way to run and a narrow CI surface; the notebook arrives as an optional exploration client once the pipeline is green.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="col-title">Alternatives considered</div>
+        <ul class="tight">
+          <li><b>Single-script pipeline with a notebook lab</b> (Shape B). Closest contender; lost because network, modeling, plotting and wording share one owner and tests import a script. Its notebook idea survives as an optional client.</li>
+          <li><b>Notebook pipeline</b> (<span class="mono">analysis.ipynb</span> run by papermill in CI). Lost: noisy git diffs, harder to unit-test, extra CI dependency.</li>
+          <li><b>Stage pipeline with a mutable shared run context</b> threaded through fetch → model → render → publish. Lost: implicit ordering and shared mutable state for a linear flow; explicit CLI wiring stays traceable.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">10</span><h2>Open questions &amp; risks</h2><span class="sec-note">your answers resolve these</span></div>
+    <div class="oq-grid">
+      <div class="oq decide">
+        <div class="oq-head"><h3>Forecast horizon story</h3><span class="badge info">confirm</span></div>
+        <p>Confirm you want the recommendation for tomorrow from published day-ahead prices and the SARIMA chart/backtest for the first unpublished day (normally the day after tomorrow) — as opposed to always forecasting tomorrow even though its published price exists.</p>
+      </div>
+      <div class="oq">
+        <div class="oq-head"><h3>SARIMAX runtime</h3><span class="badge warn">measure</span></div>
+        <p>Five backtest folds mean six fits of a (1,1,1)(1,1,1,24) model on ~1,400 hourly points per run. If a fit is slow, lower folds (e.g. 3) or shorten history. Measure before choosing the default.</p>
+      </div>
+      <div class="oq decide">
+        <div class="oq-head"><h3>Cron is UTC</h3><span class="badge info">decide</span></div>
+        <p><span class="mono">0 17 * * *</span> is 18:00 CET in winter but 19:00 CEST in summer. Keep fixed (still after the ~13:00 auction publication) or add a summer cron?</p>
+      </div>
+      <div class="oq risk">
+        <div class="oq-head"><h3>API flakiness &amp; unpublished tails</h3><span class="badge hot">risk</span></div>
+        <p>The API timed out intermittently from this machine during design, and behavior when <span class="mono">end</span> is past the last published slot was not verified. Timeout and status check on fetch; the complete-days derivation tolerates missing or partial tails by falling back to the forecast; a gap in the middle fails the run. Confirm that policy and whether one retry is worth adding.</p>
+      </div>
+      <div class="oq decide">
+        <div class="oq-head"><h3>Exog is out of v1</h3><span class="badge info">confirm</span></div>
+        <p>When wind/solar forecasts are added, forecast and backtest gain optional train/future exog inputs and fetching gains a second source. Confirm that lands as a later milestone once the core pipeline is green.</p>
+      </div>
+    </div>
+    <p class="note">Loose end: <code>requirements.txt</code> currently carries <code>pytest&gt;=8</code> from scaffolding — keep it or drop it?</p>
+  </section>
+
+  <!-- 11 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">11</span><h2>Next implementation step</h2><span class="sec-note">your turn</span></div>
+    <div class="next">
+      <h2>Write <code>forecaster/config.py</code> and <code>forecaster/prices.py</code> by hand</h2>
+      <p>Parsing and validation first against <code>tests/fixtures/price_response.json</code>, then fetching, Berlin day hours, and the complete-days derivation. <b>Every line of Python is yours</b> — the assistant reviews and verifies, it does not author code.</p>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span>Source: docs/architecture.md @ 30eb773 · this page: docs/architecture.html</span>
+    <span>Design only — no Python written by the assistant</span>
+    <span>Schematic chart: no real data</span>
+    <span>Offline tests: python -m pytest -q</span>
+  </div>
+
+</div>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Architecture — DE-LU electricity price forecaster
 
-Status: design only. No code. This page is the structure to build against; every line of implementation is yours.
+Status: design only. No code. This page is the structure to build against; every line of implementation is yours. Visual overview: `docs/architecture.html` (dark-mode HTML).
 
 ## Problem
 
@@ -100,7 +100,9 @@ electricity_forecaster-de/
 │   └── test_report.py          placeholders filled, leftover placeholder refused
 ├── .github/workflows/daily_forecast.yml
 ├── .gitignore
-└── docs/architecture.md
+└── docs/
+    ├── architecture.md         this design
+    └── architecture.html       dark-mode visual overview
 ```
 
 ### What each module owns
