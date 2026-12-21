@@ -275,5 +275,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: RUNTIME_FLOW_FONT_SMALLER_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=673a806d7414e53951d64f98e4ee2658fb3e2ceafe9327ca3b8accb6e861bce0; exit=0; EXPECT=matched; output-sha256=a23d10375c96c0b68455f9e1656383bd6478c469c7e4275fa517cb6d77669a15; output-bytes=7603; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] AF2: runtime-flow font reduction pushed/deployed by Repository map workflow and verified live on Pages
-  EVIDENCE: pending
+- [x] AF2: runtime-flow font reduction pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pushed 279895e; Repository map run 50856472031 succeeded (map + deploy) and committed bot maps 062cfd5 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): live projectMapRuntimeFonts measured h2=14.5px, note=11.5px, panel h3=12px, row=11px, code=10.23px, SVG title=12px, sub=9.6px, edge-label=9px (down from 16/12.5/13/12/11.16/13.2/10.4/9.8px); liveCopy all true, 6 footer pages and graph/drawing/search/double-click/drag checks still pass. Local AF1 automatic evidence exit=0: pm_cdp_final validates exact runtime font sizes, verify_repo_pages, verify_local_footers, verify_graph_boxes and 107 pytest tests pass.
