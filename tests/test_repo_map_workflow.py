@@ -217,7 +217,7 @@ def test_graph_template_uses_bigger_boxes_stage_and_typography():
 def test_graph_layout_uses_three_zone_columns_badges_and_shortcuts():
     template = (TOOLS / "template.html").read_text(encoding="utf-8")
 
-    assert "var SHOW_TESTS_BY_DEFAULT = false;" in template
+    assert "var SHOW_TESTS_BY_DEFAULT = true;" in template
     assert 'var activeKinds = new Set(["import", "write", "read", "ci"]);' in template
     assert 'if (SHOW_TESTS_BY_DEFAULT) activeKinds.add("test");' in template
     assert 'label.innerHTML = \'<input type="checkbox"\' + (activeKinds.has(kind) ? " checked" : "") + \' value="\' + kind + \'">\' +' in template
@@ -234,6 +234,7 @@ def test_graph_layout_uses_three_zone_columns_badges_and_shortcuts():
     assert "b.minY -= 64;" in template
     assert r'var titles = { test: "Tests", code: "Code \u00b7 read top to bottom", file: "Files \u00b7 read and written" };' in template
     assert "function addColumnTitles()" in template
+    assert "toggle shows or hides the test files" in template
     assert "var spans = {};" in template
     assert "spans[zone].min = Math.min(spans[zone].min, p.x); spans[zone].max = Math.max(spans[zone].max, p.x + p.w);" in template
     assert 'svgEl("text", { "class": "zone-label", x: (span.min + span.max) / 2, y: layout.bounds.minY + 30 }, svg).textContent = titles[zone];' in template
@@ -388,6 +389,7 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
         assert "faint shortcut imports" in text
         assert "dashed read arrows" in text
         assert "Manhattan" in text
+        assert "shown on the left by default" in text and "tests hidden" not in text
         assert "dependency-order" not in text
         assert "99 tests" not in text and "99 offline tests" not in text
         assert "103 offline tests" not in text and "106 offline tests" not in text and "107 offline tests" not in text
@@ -408,6 +410,7 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
     assert "dashed read arrows" in notes["per_file"]["tools/repo-map/template.html"]
     assert "three-column" in notes["per_file"]["docs/project-map.html"]
     assert "three-column" in notes["per_file"]["docs/repo-map.html"]
+    assert "tests hidden" not in notes_text and "shown on the left by default" in notes_text
     assert "dependency-order" not in notes_text
     for text in (arch_html, project_map):
         for gone in (
@@ -430,6 +433,7 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
     assert "faint shortcut imports" in file_map
     assert "dashed read arrows" in file_map
     assert "Manhattan orthogonal routed arrows with hover edge details" in file_map
+    assert "tests hidden" not in file_map and "tests shown" in file_map
     assert "dependency-order" not in file_map
     assert "published-hourly" not in file_map and "Every folder and file" in file_map
 
@@ -440,6 +444,7 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
         assert "three-column layout" in text
         assert "test-count badges" in text
         assert "faint shortcut imports" in text and "dashed read arrows" in text
+        assert "test files shown" in text and "test files hidden" not in text
         assert "dependency-order" not in text
 
 

@@ -320,7 +320,7 @@
     <section id="tab-graph">
       <div class="card">
         <h2>Code map</h2>
-        <p class="note" id="graph-note">Boxes are files. Read the middle column from top to bottom: a workflow runs an entry point, which imports modules, which import what they depend on. The right column holds files the code writes (solid arrow into the file) or reads (dashed arrow into the code). Faint arrows are direct imports a longer chain already implies. A green pill counts a file’s tests; tick “tests” to see the test files. Drag any box and the arrows re-route. Click or double-click a box to isolate it (double-click the background to fit); hover an arrow for details.</p>
+        <p class="note" id="graph-note">Boxes are files. Read the middle column from top to bottom: a workflow runs an entry point, which imports modules, which import what they depend on. The right column holds files the code writes (solid arrow into the file) or reads (dashed arrow into the code). Faint arrows are direct imports a longer chain already implies. A green pill counts a file’s tests; the “tests” toggle shows or hides the test files. Drag any box and the arrows re-route. Click or double-click a box to isolate it (double-click the background to fit); hover an arrow for details.</p>
         <div class="toggles" id="toggles"></div>
         <div class="graph-wrap">
           <div class="stage" id="stage">
@@ -545,7 +545,7 @@
   }
 
   /* ---------------------------------------------------------------- graph */
-  var SHOW_TESTS_BY_DEFAULT = false;
+  var SHOW_TESTS_BY_DEFAULT = true;
   var activeKinds = new Set(["import", "write", "read", "ci"]);
   if (SHOW_TESTS_BY_DEFAULT) activeKinds.add("test");
   var MAIN_FILES = new Set(["forecaster/cli.py", "forecaster/prices.py", "forecaster/gbdt.py", "forecaster/model.py"]);
