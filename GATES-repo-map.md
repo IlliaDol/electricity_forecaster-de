@@ -211,5 +211,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: ALL_PAGES_UPDATED_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=6fdf45b7f5b6b9b4d0cbb19b7b34104cdcaeb1cf7563320dc987591aad817e11; exit=0; EXPECT=matched; output-sha256=c974c35f532ecbe50bf7496cf5356d9ffd5409505ac2b816c985783fa8ec4871; output-bytes=12435; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] X2: all updated pages pushed/deployed by Repository map workflow and live copy verified across the site
-  EVIDENCE: pending
+- [x] X2: all updated pages pushed/deployed by Repository map workflow and live copy verified across the site
+  EVIDENCE: pushed 38081e2; Repository map run 50842687159 succeeded (map + deploy) and committed bot maps fa0287b (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): liveCopy archUpdated=true, fileMapUpdated=true (44 file cards, tools/repo-map, balanced layout copy), projectMapUpdated=true, repoMapUpdated=true; dashboard, prices, debug/search/drawing, geometry and live layoutRows [5,5,5,5,4,4] pass. Local X1 automatic evidence exit=0: 104 pytest tests pass; repo-map 28 nodes/51 edges; maps regenerated.
