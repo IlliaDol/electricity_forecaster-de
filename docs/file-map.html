@@ -286,7 +286,7 @@
         </defs>
 
         <!-- top row: trigger -> entry -> shell + template -->
-        <g class="node shell"><rect x="10" y="8" width="170" height="56" rx="10"/><text x="20" y="29" class="title">daily_forecast.yml</text><text x="20" y="43" class="sub">GitHub Actions</text><text x="20" y="56" class="sub">crons 0 16 + 0 17 UTC · guard</text></g>
+        <g class="node shell"><rect x="10" y="8" width="170" height="56" rx="10"/><text x="20" y="29" class="title">daily_forecast.yml</text><text x="20" y="43" class="sub">GitHub Actions · hourly</text><text x="20" y="56" class="sub">cron 0 * * * * UTC · commit</text></g>
         <g class="node shell"><rect x="195" y="8" width="170" height="56" rx="10"/><text x="205" y="29" class="title">forecast.py</text><text x="205" y="43" class="sub">entry point</text><text x="205" y="56" class="sub">calls cli.main()</text></g>
         <g class="node shell"><rect x="380" y="8" width="170" height="56" rx="10"/><text x="390" y="29" class="title">cli.py</text><text x="390" y="43" class="sub">clock once · wires all</text><text x="390" y="56" class="sub">reads template · writes</text></g>
         <g class="node input"><rect x="565" y="8" width="170" height="56" rx="10"/><text x="575" y="29" class="title">README.template.md</text><text x="575" y="43" class="sub">prose + 4 placeholders</text><text x="575" y="56" class="sub">read by cli.py</text></g>
@@ -368,12 +368,12 @@
       </div>
       <div class="panel">
         <h3>Workflow → repo</h3>
-        <div class="row"><code>daily_forecast.yml</code><span class="arrow">→</span>guard: Berlin hour 18</div>
+        <div class="row"><code>daily_forecast.yml</code><span class="arrow">→</span>hourly cron + tests + forecast → commit</div>
         <div class="row"><span class="arrow">→</span>installs <code>requirements.txt</code></div>
         <div class="row"><span class="arrow">→</span>runs <code>pytest</code> (all <code>tests/</code>)</div>
         <div class="row"><span class="arrow">→</span>runs <code>forecast.py</code> (all core modules)</div>
         <div class="row"><span class="arrow">→</span>commits changed <code>README.md</code> + <code>forecast.png</code> + <code>forecast.json</code></div>
-        <div class="row"><span class="arrow">→</span>crons <code>0 16 * * *</code> + <code>0 17 * * *</code> UTC + dispatch</div>
+        <div class="row"><span class="arrow">→</span>cron <code>0 * * * *</code> UTC + dispatch · commits changed outputs</div>
       </div>
     </div>
   </section>
@@ -520,7 +520,7 @@
         </div>
         <div class="file">
           <div class="file-name">test_workflow.py</div>
-          <p>Pins the two UTC crons (16:00 and 17:00), the Europe/Berlin 18:00 guard logic, and that every later workflow step is conditional on it.</p>
+          <p>Pins the hourly UTC cron, serialized commit-and-rebase flow and removal of the old Berlin-hour-18 guard.</p>
           <div class="chips"><span class="chip conn test">tests → .github/workflows/daily_forecast.yml</span></div>
         </div>
       </div>
@@ -529,7 +529,7 @@
         <h3>.github/workflows/</h3>
         <div class="file">
           <div class="file-name">daily_forecast.yml</div>
-          <p>Cloud caller: two UTC crons (18:00 CEST / 18:00 CET) + manual dispatch → Berlin-hour-18 guard → install deps → pytest → forecast.py → commit changed outputs.</p>
+          <p>Hourly cloud caller: cron 0 * * * * UTC + manual dispatch → install deps → pytest → forecast.py → commit changed outputs (rebased before push).</p>
           <div class="chips"><span class="chip">uses → requirements.txt</span><span class="chip">runs → tests/</span><span class="chip">runs → forecast.py</span><span class="chip conn out">commits → README.md, forecast.png, forecast.json</span></div>
         </div>
       </div>

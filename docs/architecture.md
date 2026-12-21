@@ -25,9 +25,9 @@ What makes the shape non-obvious is the data source, verified live on 2026-12-20
 - Both endpoints use **15-minute resolution**, not hourly: 96 points per Berlin day (100 on the
   October DST day, 92 on the March DST day), resampled to hourly.
 - `start` and `end` are **Europe/Berlin calendar dates, both inclusive**; `end` may be in the future.
-- Values can be negative (prices); 60 days held zero nulls and no gaps.
-- The tail of the price response is *published future*: at 18:00 CET the day-ahead auction has already
-  published **tomorrow** through 23:45 CET.
+- Values can be negative (prices); 1095 days held zero nulls and no gaps.
+- The tail of the price response is *published future*: after the day-ahead auction, **tomorrow** is
+  already published through 23:45 CET.
 - **Wind/solar day-ahead forecasts may end at the current day.** Checked on 2026-12-21 14:27
   Berlin: solar/wind day-ahead forecasts covered today through 23:45 Berlin, while prices and
   load forecasts reached tomorrow (2026-12-22 23:45). A run whose forecast day is not covered by
@@ -39,7 +39,7 @@ is forecast, and what the recommendation rests on must be **derived** from the d
 ("last 24 rows = tomorrow" is wrong half the day).
 
 Systems the design touches: the Energy-Charts price and public-power-forecast APIs (the only
-external runtime dependencies), the GitHub Actions runner (UTC crons, git push), the repo's
+external runtime dependencies), the GitHub Actions runner (UTC hourly cron, git push, workflow_run maps), the repo's
 `README.md`, `forecast.png` and `forecast.json` as published artifacts plus the Pages pages
 `docs/index.html` and `docs/prices.html`, and the local Python environment (3.12 in CI, 3.14
 locally; requests, pandas, numpy, statsmodels, scikit-learn, matplotlib, pytest).
@@ -81,8 +81,8 @@ The build order is also the ARIMA learning path; each step adds one visible part
    every training hour and target hour, and fall back to plain SARIMA when they are not available.
 6. Honest evaluation: rolling-origin folds that train strictly before each target day, pooled
    squared errors, naive versus SARIMA on the same hours.
-7. Ship it: CLI, README template, chart, scheduled workflow — the README updates itself at 18:00
-   Berlin time, summer and winter.
+7. Ship it: CLI, README template, chart, hourly scheduled workflow — the README updates itself
+   every hour.
 
 ## Shape
 
@@ -130,7 +130,7 @@ electricity_forecaster-de/
 │   ├── test_report.py          placeholders filled, leftover placeholder refused
 │   ├── test_chart.py           history, forecast band, published outcome, shaded window
 │   ├── test_cli.py             offline wiring, feature fallback, file writes, exit code
-│   └── test_workflow.py        two UTC crons + Europe/Berlin 18:00 guard
+│   └── test_workflow.py        hourly cron + commit outputs
 ├── .github/workflows/daily_forecast.yml
 ├── .gitignore
 └── docs/
@@ -167,8 +167,9 @@ electricity_forecaster-de/
 3. Derive the contiguous run of fully published Berlin days from the fetched series; the last one is
    "covered". Nothing else decides what is real.
 4. Pick the forecast day from "covered" and tomorrow:
-   - If covered is tomorrow (the normal post-auction run; the 18:00 Berlin workflow): the forecast
-     day is **covered**, the last published day. Wind/solar day-ahead forecasts exist for it.
+   - If covered is tomorrow (any post-auction run, once tomorrow's prices are published): the
+     forecast day is **covered**, the last published day. Wind/solar day-ahead forecasts may exist
+     for it.
    - Otherwise (before the auction publishes tomorrow): the forecast day is **covered + 1**, the
      first unpublished day, which is tomorrow. No wind/solar forecast exists for it yet.
 
@@ -186,7 +187,7 @@ electricity_forecaster-de/
    score the naive baseline, plain SARIMAX and (when features cover every fold) the GBDT on the
    same published hours, pool the squared errors into one RMSE per model. The GBDT backtest also
    turns its out-of-sample residuals into the additive conformal offset (+ floor) applied to the
-   primary GBDT band, skipping the forecast day itself when it is already published (the 18:00
+   primary GBDT band, skipping the forecast day itself when it is already published (post-auction
    run). Fewer than folds + 14 complete days is an error.
 8. Recommendation for tomorrow: if every hour of tomorrow is published, find the cheapest 3-hour
    window in those prices (source: day-ahead); otherwise use the forecast for tomorrow (source:
@@ -198,20 +199,25 @@ electricity_forecaster-de/
 10. Only after all of the above succeeded: build the figure and save it; render the README from
     the template and write it; write `forecast.json`; print the recommendation; exit 0.
 
-Normal 18:00 Berlin run: "covered" is tomorrow, so the forecast day is tomorrow — the same day the
+Post-auction hourly run: "covered" is tomorrow, so the forecast day is tomorrow — the same day the
 recommendation is about. The recommendation is a real published-price read, the chart shows the
 model forecast next to the published auction outcome, and the GBDT uses wind/solar/load features
 whenever the API has them for the forecast day (otherwise plain SARIMAX with a warning).
-Pre-auction run (early morning or late-auction): "covered" is today, the forecast day is tomorrow,
-no wind/solar features are available (warning, plain SARIMA), and the forecast *is* the
-recommendation. Same code path, derived from the data.
+Pre-auction run (early morning, before tomorrow's auction results): "covered" is today, the forecast
+day is tomorrow, no wind/solar features are available (warning, plain SARIMA), and the forecast
+*is* the recommendation. Same code path, derived from the data.
 
-The workflow is the only cloud caller: two crons, `0 16 * * *` (18:00 CEST in summer) and
-`0 17 * * *` (18:00 CET in winter), plus manual dispatch. The first step computes the
-Europe/Berlin local hour and sets `run=true` only at local hour 18 (always for manual dispatch);
-every later step is conditional on it, so each day exactly one cron runs. Then: write permission for
-repo contents, checkout, Python 3.12 with pip cache, install `requirements.txt`, run pytest, run
-`python forecast.py`, commit `forecast.png` and `README.md` only if they changed, push.
+The forecast workflow is the only cloud caller: an hourly UTC cron (`0 * * * *`, at the top of each
+hour; Berlin is a whole-hour offset) plus manual dispatch, serialized with a concurrency group so
+runs do not overlap. Each run: write permission for repo contents, checkout, Python 3.12 with pip
+cache, install `requirements.txt`, run pytest, run `python forecast.py`, commit `forecast.png`,
+`README.md` and `forecast.json` only if they changed, `git pull --rebase origin main`, push. The
+Repository map workflow runs on pushes, after every successful Hourly price forecast run
+(`workflow_run`), and manual dispatch: it regenerates maps, commits changed map files, and deploys
+`docs/` to Pages on main when `ENABLE_PAGES=true` and maps changed. GitHub may delay scheduled runs
+(but never overlapping); day-ahead auction prices and forecasts republish around the daily auction,
+so hourly runs refresh timestamps every hour and incorporate new predictions whenever inputs
+change.
 
 ### Load-bearing decisions
 
@@ -317,11 +323,11 @@ coding agent drafts code, tests, prose, and automation for the owner to review.
   pure parts and README prose editable without touching Python.
 - We accept a plain pandas Series with a documented contract instead of a wrapper type, in exchange
   for pandas-native ergonomics; the contract is enforced only at entry points.
-- We accept that the 18:00 run forecasts the last published day (tomorrow) rather than a genuinely
-  unpublished day, in exchange for wind/solar day-ahead features being available and for showing
-  the model's forecast next to the real auction outcome; before the auction the forecast targets the
-  first unpublished day so the recommendation's forecast fallback still works. Published prices
-  always win over a forecast for the recommendation.
+- We accept that post-auction runs forecast the last published day (tomorrow) rather than a
+  genuinely unpublished day, in exchange for showing the model's forecast next to the real auction
+  outcome; before the auction the forecast targets the first unpublished day so the
+  recommendation's forecast fallback still works. Published prices always win over a forecast for
+  the recommendation.
 - We accept interpolating source gaps up to 3 hours instead of failing the run, in exchange for
   resilience to an occasional missing quarter; longer gaps still fail so the published series never
   contains invented stretches.
@@ -358,9 +364,10 @@ All five open questions from the first review were answered by the owner and imp
 
 - **Forecast horizon story (resolved).** Recommendation for tomorrow comes from published day-ahead
   prices when all of tomorrow's hours are present; otherwise from the forecast. The forecast
-  chart/backtest targets the last published day when that is tomorrow (the 18:00 run), otherwise
-  the first unpublished day (tomorrow). This keeps the recommendation fallback working before the
-  auction while letting the scheduled run use day-ahead features whenever the API provides them.
+  chart/backtest targets the last published day when that is tomorrow (post-auction runs),
+  otherwise the first unpublished day (tomorrow). This keeps the recommendation fallback working
+  before the auction while letting scheduled runs use day-ahead features whenever the API provides
+  them.
 - **SARIMAX model settings (resolved by benchmark).** Measured live on 2026-12-21 over 59 complete
   days (2026-10-24 to 2026-12-21), rolling backtest over the last 5 complete days (120 published
   hours), pooled RMSE in ct/kWh, local fit time per model:
@@ -432,10 +439,15 @@ All five open questions from the first review were answered by the owner and imp
   12.091 (−12.9%), day +2 12.624 vs 16.061 (−21.4%), day +3 12.884 vs 14.929 (−13.7%). Chosen
   defaults: 14 backtest folds (was 5), 14-fold rolling CQR calibration, 3 speculative outlook
   days (was 2), GBDT + prior-day price context.
-- **Cron is UTC (resolved).** Two crons — `0 16 * * *` for 18:00 CEST and `0 17 * * *` for 18:00
-  CET — with a first-step guard that runs only when the Europe/Berlin local hour is 18 (or on
-  manual dispatch). Each day exactly one cron passes the guard. Residual risk: a GitHub Actions
-  cron delayed by more than an hour would arrive at local hour 19 and be skipped.
+- **Hourly schedule (resolved).** The forecast workflow runs every hour (`cron: "0 * * * *"`, UTC;
+  Berlin is UTC+1 in winter, UTC+2 in summer) plus manual dispatch, with a serialized concurrency
+  group (`cancel-in-progress: false`) and `git pull --rebase` before push. Each run recalculates
+  the forecast; outputs are committed only when they changed (timestamps change hourly, so commits
+  are hourly). The Repository map workflow adds a `workflow_run` trigger so successful forecast
+  runs (which push with `GITHUB_TOKEN` and therefore do not trigger `on: push`) still refresh maps
+  and deploy Pages. Residual risk: GitHub may delay a scheduled start; prices/fundamentals only
+  republish around the daily auction, so prediction values change when inputs change even though
+  every hourly run refreshes the timestamp.
 - **API flakiness and unpublished tails (resolved).** Requests retry timeouts, connection errors,
   HTTP 429 and 5xx with exponential backoff (`request_attempts`, `request_backoff_seconds` in
   Settings); other 4xx and malformed JSON fail immediately. Quarter-hour gaps up to 3 hours are
@@ -469,7 +481,7 @@ Remaining risks:
 
 ## Implementation status and next step
 
-V1 plus the owner-requested extensions is implemented and verified offline: 97 tests pass
+V1 plus the owner-requested extensions plus hourly scheduling is implemented and verified offline: 97 tests pass
 with `python -m pytest -q`, and a live `python forecast.py` run generates `README.md`,
 `forecast.png` and `forecast.json` from live Energy-Charts data.
 

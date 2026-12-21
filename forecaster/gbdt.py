@@ -304,7 +304,7 @@ def gbdt_backtest_report(
 
     Calibration scores (``|error| - max(raw_half, floor)``) come from the out-of-sample
     backtest folds; ``calibration_skip_day`` excludes the forecast day itself when its
-    published prices are already part of the backtest (18:00 run).
+    published prices are already part of the backtest (post-auction run).
     """
     if folds < 1:
         raise ValueError("folds must be a positive integer")

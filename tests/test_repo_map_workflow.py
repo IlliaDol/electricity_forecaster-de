@@ -14,11 +14,13 @@ def load_text() -> str:
     return WORKFLOW.read_text(encoding="utf-8")
 
 
-def test_workflow_runs_on_pushes_to_every_branch_and_manual_dispatch():
+def test_workflow_runs_on_pushes_hourly_forecast_completion_and_manual_dispatch():
     text = load_text()
 
     assert re.search(r"on:\s*\n\s*push:", text)
     assert 'branches: ["**"]' in text
+    assert 'workflows: ["Hourly price forecast"]' in text
+    assert "workflow_run:" in text and "types: [completed]" in text
     assert "workflow_dispatch:" in text
     ignored = re.findall(r'-\s+"([^"]+\.html)"', text)
     assert ignored == [
@@ -29,6 +31,17 @@ def test_workflow_runs_on_pushes_to_every_branch_and_manual_dispatch():
     assert "permissions:\n  contents: write" in text
     assert "concurrency:" in text
     assert "timeout-minutes: 20" in text
+
+
+def test_map_job_runs_only_after_successful_forecast_and_checks_out_the_branch():
+    text = load_text()
+
+    assert "if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'" in text
+    checkout_ref = "ref: ${{ github.event_name == 'workflow_run' && format('refs/heads/{0}', github.event.workflow_run.head_branch) || github.ref }}"
+    assert checkout_ref in text
+    assert "outputs:\n      changed: ${{ steps.commit.outputs.changed }}" in text
+    assert 'echo "changed=false" >> "$GITHUB_OUTPUT"' in text
+    assert 'echo "changed=true" >> "$GITHUB_OUTPUT"' in text
 
 
 def test_workflow_fetches_all_branches_and_uses_the_vendored_tools():
@@ -49,7 +62,8 @@ def test_workflow_commits_only_generated_maps_and_pushes_if_changed():
     assert "git diff --cached --quiet" in text
     assert "github-actions[bot]" in text
     assert 'git commit -m "chore: update repository maps"' in text
-    assert "\n          git push\n" in text
+    push_line = "git push origin \"HEAD:${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}\""
+    assert push_line in text
 
 
 def test_workflow_deploys_the_docs_folder_to_github_pages_from_main():
@@ -58,14 +72,15 @@ def test_workflow_deploys_the_docs_folder_to_github_pages_from_main():
     deploy_at = text.index("\n  deploy:\n")
     deploy = text[deploy_at:]
     assert "needs: map" in deploy
-    assert "if: github.ref == 'refs/heads/main' && vars.ENABLE_PAGES == 'true'" in deploy
+    assert "if: vars.ENABLE_PAGES == 'true' && needs.map.outputs.changed == 'true' && ((github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main') || (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'))" in deploy
     assert "environment:\n      name: github-pages" in deploy
     assert "url: ${{ steps.deployment.outputs.page_url }}" in deploy
     assert "pages: write" in deploy
     assert "id-token: write" in deploy
     assert "contents: read" in deploy
     assert "uses: actions/checkout@v4" in deploy
-    assert "ref: ${{ github.ref }}" in deploy
+    checkout_ref = "ref: ${{ github.event_name == 'workflow_run' && format('refs/heads/{0}', github.event.workflow_run.head_branch) || github.ref }}"
+    assert checkout_ref in deploy
     assert "uses: actions/configure-pages@v5" in deploy
     assert "uses: actions/upload-pages-artifact@v3" in deploy
     assert "path: docs" in deploy

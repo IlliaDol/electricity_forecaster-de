@@ -123,3 +123,16 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] N3: debug panel pushed, deployed by the Repository map workflow and verified on live Pages
   EVIDENCE: pushed 4bce5f2; Repository map run 50821710908 succeeded (map + deploy) and committed bot maps 64f0323 (pulled fast-forward). Live final_live_check.mjs passed (exit 0): debug panel opened on https://illiadol.github.io/electricity_forecaster-de/ with ground 00:00–03:00 · 14.56 ct/kWh and custom identical at defaults, forecast-day mean 19.18 · avg 95% band ±17.89 ct/kWh, 3 outlook rows and all chart layers; bias +5 changed only the custom mean to 24.18 while ground stayed 19.18; Reset restored the ground values and cleared localStorage (`resetStorage: null`). dashboard_cdp additionally proved staged README.md and forecast.json are byte-identical after all tweaks, reload and reset.
+
+- [x] O1: hourly forecast workflow and workflow contract tests pin the hourly schedule, serialized commit flow and repo-map workflow_run refresh
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest tests/test_workflow.py tests/test_repo_map_workflow.py -q && echo HOURLY_WORKFLOW_TESTS_PASSED
+  EXPECT: HOURLY_WORKFLOW_TESTS_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=dafaaeaa23e1d377e265752ee3bef39d7d2785ff3429664e56a50d2367498677; exit=0; EXPECT=matched; output-sha256=3ab4706f2f58a0c3312671334c1cd7809612b3267d4dfe632d0723cec17dd7cc; output-bytes=130; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] O2: full test suite and regenerated maps pass with the hourly workflow and workflow_run docs/notes updates
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && echo HOURLY_MAPS_PASSED
+  EXPECT: HOURLY_MAPS_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=acdded933c0be3047dfc22d10957eda03d4ba4f027ae08c5064117c4a2608c39; exit=0; EXPECT=matched; output-sha256=26fe700ffe7d4e67509c6089c38331be9a91212ff7124f1ff29ddc36c864451c; output-bytes=1090; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] O3: hourly workflow dispatched on GitHub commits outputs; its workflow_run refreshes/deploys maps and live pages verify
+  EVIDENCE: pending

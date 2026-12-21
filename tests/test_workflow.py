@@ -1,4 +1,4 @@
-"""Contract tests for the GitHub Actions workflow — offline, reads the YAML text."""
+"""Contract tests for the hourly GitHub Actions workflow — offline, reads the YAML text."""
 
 from __future__ import annotations
 
@@ -12,40 +12,36 @@ def load_text() -> str:
     return WORKFLOW.read_text(encoding="utf-8")
 
 
-def test_workflow_schedules_summer_and_winter_berlin_evening_crons():
+def test_workflow_schedules_hourly_and_allows_manual_dispatch():
     text = load_text()
 
     crons = re.findall(r'cron:\s*"([^"]+)"', text)
 
-    assert crons == ["0 16 * * *", "0 17 * * *"]
+    assert text.startswith("name: Hourly price forecast\n")
+    assert crons == ["0 * * * *"]
     assert "workflow_dispatch:" in text
+    assert "timeout-minutes: 30" in text
+    assert "concurrency:" in text and "cancel-in-progress: false" in text
 
 
-def test_workflow_guard_allows_only_berlin_18_or_manual_dispatch():
+def test_workflow_runs_every_hour_without_a_guard():
     text = load_text()
-    guard_start = text.index("id: guard")
-    guard_end = text.index("- name:", guard_start)
-    guard = text[guard_start:guard_end]
 
-    assert "TZ=Europe/Berlin date +%H" in guard
-    assert '= "18"' in guard
-    assert "workflow_dispatch" in guard
-    assert "run=true" in guard and "run=false" in guard
-
-
-def test_every_step_after_the_guard_is_conditional_on_it():
-    text = load_text()
-    steps = text.split("\n      - ")
-    step_names = [block.splitlines()[0] for block in steps[1:]]
-
-    assert step_names[0] == "name: Check Europe/Berlin local hour"
-    later_steps = steps[2:]
-    assert len(later_steps) >= 6
-    for block in later_steps:
-        assert "if: steps.guard.outputs.run == 'true'" in block, block.splitlines()[0]
+    assert "guard" not in text.lower()
+    assert "if: steps." not in text
+    assert "TZ=Europe/Berlin" not in text
+    assert "python -m pytest -q" in text
+    assert "python forecast.py" in text
+    assert text.index("python -m pytest -q") < text.index("python forecast.py")
 
 
-def test_workflow_commits_machine_readable_forecast_with_the_other_outputs():
+def test_workflow_commits_all_outputs_and_rebases_before_push():
     text = load_text()
 
     assert "git add forecast.png README.md forecast.json" in text
+    assert "git diff --cached --quiet" in text
+    assert 'git commit -m "chore: update hourly forecast"' in text
+    assert "git pull --rebase origin main" in text
+    assert 'git push origin "HEAD:${GITHUB_REF_NAME}"' in text
+    assert "github-actions[bot]" in text
+    assert text.index("git pull --rebase origin main") < text.index('git push origin "HEAD:${GITHUB_REF_NAME}"')

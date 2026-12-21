@@ -475,7 +475,7 @@
       <span class="chip">Energy-Charts API · no key</span>
       <span class="chip">15-min → hourly · Europe/Berlin</span>
       <span class="chip">GBDT primary · SARIMAX (0,1,1)(0,1,1,24) fallback</span>
-      <span class="chip">crons <span class="mono">0 16</span> + <span class="mono">0 17 * * *</span> UTC · Berlin-18:00 guard</span>
+      <span class="chip">hourly cron <span class="mono">0 * * * *</span> UTC · workflow_run maps</span>
       <span class="chip">ct/kWh · 3-year history · 14-fold backtest · 3-day outlook</span>
       <span class="chip">source: <span class="mono">docs/architecture.md</span> · v1.2 + round-2 implemented</span>
     </div>
@@ -527,7 +527,7 @@
           <span class="step-n">4</span>
           <div class="step-body">
             <h3>Pick the forecast day, then GBDT (or SARIMAX fallback)</h3>
-            <p>If “covered” is tomorrow (the 18:00 post-auction run), the forecast day is <b>covered</b> — tomorrow; otherwise it is covered + 1, the first unpublished day (tomorrow). Train strictly before it; predict that day’s own hour count (23, 24 or 25); the returned index must match those hours. Day-ahead solar, wind and load forecasts (hourly GW) are fetched separately; when they cover every needed hour the GBDT (calendar, price lags/day stats, prior-day price context, fundamentals) predicts the target. Its quantile band is calibrated on the 14-fold backtest residuals: half-width ≥ max(raw_half, floor) + additive conformal offset (fixed ×1.35 fallback). Otherwise a warning is printed and SARIMAX(0,1,1)(0,1,1,24) runs on its last 60 complete days. Mean, lower and upper band are aligned on one index, with lower ≤ mean ≤ upper checked at creation.</p>
+            <p>If “covered” is tomorrow (any post-auction run), the forecast day is <b>covered</b> — tomorrow; otherwise it is covered + 1, the first unpublished day (tomorrow). Train strictly before it; predict that day’s own hour count (23, 24 or 25); the returned index must match those hours. Day-ahead solar, wind and load forecasts (hourly GW) are fetched separately; when they cover every needed hour the GBDT (calendar, price lags/day stats, prior-day price context, fundamentals) predicts the target. Its quantile band is calibrated on the 14-fold backtest residuals: half-width ≥ max(raw_half, floor) + additive conformal offset (fixed ×1.35 fallback). Otherwise a warning is printed and SARIMAX(0,1,1)(0,1,1,24) runs on its last 60 complete days. Mean, lower and upper band are aligned on one index, with lower ≤ mean ≤ upper checked at creation.</p>
             <div class="tags"><span class="tag">model.py · SARIMAX</span><span class="tag">ModelSpec</span><span class="tag">prices.py · features</span></div>
           </div>
         </li>
@@ -557,7 +557,7 @@
         </li>
       </ol>
     </div>
-    <p class="note">A later explorer (REPL or notebook) can import the package, fetch one price series and/or the day-ahead features, ask the same pieces for a forecast, a cheapest window, or a backtest, and get plain values back — the pure parts never write files and never read the clock. The scheduled workflow runs two UTC crons (16:00 for 18:00 CEST, 17:00 for 18:00 CET) with a Berlin-hour-18 guard, so exactly one runs each day; manual dispatch always runs.</p>
+    <p class="note">A later explorer (REPL or notebook) can import the package, fetch one price series and/or the day-ahead features, ask the same pieces for a forecast, a cheapest window, or a backtest, and get plain values back — the pure parts never write files and never read the clock. The scheduled forecast workflow runs every hour at :00 UTC (`0 * * * *`) plus manual dispatch, serialized so runs do not overlap; each run recalculates the forecast and commits changed outputs. The Repository map workflow also runs after every successful hourly forecast run (`workflow_run`) to refresh and deploy the maps.</p>
 
     <div class="out-grid">
       <div class="card">
@@ -602,10 +602,10 @@
   <!-- 02 -->
   <section>
     <div class="sec-head"><span class="sec-num">02</span><h2>Published vs unknown — the load-bearing insight</h2><span class="sec-note">derived from the data, never assumed</span></div>
-    <div class="rule-line">At 18:00 CET the day-ahead auction has already published <b>tomorrow</b> through 23:45 — and the wind/solar day-ahead forecasts end at the same quarter-hour. “Last 24 rows = tomorrow” is wrong half the day — so the published tail is derived, the same code path handles both cases, and the forecast day follows from what is actually published.</div>
+    <div class="rule-line">After the day-ahead auction <b>tomorrow</b> is already published through 23:45 CET — and the wind/solar day-ahead forecasts end at the same quarter-hour. “Last 24 rows = tomorrow” is wrong half the day — so the published tail is derived, the same code path handles both cases, and the forecast day follows from what is actually published.</div>
     <div class="scenarios">
       <div class="card scenario">
-        <div class="scenario-head"><span class="scenario-title">Scheduled run · after the auction</span><span class="badge ok">18:00 CET</span></div>
+        <div class="scenario-head"><span class="scenario-title">Post-auction hourly run</span><span class="badge ok">after the auction</span></div>
         <div class="days">
           <div class="day real"><span class="day-name">Today</span><span class="day-state">PUBLISHED</span><span class="day-meta">real prices · history</span></div>
           <div class="day real"><span class="day-name">Tomorrow</span><span class="day-state">PUBLISHED · FORECAST DAY</span><span class="day-meta">→ recommendation for tomorrow · source: day-ahead; SARIMAX forecast with wind/solar features · chart overlays the real outcome</span></div>
@@ -634,7 +634,7 @@
       <div class="kv"><span class="k">Resolution</span><span class="v">15-minute, not hourly — 96 points on a normal Berlin day, 100 on the October fall-back day, 92 on the spring-forward day. Resampled to hourly in UTC, then converted to Europe/Berlin hour-start. EUR/MWh is divided by 10 once, in parsing, to ct/kWh; MW is divided by 1,000 once to GW.</span></div>
       <div class="kv"><span class="k">Dates</span><span class="v"><code>start</code> and <code>end</code> are Europe/Berlin calendar dates, <b>both inclusive</b>; <code>end</code> may be in the future. Day boundaries align to Berlin midnight.</span></div>
       <div class="kv"><span class="k">Values</span><span class="v">Prices can be negative. The 3-year fetch held zero nulls and no gaps. Sorting, uniqueness, 15-minute alignment and gap length are enforced at the parse boundary; quarter-hour gaps up to 3 h are interpolated, longer gaps fail with their Berlin timestamp and length.</span></div>
-      <div class="kv"><span class="k">Tail</span><span class="v">The end of the price and load responses is <b>already-published tomorrow</b> at 18:00 CET; wind/solar day-ahead forecasts may end at the current day (checked 2026-12-21 14:27), in which case the run warns and falls back to plain SARIMAX.</span></div>
+      <div class="kv"><span class="k">Tail</span><span class="v">The end of the price and load responses is <b>already-published tomorrow</b> after the day-ahead auction; wind/solar day-ahead forecasts may end at the current day (checked 2026-12-21 14:27), in which case the run warns and falls back to plain SARIMAX.</span></div>
       <div class="kv"><span class="k">Risk</span><span class="v">The price endpoint timed out intermittently (<span class="mono">ConnectTimeout</span>) and the forecast endpoint rate-limited (HTTP 429, non-JSON body, clearing after ~30 s). Timeouts, connection errors, HTTP 429 and 5xx are retried with exponential backoff (4 attempts, 5 s → 10 s → 20 s by default); other 4xx, malformed JSON and payload-contract violations fail immediately with <code>DataError</code>. Partial/missing tails are tolerated by the complete-days derivation; a gap longer than 3 h in the middle of history fails the run.</span></div>
     </div>
   </section>
@@ -666,7 +666,7 @@
 │   ├── test_report.py          placeholders filled, leftover placeholder refused
 │   ├── test_chart.py           history window, forecast band, published outcome, shaded window
 │   ├── test_cli.py             offline wiring, feature fallback, file writes, exit code
-│   └── test_workflow.py        two UTC crons + Europe/Berlin 18:00 guard
+│   └── test_workflow.py        hourly cron + commit outputs
 ├── .github/workflows/daily_forecast.yml
 ├── .gitignore
 └── docs/
@@ -794,7 +794,7 @@
       <div class="lcard" style="--c: var(--chart-3)"><span class="lnum">03</span><h3>Plain ARIMA</h3><p>Fit without seasonality and see the residual autocorrelation still spike at 24 h.</p></div>
       <div class="lcard" style="--c: var(--chart-4)"><span class="lnum">04</span><h3>SARIMAX</h3><p>Add the 24 h seasonal order and day-ahead wind/solar forecasts as exogenous features (falling back to plain SARIMAX when unavailable); read the forecast mean and its 95 % band from the fitted model’s own interval.</p></div>
       <div class="lcard" style="--c: var(--chart-5)"><span class="lnum">05</span><h3>Honest evaluation</h3><p>Rolling-origin folds that train strictly before each target day; pooled squared errors; naive vs SARIMAX on the same hours; retry and gap policy that never invents long stretches.</p></div>
-      <div class="lcard" style="--c: var(--chart-6)"><span class="lnum">06</span><h3>Ship it</h3><p>CLI, README template, chart, scheduled workflow with two UTC crons and a Berlin-18:00 guard — tomorrow’s README updates itself, summer and winter.</p></div>
+      <div class="lcard" style="--c: var(--chart-6)"><span class="lnum">06</span><h3>Ship it</h3><p>CLI, README template, chart, hourly scheduled workflow and workflow_run map refresh — tomorrow’s README and maps update every hour, summer and winter.</p></div>
     </div>
   </section>
 
@@ -834,15 +834,15 @@
     <div class="oq-grid">
       <div class="oq decide">
         <div class="oq-head"><h3>Forecast horizon story</h3><span class="badge ok">implemented</span></div>
-        <p>Recommendation for tomorrow comes from published day-ahead prices when all of tomorrow’s hours are present; otherwise from the forecast. The forecast day is <b>covered</b> itself when that is tomorrow (the 18:00 Berlin run; wind/solar features are used whenever the API has them for it), otherwise <b>covered + 1</b> (tomorrow, no features yet → plain SARIMAX fallback).</p>
+        <p>Recommendation for tomorrow comes from published day-ahead prices when all of tomorrow’s hours are present; otherwise from the forecast. The forecast day is <b>covered</b> itself when that is tomorrow (post-auction hourly runs; wind/solar features are used whenever the API has them for it), otherwise <b>covered + 1</b> (tomorrow, no features yet → plain SARIMAX fallback).</p>
       </div>
       <div class="oq decide">
         <div class="oq-head"><h3>SARIMAX settings</h3><span class="badge ok">benchmarked</span></div>
         <p>59 live days, 5 folds: (0,1,1)(0,1,1,24) without features scored 3.568 ct/kWh pooled RMSE vs naive 3.511 at 1.38 s/fit. With wind/solar features it scored 5.071 (5.025–5.121 across all specs) at 4.25 s/fit; a 14-fold spot check was 5.544 vs 5.301. Features helped on some days (Dec 18: 6.5 → 2.2; Dec 21: 1.6 → 1.2) and overreacted on low-wind days (Dec 17: 1.7 → 5.8; Dec 20: 2.0 → 8.7). Owner kept features on. Folds 3/5/7 gave 2.908/3.568/3.683; history 30/45/59 gave 4.449/3.833/3.568 — 5 folds kept. History was later raised to 1095 days by the 28-fold GBDT benchmark (GBDT 5.278, SARIMAX 9.552, naive 11.069; 90-day 4.216 vs 8.041; band ×1.35 calibration 80.4% → 95.4%). Round 2 raised backtest folds to 14 and added prior-day price context (GBDT 5.170, held-out 62 d 3.399 vs 3.636; rolling CQR coverage 95.8% at width 14.06).</p>
       </div>
       <div class="oq decide">
-        <div class="oq-head"><h3>Cron is UTC</h3><span class="badge ok">fixed</span></div>
-        <p>Two crons — <span class="mono">0 16 * * *</span> (18:00 CEST) and <span class="mono">0 17 * * *</span> (18:00 CET) — with a first-step guard that keeps a run only when the Europe/Berlin hour is 18 (manual dispatch always runs). Exactly one cron passes each day. Residual risk: a GitHub Actions delay beyond an hour lands on local 19:00 and is skipped.</p>
+        <div class="oq-head"><h3>Hourly schedule (UTC)</h3><span class="badge ok">fixed</span></div>
+        <p>One cron — <span class="mono">0 * * * *</span> (top of every hour, UTC; Berlin is a whole-hour offset) — plus manual dispatch, serialized with <span class="mono">cancel-in-progress: false</span> and rebased before push. Each run recalculates and commits changed outputs. The Repository map workflow also runs on successful hourly forecast runs via <span class="mono">workflow_run</span> (bot pushes use GITHUB_TOKEN and do not fire <span class="mono">on: push</span>). Risk: GitHub may delay scheduled starts; day-ahead inputs republish around the daily auction, so values change when inputs change while timestamps refresh hourly.</p>
       </div>
       <div class="oq decide">
         <div class="oq-head"><h3>API flakiness &amp; gaps</h3><span class="badge ok">fixed</span></div>
