@@ -1,0 +1,53 @@
+name: Repository map
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore:
+      - "docs/repo-map.html"
+      - "docs/repo-map.*.html"
+      - "docs/project-map.html"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repo-map-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository with all branches
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch all branches
+        run: git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate repository map
+        run: python tools/repo-map/repo_map.py --root . --out docs/repo-map.html --branches
+
+      - name: Build combined project map
+        run: python tools/repo-map/build_project_map.py
+
+      - name: Commit updated maps
+        run: |
+          git add docs/repo-map.html docs/repo-map.*.html docs/project-map.html
+          if git diff --cached --quiet; then
+            echo "No map changes"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: update repository maps"
+          git push

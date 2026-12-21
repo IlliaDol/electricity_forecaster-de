@@ -16,3 +16,17 @@ class Settings:
     backtest_folds: int = 5
     band: float = 0.95
     api_url: str = "https://api.energy-charts.info/price"
+    renewables_url: str = "https://api.energy-charts.info/public_power_forecast"
+    renewables_country: str = "de"
+    use_renewables: bool = True
+    request_attempts: int = 4
+    request_backoff_seconds: float = 5.0
+
+    def __post_init__(self) -> None:
+        if self.request_attempts < 1:
+            raise ValueError("request_attempts must be at least 1")
+        if self.request_backoff_seconds < 0.0:
+            raise ValueError("request_backoff_seconds must not be negative")
+
+
+DEFAULT_SETTINGS = Settings()

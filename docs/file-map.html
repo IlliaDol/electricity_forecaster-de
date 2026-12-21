@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File map — DE-LU electricity price forecaster</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    color: var(--foreground);
+    font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+    font-size: 14px;
+    line-height: 1.5;
+    background: transparent;
+  }
+  #map { display: flex; flex-direction: column; gap: 24px; width: 100%; }
+  .hero { display: flex; flex-direction: column; gap: 6px; }
+  .eyebrow {
+    font-size: 10.5px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    font-weight: 650;
+    color: var(--muted-foreground);
+  }
+  h1 {
+    margin: 0;
+    font-size: 25px;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-weight: 680;
+  }
+  .lede { margin: 0; color: var(--muted-foreground); max-width: 76ch; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    align-items: center;
+    color: var(--muted-foreground);
+    font-size: 12px;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    display: inline-block;
+    background: var(--chart-1);
+  }
+  .dot.input { background: var(--chart-2); }
+  .dot.shell { background: var(--chart-3); }
+  .dot.core { background: var(--chart-1); }
+  .dot.presentation { background: var(--chart-6); }
+  .dot.output { background: var(--chart-4); }
+  .dot.dashed { background: transparent; border: 1.5px dashed var(--muted-foreground); border-radius: 2px; width: 12px; height: 0; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 16px;
+  }
+  .card h2 {
+    margin: 0 0 4px;
+    font-size: 16px;
+    letter-spacing: -0.01em;
+  }
+  .card .note { margin: 0 0 12px; color: var(--muted-foreground); font-size: 12.5px; }
+  .svg-wrap { overflow-x: auto; }
+  svg { display: block; width: 100%; min-width: 700px; height: auto; }
+  .node rect {
+    fill: var(--card);
+    stroke: var(--border);
+    stroke-width: 1.6;
+  }
+  .node.input rect { stroke: var(--chart-2); }
+  .node.shell rect { stroke: var(--chart-3); }
+  .node.core rect { stroke: var(--chart-1); }
+  .node.presentation rect { stroke: var(--chart-6); }
+  .node.output rect { stroke: var(--chart-4); }
+  .node .title {
+    fill: var(--foreground);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 13.2px;
+    font-weight: 650;
+  }
+  .node .sub {
+    fill: var(--muted-foreground);
+    font-family: var(--font-sans, ui-sans-serif, sans-serif);
+    font-size: 10.4px;
+  }
+  .edge {
+    fill: none;
+    stroke: var(--muted-foreground);
+    stroke-width: 1.6;
+    marker-end: url(#arrow);
+  }
+  .edge.data {
+    stroke: var(--chart-1);
+    marker-end: url(#arrow-data);
+  }
+  .edge.config {
+    stroke: var(--chart-2);
+    stroke-dasharray: 5 4;
+    marker-end: url(#arrow-input);
+  }
+  .edge.output {
+    stroke: var(--chart-4);
+    marker-end: url(#arrow-output);
+  }
+  .edge-label {
+    fill: var(--muted-foreground);
+    font-family: var(--font-sans, ui-sans-serif, sans-serif);
+    font-size: 9.8px;
+  }
+  .marker-muted path { fill: var(--muted-foreground); }
+  .marker-data path { fill: var(--chart-1); }
+  .marker-input path { fill: var(--chart-2); }
+  .marker-output path { fill: var(--chart-4); }
+  .panel-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+    gap: 14px;
+  }
+  .panel {
+    background: var(--secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 16px;
+  }
+  .panel h3 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted-foreground);
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 0;
+    font-size: 12px;
+  }
+  code, .mono {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.93em;
+  }
+  code {
+    background: var(--code-background, var(--secondary));
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  .arrow { color: var(--muted-foreground); }
+  .pipeline-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 13px;
+    padding: 4px 0;
+  }
+  .folder-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+  }
+  .folder {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .folder h3 {
+    margin: 0;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 13px;
+    color: var(--foreground);
+  }
+  .file {
+    border-top: 1px solid var(--border);
+    padding-top: 9px;
+  }
+  .file:first-of-type { border-top: 0; padding-top: 0; }
+  .file-name {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--foreground);
+  }
+  .file p {
+    margin: 3px 0 5px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .conn { color: var(--chart-2); }
+  .conn.out { color: var(--chart-4); }
+  .conn.test { color: var(--chart-6); }
+  .conn.shell { color: var(--chart-3); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip {
+    font-size: 11px;
+    background: var(--secondary);
+    border: 1px solid var(--border);
+    color: var(--muted-foreground);
+    border-radius: 999px;
+    padding: 1px 8px;
+  }
+  @media (max-width: 560px) {
+    .folder-grid { grid-template-columns: 1fr; }
+  }
+</style>
+<script>
+(function () {
+  var root = document.documentElement;
+  var probe = getComputedStyle(root).getPropertyValue("--foreground").trim();
+  if (probe) return;
+  var style = document.createElement("style");
+  style.textContent = [
+    ":root {",
+    "  color-scheme: dark;",
+    "  --background: #0a0f18;",
+    "  --foreground: #e6edf6;",
+    "  --card: #101827;",
+    "  --card-foreground: #e6edf6;",
+    "  --secondary: #182235;",
+    "  --secondary-foreground: #e6edf6;",
+    "  --muted: #162033;",
+    "  --muted-foreground: #93a4bc;",
+    "  --border: #243149;",
+    "  --input: #243149;",
+    "  --primary: #5b9bff;",
+    "  --accent: #a78bfa;",
+    "  --info: #5db0ff;",
+    "  --success: #3dd68c;",
+    "  --warning: #eab354;",
+    "  --destructive: #ff6b6b;",
+    "  --chart-1: #5b9bff;",
+    "  --chart-2: #38bdf8;",
+    "  --chart-3: #a78bfa;",
+    "  --chart-4: #f0b35e;",
+    "  --chart-5: #f472b6;",
+    "  --chart-6: #4ade80;",
+    "  --code-background: #0d1524;",
+    "  --radius: 10px;",
+    "  --font-sans: ui-sans-serif, system-ui, \"Segoe UI\", sans-serif;",
+    "  --font-mono: ui-monospace, \"Cascadia Code\", Consolas, monospace;",
+    "}",
+    "html { background: var(--background); }",
+    "body { padding: 18px; }",
+    "@media (min-width: 760px) { body { padding: 24px max(22px, calc((100vw - 1180px) / 2)); } }"
+  ].join("\n");
+  document.head.appendChild(style);
+})();
+</script>
+</head>
+<body>
+<div id="map">
+
+  <header class="hero">
+    <div class="eyebrow">Repository map · what connects to what</div>
+    <h1>DE-LU electricity price forecaster</h1>
+    <p class="lede">One daily run is a pipeline of small files with one owner per step. The chart below traces the runtime flow; the panels and folder cards expand every import, test link, read/write edge and automation hook.</p>
+    <div class="legend" aria-label="Legend">
+      <span><i class="dot input"></i>input / config</span>
+      <span><i class="dot shell"></i>entry / shell</span>
+      <span><i class="dot core"></i>data + model</span>
+      <span><i class="dot presentation"></i>figure + text</span>
+      <span><i class="dot output"></i>generated output</span>
+      <span><i class="dot dashed"></i>config / template read</span>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>1 · Runtime flow — how one run moves through the repo</h2>
+    <p class="note">Solid arrows are the main values passed during a run. Dashed arrows are settings/template inputs. <code>cli.py</code> orchestrates every step in order; the file cards below list all imports and files.</p>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 760 565" role="img" aria-label="Runtime flow from GitHub Actions workflow and forecast.py through cli, prices, model, recommend, chart, report, and outputs.">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse" class="marker-muted"><path d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="arrow-data" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse" class="marker-data"><path d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="arrow-input" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse" class="marker-input"><path d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="arrow-output" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse" class="marker-output"><path d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+
+        <!-- top row: trigger -> entry -> shell + template -->
+        <g class="node shell"><rect x="10" y="8" width="170" height="56" rx="10"/><text x="20" y="29" class="title">daily_forecast.yml</text><text x="20" y="43" class="sub">GitHub Actions</text><text x="20" y="56" class="sub">crons 0 16 + 0 17 UTC · guard</text></g>
+        <g class="node shell"><rect x="195" y="8" width="170" height="56" rx="10"/><text x="205" y="29" class="title">forecast.py</text><text x="205" y="43" class="sub">entry point</text><text x="205" y="56" class="sub">calls cli.main()</text></g>
+        <g class="node shell"><rect x="380" y="8" width="170" height="56" rx="10"/><text x="390" y="29" class="title">cli.py</text><text x="390" y="43" class="sub">clock once · wires all</text><text x="390" y="56" class="sub">reads template · writes</text></g>
+        <g class="node input"><rect x="565" y="8" width="170" height="56" rx="10"/><text x="575" y="29" class="title">README.template.md</text><text x="575" y="43" class="sub">prose + 4 placeholders</text><text x="575" y="56" class="sub">read by cli.py</text></g>
+        <path class="edge" d="M180,36 L195,36"/>
+        <path class="edge" d="M365,36 L380,36"/>
+        <path class="edge config" d="M565,36 L550,36"/>
+
+        <!-- row 2: inputs and prices -->
+        <g class="node input"><rect x="10" y="92" width="210" height="64" rx="10"/><text x="20" y="114" class="title">Energy-Charts API</text><text x="20" y="128" class="sub">public HTTP API · no key</text><text x="20" y="141" class="sub">/price + /public_power_forecast</text></g>
+        <g class="node core"><rect x="275" y="90" width="210" height="68" rx="10"/><text x="285" y="111" class="title">prices.py</text><text x="285" y="126" class="sub">fetch · retry · gaps ≤3h · ct/kWh, GW</text><text x="285" y="140" class="sub">Berlin hour axis · complete days</text></g>
+        <g class="node input"><rect x="540" y="92" width="210" height="64" rx="10"/><text x="550" y="114" class="title">config.py</text><text x="550" y="128" class="sub">Settings (frozen dataclass)</text><text x="550" y="141" class="sub">DEFAULT_SETTINGS · no logic</text></g>
+        <path class="edge data" d="M220,122 L275,122"/>
+        <text x="247" y="114" class="edge-label" text-anchor="middle">JSON</text>
+        <path class="edge config" d="M540,122 L485,122"/>
+        <text x="512" y="114" class="edge-label" text-anchor="middle">Settings</text>
+        <path class="edge config" d="M548,92 L548,74 L535,74 L535,64"/>
+
+        <!-- model -->
+        <g class="node core"><rect x="275" y="184" width="210" height="66" rx="10"/><text x="285" y="206" class="title">model.py</text><text x="285" y="221" class="sub">naive · SARIMAX + exog + band</text><text x="285" y="235" class="sub">rolling-origin backtest</text></g>
+        <path class="edge data" d="M380,158 L380,184"/>
+        <text x="390" y="176" class="edge-label">clean Series</text>
+
+        <!-- recommend -->
+        <g class="node core"><rect x="275" y="278" width="210" height="58" rx="10"/><text x="285" y="300" class="title">recommend.py</text><text x="285" y="315" class="sub">cheapest 3h window · source rule</text><text x="285" y="328" class="sub">day-ahead vs forecast</text></g>
+        <path class="edge data" d="M380,250 L380,278"/>
+        <text x="390" y="269" class="edge-label">Forecast</text>
+
+        <!-- chart and report -->
+        <g class="node presentation"><rect x="110" y="382" width="250" height="68" rx="10"/><text x="120" y="404" class="title">chart.py</text><text x="120" y="419" class="sub">last 48h · forecast band · outcome</text><text x="120" y="433" class="sub">shaded recommended window · no saving</text></g>
+        <g class="node presentation"><rect x="400" y="382" width="250" height="68" rx="10"/><text x="410" y="404" class="title">report.py</text><text x="410" y="419" class="sub">recommendation line · RMSE table</text><text x="410" y="433" class="sub">fills placeholders · guards leftovers</text></g>
+
+        <!-- recommend -> chart and report -->
+        <path class="edge data" d="M380,336 L380,362 L235,362 L235,382"/>
+        <path class="edge data" d="M380,336 L380,362 L525,362 L525,382"/>
+        <text x="392" y="356" class="edge-label">Recommendation</text>
+
+        <!-- model -> chart and report (side routes) -->
+        <path class="edge data" d="M275,216 L80,216 L80,412 L110,412"/>
+        <text x="100" y="208" class="edge-label">Forecast</text>
+        <path class="edge data" d="M485,216 L690,216 L690,412 L650,412"/>
+        <text x="500" y="208" class="edge-label">BacktestResult</text>
+
+        <!-- generated outputs -->
+        <g class="node output"><rect x="110" y="500" width="250" height="48" rx="10"/><text x="120" y="521" class="title">forecast.png</text><text x="120" y="538" class="sub">generated figure · saved by cli</text></g>
+        <g class="node output"><rect x="400" y="500" width="250" height="48" rx="10"/><text x="410" y="521" class="title">README.md</text><text x="410" y="538" class="sub">filled template · saved by cli</text></g>
+        <path class="edge output" d="M235,450 L235,500"/>
+        <text x="245" y="478" class="edge-label">saved by cli</text>
+        <path class="edge output" d="M525,450 L525,500"/>
+        <text x="535" y="478" class="edge-label">saved by cli</text>
+      </svg>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2 · Imports, tests and automation</h2>
+    <p class="note">Who imports whom, what each test file reaches, and what the workflow runs.</p>
+    <div class="panel-grid">
+      <div class="panel">
+        <h3>Python import graph</h3>
+        <div class="row"><code>prices.py</code><span class="arrow">→</span><code>config.py</code></div>
+        <div class="row"><code>model.py</code><span class="arrow">→</span><code>prices.py</code></div>
+        <div class="row"><code>recommend.py</code><span class="arrow">→</span><code>model.py</code></div>
+        <div class="row"><code>chart.py</code><span class="arrow">→</span><code>model.py</code> + <code>recommend.py</code></div>
+        <div class="row"><code>report.py</code><span class="arrow">→</span><code>model.py</code> + <code>recommend.py</code></div>
+        <div class="row"><code>cli.py</code><span class="arrow">→</span><code>config</code>, <code>prices</code>, <code>model</code>, <code>recommend</code>, <code>chart</code>, <code>report</code></div>
+        <div class="row"><code>forecast.py</code><span class="arrow">→</span><code>cli.py</code></div>
+      </div>
+      <div class="panel">
+        <h3>Tests → code they exercise</h3>
+        <div class="row"><code>test_prices.py</code><span class="arrow">→</span>fixture + <code>config</code>, <code>prices</code></div>
+        <div class="row"><code>test_model.py</code><span class="arrow">→</span><code>prices</code>, <code>model</code></div>
+        <div class="row"><code>test_recommend.py</code><span class="arrow">→</span><code>prices</code>, <code>model</code>, <code>recommend</code></div>
+        <div class="row"><code>test_report.py</code><span class="arrow">→</span><code>report</code>, <code>model</code>, <code>recommend</code>, <code>README.template.md</code></div>
+        <div class="row"><code>test_chart.py</code><span class="arrow">→</span><code>chart</code>, <code>model</code>, <code>recommend</code></div>
+        <div class="row"><code>test_cli.py</code><span class="arrow">→</span><code>cli</code>, <code>model</code>, <code>prices</code>, <code>forecast.py</code></div>
+        <div class="row"><code>test_workflow.py</code><span class="arrow">→</span><code>.github/workflows/daily_forecast.yml</code></div>
+      </div>
+      <div class="panel">
+        <h3>Workflow → repo</h3>
+        <div class="row"><code>daily_forecast.yml</code><span class="arrow">→</span>guard: Berlin hour 18</div>
+        <div class="row"><span class="arrow">→</span>installs <code>requirements.txt</code></div>
+        <div class="row"><span class="arrow">→</span>runs <code>pytest</code> (all <code>tests/</code>)</div>
+        <div class="row"><span class="arrow">→</span>runs <code>forecast.py</code> (all core modules)</div>
+        <div class="row"><span class="arrow">→</span>commits changed <code>README.md</code> + <code>forecast.png</code></div>
+        <div class="row"><span class="arrow">→</span>crons <code>0 16 * * *</code> + <code>0 17 * * *</code> UTC + dispatch</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3 · Every folder and file</h2>
+    <p class="note">Connection chips say where each file gets input from and what consumes it. Docs are reference-only; generated files are rebuilt each run.</p>
+    <div class="folder-grid">
+
+      <div class="folder">
+        <h3>root /</h3>
+        <div class="file">
+          <div class="file-name">forecast.py</div>
+          <p>Entry point. Hands control to <code>cli.main()</code>.</p>
+          <div class="chips"><span class="chip conn">imports → cli.main</span><span class="chip">called by workflow</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">README.template.md</div>
+          <p>Human-editable prose with four placeholders: <code>{{updated_at}}</code>, <code>{{recommendation}}</code>, <code>{{backtest_table}}</code>, <code>{{forecast_day}}</code>.</p>
+          <div class="chips"><span class="chip conn">read by → cli.py</span><span class="chip conn out">filled by → report.py</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">README.md</div>
+          <p>Generated page: template + today’s recommendation + backtest table. Never hand-edit.</p>
+          <div class="chips"><span class="chip conn out">written by → cli.py + report.py</span><span class="chip">committed by workflow</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">forecast.png</div>
+          <p>Generated chart: 48h observed prices, forecast + band, published outcome when known, shaded window.</p>
+          <div class="chips"><span class="chip conn out">figure → chart.py</span><span class="chip conn out">saved by → cli.py</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">requirements.txt</div>
+          <p>Dependencies: requests, pandas, numpy, statsmodels, matplotlib, pytest.</p>
+          <div class="chips"><span class="chip">installed by → workflow / dev</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">.gitignore</div>
+          <p>Keeps caches, virtualenvs, <code>.env</code> and pytest cache out of Git. No runtime connection.</p>
+          <div class="chips"><span class="chip">tooling only</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">GATES.md</div>
+          <p>Completion-gate ledger for the v1.1 follow-up: 6 runnable checks (pytest slices, full suite, live run) and 2 manual evidence gates, all met. Not part of the runtime.</p>
+          <div class="chips"><span class="chip">tooling only</span><span class="chip">checked by → gate-check.mjs</span></div>
+        </div>
+      </div>
+
+      <div class="folder">
+        <h3>forecaster/</h3>
+        <div class="file">
+          <div class="file-name">__init__.py</div>
+          <p>Marks the folder as a Python package; enables imports like <code>from forecaster.prices import ...</code>.</p>
+          <div class="chips"><span class="chip">package marker</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">config.py</div>
+          <p>Immutable <code>Settings</code> dataclass and <code>DEFAULT_SETTINGS</code>: zone, history, folds, band, API and renewables URLs, retry attempts/backoff, renewables toggle. No logic beyond validation.</p>
+          <div class="chips"><span class="chip conn">feeds → prices.py</span><span class="chip conn">feeds → cli.py</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">prices.py</div>
+          <p>Only network file. Fetches prices and day-ahead wind/solar forecasts with retry and backoff; validates payloads, converts to ct/kWh and GW, resamples to Berlin hours, repairs quarter-hour gaps up to 3 h, derives complete days.</p>
+          <div class="chips"><span class="chip conn">imports → config.py</span><span class="chip">HTTP → Energy-Charts API</span><span class="chip">used by → model, cli</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">model.py</div>
+          <p>Naive baseline, SARIMAX forecast + band with optional aligned wind/solar features, rolling-origin backtest. No I/O.</p>
+          <div class="chips"><span class="chip conn">imports → prices.py</span><span class="chip">used by → recommend, chart, report, cli</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">recommend.py</div>
+          <p>Cheapest contiguous window + day-ahead/forecast source rule. No I/O.</p>
+          <div class="chips"><span class="chip conn">imports → model.py</span><span class="chip">used by → chart, report, cli</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">chart.py</div>
+          <p>Turns prices + forecast + recommendation into a matplotlib <code>Figure</code>, appending the published outcome of the forecast day when complete; does not save.</p>
+          <div class="chips"><span class="chip conn">imports → model, recommend</span><span class="chip">used by → cli.py</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">report.py</div>
+          <p>Formats recommendation line and RMSE table; fills README placeholders and rejects leftovers.</p>
+          <div class="chips"><span class="chip conn">imports → model, recommend</span><span class="chip">used by → cli.py</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">cli.py</div>
+          <p>Reads clock once, picks the forecast day (covered when it is tomorrow, else covered + 1), calls modules in order, fetches features with warning fallback, reads template, writes both artifacts, prints line, handles expected errors.</p>
+          <div class="chips"><span class="chip conn shell">imports → all 6 core modules</span><span class="chip">called by → forecast.py</span><span class="chip conn out">writes → README.md, forecast.png</span></div>
+        </div>
+      </div>
+
+      <div class="folder">
+        <h3>tests/</h3>
+        <div class="file">
+          <div class="file-name">fixtures/price_response.json</div>
+          <p>Trimmed real API payload: 32 quarter-hours (8 hourly values). Keeps all tests offline.</p>
+          <div class="chips"><span class="chip conn test">read by → test_prices.py</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">test_prices.py</div>
+          <p>Validation, units, timezone, DST day hours, complete days, request dates, gap repair, retry/backoff, renewables parsing and fetch (with fake session), settings validation.</p>
+          <div class="chips"><span class="chip conn test">tests → prices, config</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">test_model.py</div>
+          <p>Naive mapping, forecast invariants, small-spec SARIMAX, exog alignment and rejection, pooled backtest, no-leakage spy.</p>
+          <div class="chips"><span class="chip conn test">tests → model, prices</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">test_recommend.py</div>
+          <p>Cheapest window, tie-break, invalid inputs, day-ahead vs forecast fallback and failure.</p>
+          <div class="chips"><span class="chip conn test">tests → recommend, model, prices</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">test_report.py</div>
+          <p>Formatting, placeholder filling, leftover-placeholder rejection, real template render.</p>
+          <div class="chips"><span class="chip conn test">tests → report + README.template.md</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">test_chart.py</div>
+          <p>Figure has 48h history line, forecast line, band collection, shaded window, title, and the published forecast-day outcome when complete.</p>
+          <div class="chips"><span class="chip conn test">tests → chart, model, recommend</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">test_cli.py</div>
+          <p>Offline end-to-end wiring, post-auction and pre-auction forecast-day branches, feature fallback, output files, expected-error exit code, entry point import.</p>
+          <div class="chips"><span class="chip conn test">tests → cli, model, prices, forecast.py</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">test_workflow.py</div>
+          <p>Pins the two UTC crons (16:00 and 17:00), the Europe/Berlin 18:00 guard logic, and that every later workflow step is conditional on it.</p>
+          <div class="chips"><span class="chip conn test">tests → .github/workflows/daily_forecast.yml</span></div>
+        </div>
+      </div>
+
+      <div class="folder">
+        <h3>.github/workflows/</h3>
+        <div class="file">
+          <div class="file-name">daily_forecast.yml</div>
+          <p>Cloud caller: two UTC crons (18:00 CEST / 18:00 CET) + manual dispatch → Berlin-hour-18 guard → install deps → pytest → forecast.py → commit changed outputs.</p>
+          <div class="chips"><span class="chip">uses → requirements.txt</span><span class="chip">runs → tests/</span><span class="chip">runs → forecast.py</span><span class="chip conn out">commits → README.md, forecast.png</span></div>
+        </div>
+      </div>
+
+      <div class="folder">
+        <h3>docs/</h3>
+        <div class="file">
+          <div class="file-name">architecture.md</div>
+          <p>Written design: problem, usage, invariants, module ownership, data flow, load-bearing decisions, tradeoffs, benchmark, resolved decisions and risks, status.</p>
+          <div class="chips"><span class="chip">reference only · no runtime import</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">architecture.html</div>
+          <p>Dark-mode visual summary of the architecture doc.</p>
+          <div class="chips"><span class="chip">reference only</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">file-map.html</div>
+          <p>This visual: runtime flow, imports, tests, workflow and every file connection.</p>
+          <div class="chips"><span class="chip">reference only</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">repo-map.html</div>
+          <p>Generated interactive repository map with embedded notes.</p>
+          <div class="chips"><span class="chip conn out">generated from → repo-map.notes.json</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">repo-map.notes.json</div>
+          <p>Human notes sidecar: title, intro, reading order, per-file notes and sections embedded into repo-map.html.</p>
+          <div class="chips"><span class="chip conn">embedded into → repo-map.html</span></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

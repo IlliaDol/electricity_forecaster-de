@@ -1,0 +1,36 @@
+# Gates: repo-map multi-branch views
+
+Scope: add `git branch -a` listing with the current branch marked, per-branch pages, an in-page branch selector to the repo-map skill, then regenerate the repo's maps; vendor the generator and add the Repository map workflow that commits updated maps on every push.
+
+- [x] G1: `--branches` writes one page per branch and a combined page with the branch payload
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\test_branches.py" && echo BRANCHES_FIXTURE_PASSED
+  EXPECT: BRANCHES_FIXTURE_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=6fb3b503ed284cee7dec5b41e25b4dcef1302787829304e1bb5f7ac88adb2c19; exit=0; EXPECT=matched; output-sha256=8ee76a3e2f360703bee364f8b030fb2681048f96dfe0043175f612ce62745c88; output-bytes=1231; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] G2: the generated page lists branches (current marked) and its selector switches branch data
+  CHECK: "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\test_branches_cdp.mjs" && echo BRANCHES_CDP_PASSED
+  EXPECT: BRANCHES_CDP_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=57af95179953ad03638b4b9468223115e71cbafd062545ed9fa0361be442710e; exit=0; EXPECT=matched; output-sha256=ec932e52a5c2f9c8528ebc1df1aab00f145c23871b1a113c1f37a72eee72696e; output-bytes=686; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] G3: repo pages regenerated: repo-map.html, repo-map.main.html, project-map.html with branch list
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && echo REPO_PAGES_PASSED
+  EXPECT: REPO_PAGES_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=4697cbcde9d3a1a274a0eedfd51fae95a9ae59aa507b384e0e36b3ba20c86957; exit=0; EXPECT=matched; output-sha256=2be516f003f38362eab6ba3f664864ebe2bc3df8f61a26f5824a4489059c58a1; output-bytes=760; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] G4: project-map.html keeps tabs, draggable boxes, persistence and reset after regeneration
+  CHECK: "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && echo PROJECT_MAP_CDP_PASSED
+  EXPECT: PROJECT_MAP_CDP_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=8c42fb04fd4e82323374c4d130a0e7be6fdaeb09896114daff73e2b07a0ade07; exit=0; EXPECT=matched; output-sha256=547c4f428fed5bcbcda0f25d10fc04c0dc0fa43df7c6d0d5a7907ba72652cba9; output-bytes=1031; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] G5: skill docs describe --branches, the branch list and the selector
+  EVIDENCE: repo-map SKILL.md documents --branches (per-branch pages, temporary worktrees, selector), the branch list with current marked, the multi-branch verification step and the per-branch files written.
+
+- [x] H1: workflow contract tests pin triggers, all-branch fetch, vendored tools and commit-back
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest tests/test_repo_map_workflow.py -q && echo REPO_MAP_WORKFLOW_PASSED
+  EXPECT: REPO_MAP_WORKFLOW_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=c74264b79e9312f1eb8487d76a3c191cd97f0d201a1c4b87b62ea789213733a7; exit=0; EXPECT=matched; output-sha256=8b66abb6890c1024baab4bb1e1cfc542fa27225fbc167cb008ee3f62b11f782c; output-bytes=126; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] H2: vendored tools regenerate the repo maps from any working directory
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_vendored_toolchain.py" && echo VENDORED_TOOLCHAIN_PASSED
+  EXPECT: VENDORED_TOOLCHAIN_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=5646b96905d7ce5dc4903a974762cf31c270f674537d8d512790352bcb973b0d; exit=0; EXPECT=matched; output-sha256=e4162139a24f093ecb13f464fb2b9ae24d5e3222aa814248e260992c4e0bffbb; output-bytes=570; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries

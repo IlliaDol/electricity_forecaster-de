@@ -9,7 +9,10 @@ What the module must expose:
 
 * ``parse_payload(payload) -> pandas.Series``: validate the raw Energy-Charts payload,
   convert EUR/MWh to ct/kWh (divide by 10), resample 15-minute points to hourly in UTC,
-  and return a float Series indexed by Europe/Berlin hour-start timestamps.
+  repair short quarter-hour gaps by interpolation, and return a float Series indexed by
+  Europe/Berlin hour-start timestamps.
+* ``parse_renewables_payload(payload, production_type=...) -> pandas.Series``: validate a
+  public-power-forecast payload and return hourly GW values with a documented column name.
 * ``berlin_day_hours(day) -> pandas.DatetimeIndex``: the hour-start timestamps of one
   Europe/Berlin calendar day (23, 24 or 25 hours around DST).
 * ``complete_days(series) -> list[datetime.date]``: the contiguous run of fully published
@@ -20,19 +23,32 @@ What the module must expose:
 from __future__ import annotations
 
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
+import requests
 
-from forecaster.prices import DataError, berlin_day_hours, complete_days, parse_payload
+from forecaster.config import Settings
+from forecaster.prices import (
+    DataError,
+    berlin_day_hours,
+    complete_days,
+    fetch_prices,
+    fetch_renewables,
+    parse_payload,
+    parse_renewables_payload,
+    request_dates,
+)
 
 FIXTURE = Path(__file__).parent / "fixtures" / "price_response.json"
 
 SPRING_FORWARD = date(2026, 3, 29)  # 23-hour Berlin day
 FALL_BACK = date(2026, 10, 25)  # 25-hour Berlin day
 NORMAL_DAY = date(2026, 12, 18)  # 24-hour Berlin day
+NOW = datetime(2026, 12, 20, 18, 0, tzinfo=ZoneInfo("Europe/Berlin"))
 
 
 def load_payload() -> dict:
@@ -57,6 +73,24 @@ def day_payload(day: date, price_eur_mwh: float = 100.0) -> dict:
     end = pd.Timestamp(f"{(day + timedelta(days=1)).isoformat()} 00:00", tz="Europe/Berlin")
     quarters = pd.date_range(start=start, end=end, freq="15min", inclusive="left")
     return make_payload(start, [price_eur_mwh] * len(quarters))
+
+
+def forecast_payload(
+    start_berlin: pd.Timestamp,
+    values_mw: list[float],
+    *,
+    production_type: str = "solar",
+    forecast_type: str = "day-ahead",
+) -> dict:
+    """Synthetic public-power-forecast payload: quarter-hours of MW values."""
+    quarters = pd.date_range(start=start_berlin, periods=len(values_mw), freq="15min")
+    return {
+        "unix_seconds": [int(ts.timestamp()) for ts in quarters],
+        "forecast_values": list(values_mw),
+        "production_type": production_type,
+        "forecast_type": forecast_type,
+        "deprecated": False,
+    }
 
 
 # --- parse_payload: happy paths -------------------------------------------------
@@ -98,6 +132,36 @@ def test_parse_fall_back_day_has_25_hourly_points():
     assert not series.isna().any()
 
 
+def test_parse_repairs_a_missing_quarter_hour_by_interpolation():
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+    prices = [float(value) for value in range(32)]
+    payload = make_payload(start, prices)
+    del payload["unix_seconds"][10]  # 02:30, between 9 and 11 EUR/MWh
+    del payload["price"][10]
+
+    series = parse_payload(payload)
+
+    assert len(series) == 8
+    assert not series.isna().any()
+    # Hour 02 holds 8, 9, interpolated 10, 11 EUR/MWh -> mean 9.5 -> 0.95 ct/kWh
+    assert series.loc[pd.Timestamp("2026-12-18 02:00", tz="Europe/Berlin")] == pytest.approx(
+        0.95
+    )
+
+
+def test_parse_repairs_a_gap_of_exactly_three_hours():
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+    payload = make_payload(start, [100.0] * 32)  # 8 hours of quarter-hours
+    del payload["unix_seconds"][8:20]  # 12 missing quarters = 3 hours
+    del payload["price"][8:20]
+
+    series = parse_payload(payload)
+
+    assert len(series) == 8
+    assert not series.isna().any()
+    assert series.iloc[2] == pytest.approx(10.0)
+
+
 # --- parse_payload: contract violations -----------------------------------------
 
 
@@ -136,11 +200,13 @@ def test_parse_rejects_null_price():
         parse_payload(payload)
 
 
-def test_parse_rejects_quarter_hour_gap():
-    payload = load_payload()
-    del payload["unix_seconds"][10]
-    del payload["price"][10]
-    with pytest.raises(DataError):
+def test_parse_rejects_a_gap_longer_than_three_hours():
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+    payload = make_payload(start, [100.0] * 32)
+    del payload["unix_seconds"][8:22]  # 14 missing quarters = 3.5 hours
+    del payload["price"][8:22]
+
+    with pytest.raises(DataError, match="gap"):
         parse_payload(payload)
 
 
@@ -150,6 +216,74 @@ def test_parse_rejects_empty_payload():
     payload["price"] = []
     with pytest.raises(DataError):
         parse_payload(payload)
+
+
+# --- renewables payload parsing --------------------------------------------------
+
+
+def test_parse_renewables_payload_resamples_to_hourly_gw():
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+    payload = forecast_payload(start, [4000.0] * 8)  # 2 hours at 4000 MW
+
+    series = parse_renewables_payload(payload, production_type="solar")
+
+    assert series.name == "solar_gw"
+    assert str(series.index.tz) == "Europe/Berlin"
+    assert len(series) == 2
+    assert not series.isna().any()
+    assert series.iloc[0] == pytest.approx(4.0)
+
+
+def test_parse_renewables_repairs_a_short_gap():
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+    payload = forecast_payload(start, [1000.0] * 8)
+    del payload["unix_seconds"][2]  # 00:30, between two 1000 MW points
+    del payload["forecast_values"][2]
+
+    series = parse_renewables_payload(payload, production_type="solar")
+
+    assert len(series) == 2
+    assert series.iloc[0] == pytest.approx(1.0)
+
+
+def test_parse_renewables_rejects_wrong_production_type():
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+    payload = forecast_payload(start, [1000.0] * 4, production_type="wind_onshore")
+
+    with pytest.raises(DataError):
+        parse_renewables_payload(payload, production_type="solar")
+
+
+def test_parse_renewables_rejects_wrong_forecast_type():
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+    payload = forecast_payload(start, [1000.0] * 4, forecast_type="intraday")
+
+    with pytest.raises(DataError):
+        parse_renewables_payload(payload, production_type="solar")
+
+
+def test_parse_renewables_rejects_deprecated_and_null_payloads():
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+
+    deprecated = forecast_payload(start, [1000.0] * 4)
+    deprecated["deprecated"] = True
+    with pytest.raises(DataError):
+        parse_renewables_payload(deprecated, production_type="solar")
+
+    nulled = forecast_payload(start, [1000.0] * 4)
+    nulled["forecast_values"][1] = None
+    with pytest.raises(DataError):
+        parse_renewables_payload(nulled, production_type="solar")
+
+
+def test_parse_renewables_rejects_a_gap_longer_than_three_hours():
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+    payload = forecast_payload(start, [1000.0] * 32)
+    del payload["unix_seconds"][8:22]
+    del payload["forecast_values"][8:22]
+
+    with pytest.raises(DataError, match="gap"):
+        parse_renewables_payload(payload, production_type="solar")
 
 
 # --- berlin_day_hours -----------------------------------------------------------
@@ -203,3 +337,212 @@ def test_complete_days_is_empty_for_a_partial_fixture():
     series = parse_payload(load_payload())
 
     assert complete_days(series) == []
+
+
+# --- fetch / request dates ------------------------------------------------------
+
+
+class FakeResponse:
+    def __init__(self, payload=None, *, status_code: int = 200):
+        self.payload = payload
+        self.status_code = status_code
+
+    def raise_for_status(self) -> None:
+        if self.status_code >= 400:
+            raise requests.HTTPError(f"{self.status_code} error", response=self)
+
+    def json(self):
+        if isinstance(self.payload, Exception):
+            raise self.payload
+        return self.payload
+
+
+class FakeSession:
+    """Replays outcomes in order; the last outcome repeats if called again."""
+
+    def __init__(self, *outcomes):
+        self.outcomes = list(outcomes)
+        self.calls: list[dict] = []
+
+    def get(self, url, *, params, timeout):
+        self.calls.append({"url": url, "params": params, "timeout": timeout})
+        if not self.outcomes:
+            raise AssertionError("FakeSession ran out of outcomes")
+        outcome = self.outcomes.pop(0) if len(self.outcomes) > 1 else self.outcomes[0]
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+FAST = Settings(request_attempts=3, request_backoff_seconds=0.0)
+
+
+def test_parse_names_series_ct_kwh():
+    assert parse_payload(load_payload()).name == "ct_kwh"
+
+
+def test_request_dates_cover_history_days_inclusive_ending_tomorrow():
+    settings = Settings(history_days=60)
+
+    start, end = request_dates(settings, date(2026, 12, 20))
+
+    assert end == date(2026, 12, 21)
+    assert start == date(2026, 10, 23)
+    assert (end - start).days + 1 == settings.history_days
+
+
+def test_fetch_prices_requests_berlin_dates_and_parses_response():
+    settings = Settings()
+    session = FakeSession(FakeResponse(load_payload()))
+
+    series = fetch_prices(settings, now=NOW, session=session)
+
+    assert session.calls[0]["url"] == settings.api_url
+    assert session.calls[0]["params"] == {
+        "bzn": "DE-LU",
+        "start": "2026-10-23",
+        "end": "2026-12-21",
+    }
+    assert session.calls[0]["timeout"] > 0
+    assert len(series) == 8
+    assert series.iloc[0] == pytest.approx(15.7385)
+    assert str(series.index.tz) == "Europe/Berlin"
+
+
+def test_fetch_prices_uses_berlin_date_for_now_in_utc():
+    session = FakeSession(FakeResponse(load_payload()))
+    # 23:30 UTC on Dec 20 is already Dec 21 in Berlin.
+    now = datetime(2026, 12, 20, 23, 30, tzinfo=ZoneInfo("UTC"))
+
+    fetch_prices(Settings(), now=now, session=session)
+
+    assert session.calls[0]["params"]["start"] == "2026-10-24"
+    assert session.calls[0]["params"]["end"] == "2026-12-22"
+
+
+def test_fetch_prices_retries_timeout_then_succeeds():
+    session = FakeSession(requests.Timeout("blip"), FakeResponse(load_payload()))
+
+    series = fetch_prices(FAST, now=NOW, session=session)
+
+    assert len(session.calls) == 2
+    assert len(series) == 8
+
+
+def test_fetch_prices_retries_rate_limit_and_server_errors_then_succeeds():
+    session = FakeSession(
+        FakeResponse(status_code=429),
+        FakeResponse(status_code=503),
+        FakeResponse(load_payload()),
+    )
+
+    series = fetch_prices(FAST, now=NOW, session=session)
+
+    assert len(session.calls) == 3
+    assert len(series) == 8
+
+
+def test_fetch_prices_does_not_retry_client_errors():
+    session = FakeSession(FakeResponse(status_code=404))
+
+    with pytest.raises(DataError):
+        fetch_prices(Settings(request_attempts=4, request_backoff_seconds=0.0), now=NOW, session=session)
+
+    assert len(session.calls) == 1
+
+
+def test_fetch_prices_gives_up_after_configured_attempts():
+    session = FakeSession(requests.Timeout("down"))
+
+    with pytest.raises(DataError):
+        fetch_prices(Settings(request_attempts=3, request_backoff_seconds=0.0), now=NOW, session=session)
+
+    assert len(session.calls) == 3
+
+
+def test_fetch_prices_backs_off_exponentially(monkeypatch):
+    delays: list[float] = []
+    monkeypatch.setattr("forecaster.prices.time.sleep", delays.append)
+    session = FakeSession(requests.Timeout("down"))
+
+    with pytest.raises(DataError):
+        fetch_prices(Settings(request_attempts=3, request_backoff_seconds=2.0), now=NOW, session=session)
+
+    assert delays == [2.0, 4.0]
+
+
+def test_fetch_prices_wraps_request_errors():
+    session = FakeSession(requests.Timeout("timed out"))
+
+    with pytest.raises(DataError):
+        fetch_prices(FAST, now=NOW, session=session)
+
+
+def test_fetch_prices_wraps_http_errors():
+    session = FakeSession(FakeResponse(status_code=500))
+
+    with pytest.raises(DataError):
+        fetch_prices(FAST, now=NOW, session=session)
+
+
+def test_fetch_prices_wraps_invalid_json():
+    session = FakeSession(FakeResponse(ValueError("not json")))
+
+    with pytest.raises(DataError):
+        fetch_prices(Settings(request_attempts=1, request_backoff_seconds=0.0), now=NOW, session=session)
+
+
+def test_fetch_renewables_requests_three_day_ahead_series_in_gw_columns():
+    settings = Settings()
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+    payloads = [
+        forecast_payload(start, [1000.0] * 4, production_type="solar"),
+        forecast_payload(start, [2000.0] * 4, production_type="wind_onshore"),
+        forecast_payload(start, [3000.0] * 4, production_type="wind_offshore"),
+    ]
+    session = FakeSession(*(FakeResponse(payload) for payload in payloads))
+
+    frame = fetch_renewables(settings, now=NOW, session=session)
+
+    assert list(frame.columns) == ["solar_gw", "wind_onshore_gw", "wind_offshore_gw"]
+    assert len(frame) == 1
+    assert frame.iloc[0].tolist() == pytest.approx([1.0, 2.0, 3.0])
+    assert [call["params"]["production_type"] for call in session.calls] == [
+        "solar",
+        "wind_onshore",
+        "wind_offshore",
+    ]
+    for call in session.calls:
+        assert call["url"] == settings.renewables_url
+        assert call["params"]["country"] == "de"
+        assert call["params"]["forecast_type"] == "day-ahead"
+        assert call["params"]["start"] == "2026-10-23"
+        assert call["params"]["end"] == "2026-12-21"
+
+
+def test_fetch_renewables_retries_a_rate_limit():
+    settings = Settings(request_attempts=2, request_backoff_seconds=0.0)
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+    payloads = [
+        forecast_payload(start, [1000.0] * 4, production_type="solar"),
+        forecast_payload(start, [2000.0] * 4, production_type="wind_onshore"),
+        forecast_payload(start, [3000.0] * 4, production_type="wind_offshore"),
+    ]
+    session = FakeSession(
+        FakeResponse(status_code=429),
+        FakeResponse(payloads[0]),
+        FakeResponse(payloads[1]),
+        FakeResponse(payloads[2]),
+    )
+
+    frame = fetch_renewables(settings, now=NOW, session=session)
+
+    assert len(session.calls) == 4
+    assert list(frame.columns) == ["solar_gw", "wind_onshore_gw", "wind_offshore_gw"]
+
+
+def test_settings_reject_invalid_retry_values():
+    with pytest.raises(ValueError):
+        Settings(request_attempts=0)
+    with pytest.raises(ValueError):
+        Settings(request_backoff_seconds=-1.0)

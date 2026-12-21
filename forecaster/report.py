@@ -1,0 +1,80 @@
+"""Pure Markdown formatting and README template rendering."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+import re
+
+from .model import BacktestResult
+from .recommend import Recommendation
+
+PLACEHOLDERS = ("updated_at", "recommendation", "backtest_table", "forecast_day")
+_PLACEHOLDER_RE = re.compile(r"\{\{[^{}]+\}\}")
+
+
+def format_recommendation(rec: Recommendation) -> str:
+    """One line naming the day, cheapest window, average, and price source."""
+    window = rec.window
+    hours = int(round((window.end - window.start).total_seconds() / 3600.0))
+    if rec.source == "day-ahead":
+        source_text = "published day-ahead prices"
+    else:
+        source_text = "SARIMA forecast"
+    return (
+        f"{window.start:%Y-%m-%d}: cheapest {hours}-hour window "
+        f"{window.start:%H:%M}–{window.end:%H:%M}, average "
+        f"{window.avg_ct_kwh:.2f} ct/kWh ({source_text})."
+    )
+
+
+def format_scores(backtest: BacktestResult) -> str:
+    """Markdown table with one RMSE row per model."""
+    lines = [
+        f"Backtest over {backtest.folds} folds ({backtest.hours} evaluated hours):",
+        "",
+        "| Model | RMSE (ct/kWh) |",
+        "|---|---:|",
+    ]
+    for score in backtest.scores:
+        lines.append(f"| {score.model} | {score.rmse_ct_kwh:.2f} |")
+    return "\n".join(lines)
+
+
+# Alias matching the placeholder name in the template.
+format_backtest_table = format_scores
+
+
+def _format_updated_at(updated_at: datetime) -> str:
+    if updated_at.tzinfo is not None:
+        return updated_at.strftime("%Y-%m-%d %H:%M %Z")
+    return updated_at.strftime("%Y-%m-%d %H:%M")
+
+
+def render_readme(
+    template: str,
+    *,
+    recommendation: Recommendation,
+    backtest: BacktestResult,
+    updated_at: datetime,
+    forecast_day: date,
+) -> str:
+    """Fill the four README placeholders and refuse to leave any placeholder behind."""
+    day_text = (
+        forecast_day.date().isoformat()
+        if isinstance(forecast_day, datetime)
+        else forecast_day.isoformat()
+    )
+    replacements = {
+        "updated_at": _format_updated_at(updated_at),
+        "recommendation": format_recommendation(recommendation),
+        "backtest_table": format_scores(backtest),
+        "forecast_day": day_text,
+    }
+    rendered = template
+    for key, value in replacements.items():
+        rendered = rendered.replace("{{" + key + "}}", value)
+
+    leftover = _PLACEHOLDER_RE.findall(rendered)
+    if leftover:
+        raise ValueError(f"unfilled placeholder(s): {', '.join(leftover)}")
+    return rendered

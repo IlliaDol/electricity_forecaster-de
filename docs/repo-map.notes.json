@@ -1,0 +1,50 @@
+{
+  "title": "electricity_forecaster-de",
+  "intro": "A daily DE-LU day-ahead electricity price forecaster: fetch hourly prices and day-ahead wind/solar forecasts, fit a SARIMAX model, find the cheapest 3-hour window for tomorrow, then render a chart and a README.",
+  "reading_order": [
+    "forecaster/prices.py",
+    "forecaster/model.py",
+    "forecaster/recommend.py",
+    "forecaster/cli.py",
+    "forecast.py"
+  ],
+  "per_file": {
+    "forecaster/config.py": "The single owner of every tunable: 60 days, 5 folds, 95% band, endpoints, retry policy and the wind/solar toggle.",
+    "forecaster/prices.py": "Only file that talks to the network; turns Energy-Charts price and wind/solar forecast JSON into clean hourly series, with retry, backoff and short-gap repair.",
+    "forecaster/model.py": "Naive baseline, SARIMAX forecast with a 95% band (optional aligned wind/solar features), and the rolling-origin backtest.",
+    "forecaster/recommend.py": "Picks the cheapest contiguous window and decides day-ahead vs forecast.",
+    "forecaster/chart.py": "Matplotlib figure: 48 h history, forecast band, the published outcome when known, and the shaded window.",
+    "forecaster/report.py": "Formats the recommendation line and backtest table, and fills the README placeholders.",
+    "forecaster/cli.py": "The only file that reads the clock and writes outputs; picks the forecast day and wires wind/solar features with fallback.",
+    "forecast.py": "Three-line entry point that calls cli.main().",
+    "tools/repo-map/repo_map.py": "Vendored repo-map generator (stdlib only) run by the Repository map workflow.",
+    "tools/repo-map/template.html": "Page shell for the generated repo-map.html.",
+    "tools/repo-map/build_project_map.py": "Vendored builder that combines the three visuals into docs/project-map.html.",
+    "tests/test_prices.py": "The original contract suite; start here to see how the data, retry, gap and renewables rules are pinned.",
+    "tests/test_model.py": "Forecast invariants, exog alignment and rejection, the no-leakage backtest spy.",
+    "tests/test_cli.py": "Offline wiring for the post-auction and pre-auction runs and the feature fallback.",
+    "tests/test_workflow.py": "Pins the two UTC crons and the Europe/Berlin 18:00 guard in the GitHub Actions workflow.",
+    "tests/test_repo_map_workflow.py": "Pins the Repository map workflow: all-branch triggers, vendored tools and the commit-back step.",
+    ".github/workflows/repo-map.yml": "On every push, regenerates the repo maps and commits changed HTML back to the branch.",
+    "GATES.md": "Completion-gate ledger for the v1.1 follow-up: 6 runnable checks (pytest, live run) and 2 manual evidence gates, all met.",
+    "GATES-repo-map.md": "Completion-gate ledger for the multi-branch views and the map workflow."
+  },
+  "sections": [
+    {
+      "heading": "How one run flows",
+      "body": "forecast.py calls cli.main(). cli reads the clock once, asks prices.py for 60 Berlin days of prices and three day-ahead wind/solar forecasts (retry, backoff, short-gap repair), derives the fully published days, and picks the forecast day: the last published day (tomorrow) when the 18:00 run follows the auction, otherwise the first unpublished day. model.py fits SARIMAX with the features when they cover every needed hour (plain SARIMAX otherwise) and scores a 5-fold rolling backtest; recommend.py picks the cheapest 3-hour window for tomorrow (published prices first, else the forecast); chart.py and report.py render the two files cli writes: forecast.png and README.md."
+    },
+    {
+      "heading": "Defaults come from a live benchmark",
+      "body": "On 59 live days (5 folds, 120 hours), (0,1,1)(0,1,1,24) without features scored 3.568 ct/kWh RMSE at 1.38 s per fit (naive 3.511); with wind/solar features it scored 5.071 at 4.25 s per fit. The features stayed on by owner decision; 5 folds and the 60-day history were kept. Full table in docs/architecture.md."
+    },
+    {
+      "heading": "Maps stay current",
+      "body": "The Repository map workflow (.github/workflows/repo-map.yml) runs on every push and manual dispatch: it fetches all branches, runs the vendored tools/repo-map/repo_map.py with --branches and tools/repo-map/build_project_map.py, and commits changed docs/repo-map*.html and docs/project-map.html back to the branch. Commits made with the workflow token do not re-trigger the workflow, and pushes that touch only those generated pages are ignored."
+    },
+    {
+      "heading": "Keep it honest",
+      "body": "Every arrow on this page comes from a parsed import, a literal file path or a CI step. If an arrow looks wrong, fix the code or the extractor, not the picture."
+    }
+  ]
+}
