@@ -53,5 +53,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: DASHBOARD_CDP_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=aaf11287c4046784b0920d9f2d26ce1affeb054cf7db9b6afbd0dabb660bd47a; exit=0; EXPECT=matched; output-sha256=b88b5c95b27aa3cb443faf0696bb96b46ddd3d9ff83c7b77feb7865a1d97805d; output-bytes=578; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] J3: dashboard pushed and live at the Pages root reading the current README/forecast
-  EVIDENCE: pending
+- [x] J3: dashboard pushed and live at the Pages root reading the current README/forecast
+  EVIDENCE: pushed 803bbec; Repository map run 50800409574 succeeded (map + deploy); headless check of https://illiadol.github.io/electricity_forecaster-de/ rendered the live dashboard from raw README/forecast.png (2026-12-22, 02:00–05:00, 14.44 ct/kWh forecast, RMSE 3.57 vs naive 3.51, 5 folds · 120 h, chart + zoom, no console errors); J2 proves focus refresh picks up changed README data, published-source badge, offline retention.
