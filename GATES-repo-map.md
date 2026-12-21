@@ -142,5 +142,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: RUNTIME_FLOW_SYNC_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=2367a1beae72e106164c513338f77494c24bd83f5a9e6cc6e168ebcf6123e04d; exit=0; EXPECT=matched; output-sha256=c9d6b72e32c72a3eb1324b6ca09ba8202a9f9e9eac15e50e6e456b7a32c345e2; output-bytes=1095; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] P2: runtime-flow sync pushed and deployed; live project-map Runtime flow shows current pipeline
-  EVIDENCE: pending
+- [x] P2: runtime-flow sync pushed and deployed; live project-map Runtime flow shows current pipeline
+  EVIDENCE: pushed 14a59f5; Repository map push run 50827321075: map job succeeded and committed maps 101b62f (pulled), first deploy attempt failed transiently with "Found 0 artifact(s)" from deploy-pages@v4, and rerunning failed jobs succeeded (status completed, conclusion success; updatedAt 2026-12-21T14:55:18Z). Live https://illiadol.github.io/electricity_forecaster-de/project-map.html is byte-identical to raw main and local (234,787 bytes), payload head 14a59f5; its Runtime flow tab contains gbdt.py, forecast.json, repo-map.yml, workflow_run, Hourly price forecast, cron 0 * * * * and "maintained by hand in docs/file-map.html", with no stale guard / crons 0 16 / two UTC crons text.
