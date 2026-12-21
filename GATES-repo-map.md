@@ -108,5 +108,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: REPO_PAGES_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=4697cbcde9d3a1a274a0eedfd51fae95a9ae59aa507b384e0e36b3ba20c86957; exit=0; EXPECT=matched; output-sha256=0f215d059953aedd63e5d73098dae3393d387b569f3e26a1d0b1bb1d529373c7; output-bytes=906; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] M5: round-2 changes pushed, deployed by the Repository map workflow, and verified on live Pages
-  EVIDENCE: pending
+- [x] M5: round-2 changes pushed, deployed by the Repository map workflow, and verified on live Pages
+  EVIDENCE: pushed a72ea59; Repository map run 50818895479 succeeded (map + deploy) and committed bot maps aa72d7b (pulled fast-forward). Live final_live_check.mjs passed (exit 0): prices.html shows the revised backtest line (SARIMA 5.36 · naive 4.28 · 14 folds, 336 h), the 72-point violet outlook mean line with no polygon band, caption "Speculative outlook (3 days) · 23 Dec – 25 Dec · lower confidence — plain SARIMA (no wind/solar), mean only; its 95% band widens to ±51 ct/kWh · indicative only", and a 3-row per-day outlook table with the lower-confidence badge; index.html shows 14 · 336 h, SARIMA 5.36, naive 4.28, updated 15:06 CET; deployed project-map.html and repo-map.html contain prior-day price context, conformal/CQR, 14-fold and 3-day notes; raw forecast.json has 26,280 history hours, 24 forecast rows, 72 outlook rows and the 14-fold backtest.
