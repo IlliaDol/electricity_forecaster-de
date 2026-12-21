@@ -235,5 +235,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: DRAG_NO_TEXT_SELECTION_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=6b1b92d499c4297a4ff5eb562331808616803f2c930afda26079fc7e21b01af8; exit=0; EXPECT=matched; output-sha256=d0e7b370701e6310fb0f3cb9667015edab2f1838698a13e89b3992059a038aaf; output-bytes=5315; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] AA2: drag text-selection fix pushed/deployed by Repository map workflow and verified live on Pages
-  EVIDENCE: pending
+- [x] AA2: drag text-selection fix pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pushed 59d6e82; Repository map run 50847082725 succeeded (map + deploy) and committed bot maps 802390e (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): projectMapDrag moved=true, mid-drag selection="" / ranges=0, post-drop selection="" / ranges=0, svgUserSelect="none"; reset restored positions and drawing/search checks still pass. Local AA1 automatic evidence exit=0: real mouse drag over labels moved node with no selection; 105 pytest tests pass; graph boxes and maps still validate.
