@@ -299,5 +299,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: META_REMOTE_REMOVED_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=82c6a97821a4d4460bd454f6406fc18d2f810c861435825b8f7acd024bfa0b61; exit=0; EXPECT=matched; output-sha256=27eba7bc42986040a8bb91ca3be5acc4d2e798b1b62cc11f14464d120195db3f; output-bytes=7547; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] AI2: metadata remote-name removal pushed/deployed by Repository map workflow and verified live on project-map/repo-map*
-  EVIDENCE: pending
+- [x] AI2: metadata remote-name removal pushed/deployed by Repository map workflow and verified live on project-map/repo-map*
+  EVIDENCE: pushed 821a14f; Repository map run 50859152803 succeeded (map + deploy) and committed bot maps df62e1e (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): project-map, repo-map.html, repo-map.main.html and repo-map.origin-main.html metaText reads "branches main (current) · origin/mainHEAD 821a14f44 files20 021 lines53 connections2026-12-21 17:33 UTC" with no electricity_forecaster-de remote span; all footer/lede/font/graph/drawing/search/double-click/drag checks still pass. Local AI1 automatic evidence exit=0: pm_cdp_final asserts meta lacks remote repo name for project-map and repo-map, 107 pytest tests pass, verify_repo_pages, verify_local_footers and verify_graph_boxes pass.
