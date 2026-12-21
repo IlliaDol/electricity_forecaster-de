@@ -219,5 +219,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: DRAW_DOCK_FREEHAND_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=f6e7cf0198ac92788d56f90fe7e098cffe824169e12b12d3eadc68619d23748c; exit=0; EXPECT=matched; output-sha256=931091e10bb918b641d5dcc156134fbb2803cb3cf514b6e4385842d2df2098aa; output-bytes=5119; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] Y2: Draw dock + freehand drawing pushed/deployed by Repository map workflow and verified live on Pages
-  EVIDENCE: pending
+- [x] Y2: Draw dock + freehand drawing pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pushed 82e3cc3; Repository map run 50844143304 succeeded (map + deploy) and committed bot maps 3ab9967 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): projectMapDraw reports tools select/free/line/arrow/rect/circle, Draw panel initially hidden/aria-expanded=false then opens visible/aria-expanded=true, freehand draw produced 1 shape with 4 polyline points, reset cleared it (0 shapes), closing returned to Select with draw-mode off; reset title "Reset moved boxes and clear drawings"; liveCopy all true. Local Y1 automatic evidence exit=0: dock measured left <=12px, same bottom as zoom, left of zoom; 104 pytest tests pass.
