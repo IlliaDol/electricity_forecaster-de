@@ -7,7 +7,7 @@ An automated forecast for German/Luxembourg (DE-LU) day-ahead electricity prices
 - a lower-confidence speculative 3-day outlook after the forecast day (plain SARIMAX, mean only, dotted on the price graph and summarised in a separate per-day table);
 - a 14-fold rolling-origin backtest against naive and SARIMAX baselines (plus the GBDT when features cover every fold).
 
-**Updated:** 2026-12-21 15:46 CET
+**Updated:** 2026-12-21 23:25 CET
 
 ## Tomorrow at a glance
 
@@ -24,7 +24,8 @@ Backtest over 14 folds (336 evaluated hours):
 | Model | RMSE (ct/kWh) |
 |---|---:|
 | naive | 4.28 |
-| SARIMA | 5.36 |
+| SARIMA | 5.51 |
+| GBDT | 2.39 |
 
 ## How it works
 
