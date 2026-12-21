@@ -200,16 +200,19 @@ def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():
     assert '<button id="drawToggle" type="button" aria-expanded="false" aria-controls="drawbar"' in template
     assert '<div class="drawbar" id="drawbar" role="toolbar" aria-label="Drawing tools" hidden>' in template
     assert ".drawdock { position: absolute; left: 8px; bottom: 8px;" in template
-    for tool in ("select", "free", "line", "arrow", "rect", "circle"):
+    for tool in ("select", "free", "line", "arrow", "rect", "circle", "rubber"):
         assert f'data-tool="{tool}"' in template
     assert 'data-color="#ffffff"' in template and 'data-color="#000000"' in template
-    for width in ("2", "4", "8"):
-        assert f'data-width="{width}"' in template
+    assert 'id="drawWidth" type="number" min="1" max="20" step="1" value="4"' in template
+    assert 'id="drawRubber" type="number" min="1" max="20" step="1" value="8"' in template
     assert 'id="zreset" title="Reset moved boxes and clear drawings"' in template
     assert "function shapeElement(shape)" in template
+    assert "function eraserElement(shape)" in template
+    assert 'drawMask.setAttribute("id", "drawMask");' in template
+    assert 'drawVisible.setAttribute("mask", "url(#drawMask)");' in template
     assert "function renderDrawings()" in template
     assert 'drawLayer.setAttribute("pointer-events", "none")' in template
-    assert "drawings = [];" in template
+    assert "drawings = [];" in template and "erasers = [];" in template
     assert "event.stopImmediatePropagation();" in template
     assert "var drawPanelOpen = false;" in template
     assert 'drawBar.hidden = !drawPanelOpen;' in template
@@ -217,6 +220,8 @@ def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():
     assert "function drawPointsAttr(points)" in template
     assert 'shape.tool === "free"' in template
     assert 'document.createElementNS(NS, "polyline")' in template
+    assert "var rubberRadius = 8;" in template
+    assert "function sizeValue(value, fallback)" in template
 
 
 def test_live_pages_copy_reflects_current_hourly_full_map_site():

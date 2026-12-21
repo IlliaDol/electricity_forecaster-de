@@ -221,3 +221,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] Y2: Draw dock + freehand drawing pushed/deployed by Repository map workflow and verified live on Pages
   EVIDENCE: pushed 82e3cc3; Repository map run 50844143304 succeeded (map + deploy) and committed bot maps 3ab9967 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): projectMapDraw reports tools select/free/line/arrow/rect/circle, Draw panel initially hidden/aria-expanded=false then opens visible/aria-expanded=true, freehand draw produced 1 shape with 4 polyline points, reset cleared it (0 shapes), closing returned to Select with draw-mode off; reset title "Reset moved boxes and clear drawings"; liveCopy all true. Local Y1 automatic evidence exit=0: dock measured left <=12px, same bottom as zoom, left of zoom; 104 pytest tests pass.
+
+- [x] Z1: numeric Radius input 1-20 replaces Thin/Medium/Thick; Rubber tool has 1-20 radius erasing drawings via mask; reset clears drawings and erasers; local checks pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo RUBBER_RADIUS_PASSED
+  EXPECT: RUBBER_RADIUS_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=93d99508d9b3e89a93883da4a8b496d6283d437754812a93725709028e4b3bef; exit=0; EXPECT=matched; output-sha256=e476409f7d139c345de82f4c7dfe3dbb3e606f5b83dba890f75c9f5c91f0cd6b; output-bytes=5130; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] Z2: numeric radius + Rubber eraser pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pending

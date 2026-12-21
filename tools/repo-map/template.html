@@ -80,8 +80,7 @@
   }
   .drawdock > button:hover, .drawdock > button.on { border-color: var(--chart-1); }
   .drawdock > button.on { background: var(--secondary); }
-  .drawbar {
-    display: flex; flex-wrap: wrap; gap: 3px; align-items: center; padding: 2px;
+  .drawbar { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; padding: 2px;
     background: var(--card); border: 1px solid var(--border); border-radius: 8px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, .25);
   }
@@ -94,6 +93,12 @@
   .drawbar button:hover { border-color: var(--chart-1); color: var(--foreground); }
   .drawbar button.on { border-color: var(--chart-1); color: var(--foreground); background: var(--secondary); }
   .drawbar .draw-sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
+  .draw-num { display: inline-flex; align-items: center; gap: 4px; color: var(--muted-foreground); font: 600 10.5px var(--font-sans, ui-sans-serif, sans-serif); }
+  .draw-num input {
+    width: 38px; height: 20px; padding: 0 3px; text-align: center;
+    background: var(--secondary); color: var(--foreground); border: 1px solid var(--border);
+    border-radius: 4px; font: 600 11px var(--font-mono, ui-monospace, monospace);
+  }
   .draw-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; border: 1px solid var(--border); }
   .draw-swatch.white { background: #fff; }
   .draw-swatch.black { background: #000; }
@@ -256,13 +261,17 @@
                 <button type="button" data-tool="arrow" aria-pressed="false">Arrow</button>
                 <button type="button" data-tool="rect" aria-pressed="false" title="Rectangle">Rect</button>
                 <button type="button" data-tool="circle" aria-pressed="false">Circle</button>
+                <button type="button" data-tool="rubber" aria-pressed="false" title="Rubber eraser">Rubber</button>
                 <span class="draw-sep"></span>
                 <button type="button" data-color="#ffffff" class="on" aria-pressed="true"><i class="draw-swatch white"></i>White</button>
                 <button type="button" data-color="#000000" aria-pressed="false"><i class="draw-swatch black"></i>Black</button>
                 <span class="draw-sep"></span>
-                <button type="button" data-width="2" aria-pressed="false">Thin</button>
-                <button type="button" data-width="4" class="on" aria-pressed="true">Medium</button>
-                <button type="button" data-width="8" aria-pressed="false">Thick</button>
+                <label class="draw-num" title="Drawing radius (1-20)">Radius
+                  <input id="drawWidth" type="number" min="1" max="20" step="1" value="4" aria-label="Drawing radius 1 to 20">
+                </label>
+                <label class="draw-num" title="Rubber radius (1-20)">Rubber
+                  <input id="drawRubber" type="number" min="1" max="20" step="1" value="8" aria-label="Rubber radius 1 to 20">
+                </label>
               </div>
             </div>
             <div class="zoom">
@@ -493,9 +502,13 @@
   var drawPanelOpen = false;
   var drawColor = "#ffffff";
   var drawWidth = 4;
+  var rubberRadius = 8;
   var drawings = [];
+  var erasers = [];
   var drawing = null;
   var drawLayer = null;
+  var drawVisible = null;
+  var drawMaskInk = null;
 
   /* saved box positions, kept per branch */
   var savedPositions = {};
@@ -698,6 +711,8 @@
 
     if (!layout.positions.size) {
       drawLayer = null;
+      drawVisible = null;
+      drawMaskInk = null;
       svg.setAttribute("viewBox", "0 0 100 100");
       var empty = document.createElement("div");
       empty.className = "empty";
@@ -714,6 +729,30 @@
     drawLayer = document.createElementNS(NS, "g");
     drawLayer.setAttribute("id", "drawLayer");
     drawLayer.setAttribute("pointer-events", "none");
+    var drawDefs = document.createElementNS(NS, "defs");
+    var drawMask = document.createElementNS(NS, "mask");
+    drawMask.setAttribute("id", "drawMask");
+    drawMask.setAttribute("maskUnits", "userSpaceOnUse");
+    drawMask.setAttribute("x", "-100000");
+    drawMask.setAttribute("y", "-100000");
+    drawMask.setAttribute("width", "200000");
+    drawMask.setAttribute("height", "200000");
+    var maskBg = document.createElementNS(NS, "rect");
+    maskBg.setAttribute("x", "-100000");
+    maskBg.setAttribute("y", "-100000");
+    maskBg.setAttribute("width", "200000");
+    maskBg.setAttribute("height", "200000");
+    maskBg.setAttribute("fill", "#fff");
+    drawMaskInk = document.createElementNS(NS, "g");
+    drawMaskInk.setAttribute("id", "drawMaskInk");
+    drawMask.appendChild(maskBg);
+    drawMask.appendChild(drawMaskInk);
+    drawDefs.appendChild(drawMask);
+    drawVisible = document.createElementNS(NS, "g");
+    drawVisible.setAttribute("id", "drawVisible");
+    drawVisible.setAttribute("mask", "url(#drawMask)");
+    drawLayer.appendChild(drawDefs);
+    drawLayer.appendChild(drawVisible);
     svg.appendChild(drawLayer);
     renderDrawings();
 
@@ -944,6 +983,7 @@
     resetButton.addEventListener("click", function () {
       savedPositions = {};
       drawings = [];
+      erasers = [];
       drawing = null;
       try { localStorage.removeItem(layoutKey()); } catch (err) {}
       draw();
@@ -967,7 +1007,6 @@
         var active = false;
         if (button.dataset.tool) active = button.dataset.tool === "select" ? drawTool === null : button.dataset.tool === drawTool;
         else if (button.dataset.color) active = button.dataset.color === drawColor;
-        else if (button.dataset.width) active = Number(button.dataset.width) === drawWidth;
         button.classList.toggle("on", active);
         button.setAttribute("aria-pressed", active ? "true" : "false");
       });
@@ -990,6 +1029,22 @@
 
   function drawPointsAttr(points) {
     return points.map(function (p) { return p.x.toFixed(1) + "," + p.y.toFixed(1); }).join(" ");
+  }
+
+  function eraserElement(shape) {
+    var g = document.createElementNS(NS, "g");
+    g.setAttribute("class", "eraser");
+    g.setAttribute("data-tool", "rubber");
+    g.setAttribute("data-radius", String(shape.width));
+    var poly = document.createElementNS(NS, "polyline");
+    poly.setAttribute("points", drawPointsAttr(shape.points));
+    poly.setAttribute("fill", "none");
+    poly.setAttribute("stroke", "#000");
+    poly.setAttribute("stroke-width", String(shape.width * 2));
+    poly.setAttribute("stroke-linecap", "round");
+    poly.setAttribute("stroke-linejoin", "round");
+    g.appendChild(poly);
+    return g;
   }
 
   function shapeElement(shape) {
@@ -1058,18 +1113,25 @@
   }
 
   function renderDrawings() {
-    if (!drawLayer) return;
-    drawLayer.innerHTML = "";
+    if (!drawVisible || !drawMaskInk) return;
+    drawVisible.innerHTML = "";
+    drawMaskInk.innerHTML = "";
     drawings.forEach(function (shape) {
-      drawLayer.appendChild(shapeElement(shape));
+      drawVisible.appendChild(shapeElement(shape));
+    });
+    erasers.forEach(function (shape) {
+      drawMaskInk.appendChild(eraserElement(shape));
     });
   }
 
   function updateDrawPreview() {
     if (!drawing || !drawLayer) return;
-    var preview = shapeElement(drawing.shape);
+    var isEraser = drawing.shape.tool === "rubber";
+    var preview = isEraser ? eraserElement(drawing.shape) : shapeElement(drawing.shape);
+    var host = isEraser ? drawMaskInk : drawVisible;
+    if (!host) return;
     if (drawing.preview && drawing.preview.parentNode) drawing.preview.parentNode.replaceChild(preview, drawing.preview);
-    else drawLayer.appendChild(preview);
+    else host.appendChild(preview);
     drawing.preview = preview;
   }
 
@@ -1082,6 +1144,8 @@
     var shape;
     if (drawTool === "free") {
       shape = { tool: "free", color: drawColor, width: drawWidth, points: [point] };
+    } else if (drawTool === "rubber") {
+      shape = { tool: "rubber", color: "#000000", width: rubberRadius, points: [point] };
     } else {
       shape = { tool: drawTool, color: drawColor, width: drawWidth, x1: point.x, y1: point.y, x2: point.x, y2: point.y };
     }
@@ -1098,7 +1162,7 @@
     if (!drawing) return;
     event.stopImmediatePropagation();
     var point = svgPoint(event);
-    if (drawing.shape.tool === "free") {
+    if (drawing.shape.tool === "free" || drawing.shape.tool === "rubber") {
       var pts = drawing.shape.points;
       var last = pts[pts.length - 1];
       if (Math.abs(last.x - point.x) + Math.abs(last.y - point.y) > 0.5) pts.push(point);
@@ -1118,7 +1182,10 @@
     var moved = Math.abs(event.clientX - drawing.startX) + Math.abs(event.clientY - drawing.startY) > 3;
     if (drawing.preview && drawing.preview.parentNode) drawing.preview.parentNode.removeChild(drawing.preview);
     drawing = null;
-    if (commit && moved) drawings.push(shape);
+    if (commit && moved) {
+      if (shape.tool === "rubber") erasers.push(shape);
+      else drawings.push(shape);
+    }
     renderDrawings();
     suppressClick = true;
     setTimeout(function () { suppressClick = false; }, 0);
@@ -1136,6 +1203,27 @@
     event.stopImmediatePropagation();
     finishDraw(event, false);
   }, true);
+  var drawWidthInput = document.getElementById("drawWidth");
+  var drawRubberInput = document.getElementById("drawRubber");
+  function sizeValue(value, fallback) {
+    var number = Number(value);
+    if (!isFinite(number)) return fallback;
+    return Math.min(20, Math.max(1, Math.round(number)));
+  }
+  if (drawWidthInput) {
+    drawWidthInput.addEventListener("input", function () { drawWidth = sizeValue(drawWidthInput.value, drawWidth); });
+    drawWidthInput.addEventListener("change", function () {
+      drawWidth = sizeValue(drawWidthInput.value, drawWidth);
+      drawWidthInput.value = String(drawWidth);
+    });
+  }
+  if (drawRubberInput) {
+    drawRubberInput.addEventListener("input", function () { rubberRadius = sizeValue(drawRubberInput.value, rubberRadius); });
+    drawRubberInput.addEventListener("change", function () {
+      rubberRadius = sizeValue(drawRubberInput.value, rubberRadius);
+      drawRubberInput.value = String(rubberRadius);
+    });
+  }
   if (drawToggle) {
     drawToggle.addEventListener("click", function () {
       drawPanelOpen = !drawPanelOpen;
@@ -1148,7 +1236,6 @@
       button.addEventListener("click", function () {
         if (button.dataset.tool) drawTool = button.dataset.tool === "select" ? null : button.dataset.tool;
         else if (button.dataset.color) drawColor = button.dataset.color;
-        else if (button.dataset.width) drawWidth = Number(button.dataset.width);
         syncDrawBar();
       });
     });
@@ -1307,6 +1394,7 @@
     input.value = "";
     activeKind = null;
     drawings = [];
+    erasers = [];
     drawing = null;
     loadSavedPositions();
     renderHeader();
