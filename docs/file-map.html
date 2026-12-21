@@ -305,7 +305,7 @@
         <path class="edge config" d="M548,92 L548,74 L535,74 L535,64"/>
 
         <!-- model -->
-        <g class="node core"><rect x="275" y="184" width="210" height="66" rx="10"/><text x="285" y="206" class="title">model.py</text><text x="285" y="221" class="sub">naive · SARIMAX + exog + band</text><text x="285" y="235" class="sub">rolling-origin backtest</text></g>
+        <g class="node core"><rect x="275" y="184" width="210" height="66" rx="10"/><text x="285" y="206" class="title">model.py</text><text x="285" y="221" class="sub">naive/SARIMAX · GBDT</text><text x="285" y="235" class="sub">quantile band · backtest</text></g>
         <path class="edge data" d="M380,158 L380,184"/>
         <text x="390" y="176" class="edge-label">clean Series</text>
 
@@ -316,7 +316,7 @@
 
         <!-- chart and report -->
         <g class="node presentation"><rect x="110" y="382" width="250" height="68" rx="10"/><text x="120" y="404" class="title">chart.py</text><text x="120" y="419" class="sub">last 48h · forecast band · outcome</text><text x="120" y="433" class="sub">shaded recommended window · no saving</text></g>
-        <g class="node presentation"><rect x="400" y="382" width="250" height="68" rx="10"/><text x="410" y="404" class="title">report.py</text><text x="410" y="419" class="sub">recommendation line · RMSE table</text><text x="410" y="433" class="sub">fills placeholders · guards leftovers</text></g>
+        <g class="node presentation"><rect x="400" y="382" width="250" height="68" rx="10"/><text x="410" y="404" class="title">report.py</text><text x="410" y="419" class="sub">recommendation line · RMSE table</text><text x="410" y="433" class="sub">fills README · forecast.json</text></g>
 
         <!-- recommend -> chart and report -->
         <path class="edge data" d="M380,336 L380,362 L235,362 L235,382"/>
@@ -348,16 +348,18 @@
         <h3>Python import graph</h3>
         <div class="row"><code>prices.py</code><span class="arrow">→</span><code>config.py</code></div>
         <div class="row"><code>model.py</code><span class="arrow">→</span><code>prices.py</code></div>
+         <div class="row"><code>gbdt.py</code><span class="arrow">→</span><code>model.py</code> + <code>prices.py</code></div>
         <div class="row"><code>recommend.py</code><span class="arrow">→</span><code>model.py</code></div>
         <div class="row"><code>chart.py</code><span class="arrow">→</span><code>model.py</code> + <code>recommend.py</code></div>
         <div class="row"><code>report.py</code><span class="arrow">→</span><code>model.py</code> + <code>recommend.py</code></div>
-        <div class="row"><code>cli.py</code><span class="arrow">→</span><code>config</code>, <code>prices</code>, <code>model</code>, <code>recommend</code>, <code>chart</code>, <code>report</code></div>
+        <div class="row"><code>cli.py</code><span class="arrow">→</span><code>config</code>, <code>prices</code>, <code>model</code>, <code>gbdt</code>, <code>recommend</code>, <code>chart</code>, <code>report</code></div>
         <div class="row"><code>forecast.py</code><span class="arrow">→</span><code>cli.py</code></div>
       </div>
       <div class="panel">
         <h3>Tests → code they exercise</h3>
         <div class="row"><code>test_prices.py</code><span class="arrow">→</span>fixture + <code>config</code>, <code>prices</code></div>
         <div class="row"><code>test_model.py</code><span class="arrow">→</span><code>prices</code>, <code>model</code></div>
+         <div class="row"><code>test_gbdt.py</code><span class="arrow">→</span><code>gbdt</code>, <code>model</code>, <code>prices</code></div>
         <div class="row"><code>test_recommend.py</code><span class="arrow">→</span><code>prices</code>, <code>model</code>, <code>recommend</code></div>
         <div class="row"><code>test_report.py</code><span class="arrow">→</span><code>report</code>, <code>model</code>, <code>recommend</code>, <code>README.template.md</code></div>
         <div class="row"><code>test_chart.py</code><span class="arrow">→</span><code>chart</code>, <code>model</code>, <code>recommend</code></div>
@@ -370,7 +372,7 @@
         <div class="row"><span class="arrow">→</span>installs <code>requirements.txt</code></div>
         <div class="row"><span class="arrow">→</span>runs <code>pytest</code> (all <code>tests/</code>)</div>
         <div class="row"><span class="arrow">→</span>runs <code>forecast.py</code> (all core modules)</div>
-        <div class="row"><span class="arrow">→</span>commits changed <code>README.md</code> + <code>forecast.png</code></div>
+        <div class="row"><span class="arrow">→</span>commits changed <code>README.md</code> + <code>forecast.png</code> + <code>forecast.json</code></div>
         <div class="row"><span class="arrow">→</span>crons <code>0 16 * * *</code> + <code>0 17 * * *</code> UTC + dispatch</div>
       </div>
     </div>
@@ -404,8 +406,13 @@
           <div class="chips"><span class="chip conn out">figure → chart.py</span><span class="chip conn out">saved by → cli.py</span></div>
         </div>
         <div class="file">
+          <div class="file-name">forecast.json</div>
+          <p>Generated machine-readable snapshot: history, forecast band, speculative outlook, recommendation and backtest.</p>
+          <div class="chips"><span class="chip conn out">snapshot → report.py</span><span class="chip conn out">written by → cli.py</span><span class="chip">committed by workflow</span></div>
+        </div>
+        <div class="file">
           <div class="file-name">requirements.txt</div>
-          <p>Dependencies: requests, pandas, numpy, statsmodels, matplotlib, pytest.</p>
+          <p>Dependencies: requests, pandas, numpy, statsmodels, scikit-learn, matplotlib, pytest.</p>
           <div class="chips"><span class="chip">installed by → workflow / dev</span></div>
         </div>
         <div class="file">
@@ -434,13 +441,18 @@
         </div>
         <div class="file">
           <div class="file-name">prices.py</div>
-          <p>Only network file. Fetches prices and day-ahead wind/solar forecasts with retry and backoff; validates payloads, converts to ct/kWh and GW, resamples to Berlin hours, repairs quarter-hour gaps up to 3 h, derives complete days.</p>
-          <div class="chips"><span class="chip conn">imports → config.py</span><span class="chip">HTTP → Energy-Charts API</span><span class="chip">used by → model, cli</span></div>
+          <p>Only network file. Fetches prices and day-ahead solar/wind/load forecasts with retry and backoff; validates payloads, converts to ct/kWh and GW, resamples to Berlin hours, repairs quarter-hour gaps up to 3 h, derives complete days.</p>
+          <div class="chips"><span class="chip conn">imports → config.py</span><span class="chip">HTTP → Energy-Charts API</span><span class="chip">used by → model, gbdt, cli</span></div>
         </div>
         <div class="file">
           <div class="file-name">model.py</div>
-          <p>Naive baseline, SARIMAX forecast + band with optional aligned wind/solar features, rolling-origin backtest. No I/O.</p>
-          <div class="chips"><span class="chip conn">imports → prices.py</span><span class="chip">used by → recommend, chart, report, cli</span></div>
+          <p>Naive baseline, SARIMAX forecast + band with optional aligned wind/solar features, 60-day training window, rolling-origin backtest. No I/O.</p>
+          <div class="chips"><span class="chip conn">imports → prices.py</span><span class="chip">used by → recommend, chart, report, gbdt, cli</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">gbdt.py</div>
+          <p>Gradient-boosted tree forecast: calendar, price lags/day stats, day-ahead load/wind/solar fundamentals, calibrated quantile band, rolling backtest RMSE. No I/O.</p>
+          <div class="chips"><span class="chip conn">imports → model, prices</span><span class="chip">used by → cli</span><span class="chip conn test">tested by → test_gbdt.py</span></div>
         </div>
         <div class="file">
           <div class="file-name">recommend.py</div>
@@ -454,13 +466,13 @@
         </div>
         <div class="file">
           <div class="file-name">report.py</div>
-          <p>Formats recommendation line and RMSE table; fills README placeholders and rejects leftovers.</p>
+          <p>Formats recommendation line and RMSE table; fills README placeholders, rejects leftovers, builds the forecast.json snapshot.</p>
           <div class="chips"><span class="chip conn">imports → model, recommend</span><span class="chip">used by → cli.py</span></div>
         </div>
         <div class="file">
           <div class="file-name">cli.py</div>
-          <p>Reads clock once, picks the forecast day (covered when it is tomorrow, else covered + 1), calls modules in order, fetches features with warning fallback, reads template, writes both artifacts, prints line, handles expected errors.</p>
-          <div class="chips"><span class="chip conn shell">imports → all 6 core modules</span><span class="chip">called by → forecast.py</span><span class="chip conn out">writes → README.md, forecast.png</span></div>
+          <p>Reads clock once, picks the forecast day (covered when it is tomorrow, else covered + 1), calls modules in order, fetches features with warning fallback, builds the speculative outlook, reads template, writes forecast.png + README.md + forecast.json, prints line, handles expected errors.</p>
+          <div class="chips"><span class="chip conn shell">imports → all 7 core modules</span><span class="chip">called by → forecast.py</span><span class="chip conn out">writes → README.md, forecast.png, forecast.json</span></div>
         </div>
       </div>
 
@@ -478,8 +490,13 @@
         </div>
         <div class="file">
           <div class="file-name">test_model.py</div>
-          <p>Naive mapping, forecast invariants, small-spec SARIMAX, exog alignment and rejection, pooled backtest, no-leakage spy.</p>
+          <p>Naive mapping, forecast invariants, small-spec SARIMAX, exog alignment and rejection, 60-day window, pooled backtest, no-leakage spy.</p>
           <div class="chips"><span class="chip conn test">tests → model, prices</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">test_gbdt.py</div>
+          <p>GBDT features and lags, no target-day price leakage, band invariants, validation, backtest score and RMSE pooling.</p>
+          <div class="chips"><span class="chip conn test">tests → gbdt, model, prices</span></div>
         </div>
         <div class="file">
           <div class="file-name">test_recommend.py</div>
@@ -513,7 +530,7 @@
         <div class="file">
           <div class="file-name">daily_forecast.yml</div>
           <p>Cloud caller: two UTC crons (18:00 CEST / 18:00 CET) + manual dispatch → Berlin-hour-18 guard → install deps → pytest → forecast.py → commit changed outputs.</p>
-          <div class="chips"><span class="chip">uses → requirements.txt</span><span class="chip">runs → tests/</span><span class="chip">runs → forecast.py</span><span class="chip conn out">commits → README.md, forecast.png</span></div>
+          <div class="chips"><span class="chip">uses → requirements.txt</span><span class="chip">runs → tests/</span><span class="chip">runs → forecast.py</span><span class="chip conn out">commits → README.md, forecast.png, forecast.json</span></div>
         </div>
       </div>
 

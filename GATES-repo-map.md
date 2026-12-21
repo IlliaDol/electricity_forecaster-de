@@ -68,3 +68,19 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] K3: price page and trimmed graph pages deployed live; forecast.json readable from the public repo
   EVIDENCE: pushed fe149fa; Repository map run 50803164906 success (map + deploy); live headless verification: prices.html renders the interactive SVG chart from raw forecast.json (Cheapest 3 h · 2026-12-22 00:00–03:00 · 14.56 ct/kWh · published prices; RMSE 3.54 vs naive 3.32, 5 folds/120 h; hover tooltip works), index.html shows the same run with a Price graph link, and project-map.html/repo-map.html contain no Selection/Entry points/External services/Environment panels.
+
+- [x] L1: GBDT model, calibrated band, speculative outlook and SARIMAX window tests pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo GBDT_SUITE_PASSED
+  EXPECT: GBDT_SUITE_PASSED
+  EVIDENCE: 95 passed in 10.74s on 2026-12-21; adds tests/test_gbdt.py (feature table, no target-day price leakage, band order/symmetry, input validation, backtest pooling) and SARIMAX 60-day window tests; CLI tests cover GBDT primary with three backtest scores, outlook, and SARIMAX fallback.
+
+- [x] L2: 28-fold rolling benchmark and band calibration measured on 3-year cached data
+  EVIDENCE: 2026-11-24..2026-12-21 pooled hourly RMSE: naive 11.069; SARIMAX(60 d) 9.552; SARIMAX(365 d) 9.410; SARIMAX(60 d)+wind/solar 9.057; GBDT calendar+lags 9.278; GBDT load-only 9.203; GBDT wind/solar-only 7.358; GBDT full 365 d 6.436; 730 d 5.565; 700-iter 5.256; regularized 5.477; GBDT full 1095 d 5.278 (-52.3%, better on 23/28 days). 90-day: GBDT full 4.216 vs naive 8.041 (70/90 days), w365 4.669, load-only 7.084. Quantile band raw coverage 80.4% at width 10.49; centred on the mean with x1.35 width gives 95.4% coverage (width 14.15, 26/28 days >=90%). Production build_feature_frame matched the benchmark frame on 0 mismatched cells and gbdt_forecast matched the benchmark fold mean exactly (max diff 0.0).
+
+- [x] L3: live 3-year forecast run writes README.md, forecast.png and forecast.json with speculative outlook
+  EVIDENCE: python forecast.py exit 0 at 2026-12-21 14:32 CET; fetched 1095 days (26,280 history hours); wind/solar day-ahead forecasts for 2026-12-22 were not yet in the API (available_until 2026-12-21 23:45 vs load/price 2026-12-22 23:45), so it warned and ran the SARIMAX 60-day fallback; forecast.json: forecast_day 2026-12-22, 24 forecast rows, 48 outlook rows (Dec 23-24; band widens to -23.68..55.48 on the last hour), backtest naive 3.32 / SARIMA 3.51 (5 folds, 120 h), recommendation 2026-12-22 00:00-03:00 avg 14.56 ct/kWh (published day-ahead prices).
+
+- [x] L4: price page, dashboard and regenerated maps pass local headless checks
+  CHECK: "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\prices_cdp.mjs" && echo PRICES_CDP_PASSED
+  EXPECT: PRICES_CDP_PASSED
+  EVIDENCE: prices_cdp passed: 48-point outlook polyline, no outlook band polygon, outlook caption with +-band, speculative hover tooltip, injected GBDT backtest row rendered as "GBDT 5.28" after focus refresh; dashboard_cdp passed with 4 RMSE tiles (GBDT shows em dash under fallback), "model forecast" fallback wording, badge/zoom/offline; pm_cdp_final passed; verify_repo_pages passed with 44 files (maps regenerated from updated notes/architecture/file-map).

@@ -1,21 +1,22 @@
 {
   "title": "electricity_forecaster-de",
-  "intro": "A daily DE-LU day-ahead electricity price forecaster: fetch hourly prices and day-ahead wind/solar forecasts, fit a SARIMAX model, find the cheapest 3-hour window for tomorrow, then render a chart and a README.",
+  "intro": "A daily DE-LU day-ahead electricity price forecaster: fetch hourly prices and day-ahead wind/solar/load forecasts, train a gradient-boosted tree model, find the cheapest 3-hour window for tomorrow, then render a chart, a README and a live price page.",
   "reading_order": [
     "forecaster/prices.py",
     "forecaster/model.py",
+    "forecaster/gbdt.py",
     "forecaster/recommend.py",
     "forecaster/cli.py",
     "forecast.py"
   ],
   "per_file": {
-    "forecaster/config.py": "The single owner of every tunable: 60 days, 5 folds, 95% band, endpoints, retry policy and the wind/solar toggle.",
-    "forecaster/prices.py": "Only file that talks to the network; turns Energy-Charts price and wind/solar forecast JSON into clean hourly series, with retry, backoff and short-gap repair.",
+    "forecaster/config.py": "The single owner of every tunable: 1095 days of history, 5 folds, 95% band, 2 outlook days, endpoints, retry policy and the day-ahead features toggle.",
+    "forecaster/prices.py": "Only file that talks to the network; turns Energy-Charts price and solar/wind/load forecast JSON into clean hourly series, with retry, backoff and short-gap repair.",
     "forecaster/model.py": "Naive baseline, SARIMAX forecast with a 95% band (optional aligned wind/solar features), and the rolling-origin backtest.",
     "forecaster/recommend.py": "Picks the cheapest contiguous window and decides day-ahead vs forecast.",
     "forecaster/chart.py": "Matplotlib figure: 48 h history, forecast band, the published outcome when known, and the shaded window.",
-    "forecaster/report.py": "Formats the recommendation line and backtest table, and fills the README placeholders.",
-    "forecaster/cli.py": "The only file that reads the clock and writes outputs; picks the forecast day and wires wind/solar features with fallback.",
+    "forecaster/report.py": "Formats the recommendation line and backtest table, fills the README placeholders, and builds the forecast.json snapshot.",
+    "forecaster/cli.py": "The only file that reads the clock and writes outputs; picks the forecast day, runs GBDT with SARIMAX fallback and builds the speculative outlook.",
     "forecast.py": "Three-line entry point that calls cli.main().",
     "tools/repo-map/repo_map.py": "Vendored repo-map generator (stdlib only) run by the Repository map workflow.",
     "tools/repo-map/template.html": "Page shell for the generated repo-map.html.",
@@ -28,18 +29,20 @@
     ".github/workflows/repo-map.yml": "On every push, regenerates the repo maps and commits changed HTML back to the branch.",
     "GATES.md": "Completion-gate ledger for the v1.1 follow-up: 6 runnable checks (pytest, live run) and 2 manual evidence gates, all met.",
     "GATES-repo-map.md": "Completion-gate ledger for the multi-branch views and the map workflow.",
-    "docs/index.html": "Live dashboard for readers: parses README.md and shows forecast.png, auto-refreshing every 60 s and on focus.",
-    "docs/prices.html": "Interactive price graph: hourly published history, SARIMA forecast with 95% band, cheapest window, pan/zoom, auto-refresh from forecast.json.",
-    "forecast.json": "Generated machine-readable snapshot for the price page: history, forecast band, recommendation and backtest (epoch seconds, ct/kWh)."
+    "docs/index.html": "Live dashboard for readers: parses README.md and shows forecast.png and the backtest tiles, auto-refreshing every 60 s and on focus.",
+    "docs/prices.html": "Interactive price graph: hourly published history, GBDT forecast with its 95% band (SARIMAX fallback), speculative 2-day outlook (plain SARIMA mean line), cheapest window, hover, pan/zoom, auto-refresh from forecast.json.",
+    "forecast.json": "Generated machine-readable snapshot for the price page: history, forecast band, speculative outlook, recommendation and backtest (epoch seconds, ct/kWh).",
+    "forecaster/gbdt.py": "Gradient-boosted tree forecast on calendar, lagged prices and day-ahead load/wind/solar fundamentals, with a quantile 95% band and backtest RMSE.",
+    "tests/test_gbdt.py": "Offline tests for GBDT features (no leakage from target-day prices), forecast band invariants and backtest scoring."
   },
   "sections": [
     {
       "heading": "How one run flows",
-      "body": "forecast.py calls cli.main(). cli reads the clock once, asks prices.py for 60 Berlin days of prices and three day-ahead wind/solar forecasts (retry, backoff, short-gap repair), derives the fully published days, and picks the forecast day: the last published day (tomorrow) when the 18:00 run follows the auction, otherwise the first unpublished day. model.py fits SARIMAX with the features when they cover every needed hour (plain SARIMAX otherwise) and scores a 5-fold rolling backtest; recommend.py picks the cheapest 3-hour window for tomorrow (published prices first, else the forecast); chart.py and report.py render the two files cli writes: forecast.png and README.md."
+      "body": "forecast.py calls cli.main(). cli reads the clock once, asks prices.py for 1095 Berlin days of prices and four day-ahead series (solar, onshore/offshore wind, load; retry, backoff, short-gap repair), derives the fully published days, and picks the forecast day: the last published day (tomorrow) when the 18:00 run follows the auction, otherwise the first unpublished day. gbdt.py fits the primary GBDT forecast (calendar, price lags and day stats, day-ahead fundamentals) with its quantile band when the features cover every needed hour (plain SARIMAX otherwise); model.py's SARIMAX(0,1,1)(0,1,1,24) is the fallback, one backtest baseline alongside naive, and the mean-only 2-day speculative outlook. recommend.py picks the cheapest 3-hour window for tomorrow (published prices first, else the forecast); chart.py and report.py render the three files cli writes: forecast.png, README.md and forecast.json."
     },
     {
       "heading": "Defaults come from a live benchmark",
-      "body": "On 59 live days (5 folds, 120 hours), (0,1,1)(0,1,1,24) without features scored 3.568 ct/kWh RMSE at 1.38 s per fit (naive 3.511); with wind/solar features it scored 5.071 at 4.25 s per fit. The features stayed on by owner decision; 5 folds and the 60-day history were kept. Full table in docs/architecture.md."
+      "body": "Over a 28-day rolling benchmark (2026-11-24..2026-12-21, pooled hourly RMSE), the GBDT with calendar, price lags and day-ahead load/wind/solar fundamentals scored 5.278 ct/kWh, vs 9.057 for SARIMAX(60 d)+wind/solar, 9.552 plain SARIMAX(60 d) and 11.069 naive. Full history (1095 days) beat 365/730-day windows (6.436/5.565), and over the last 90 days the GBDT scored 4.216 vs 8.041 naive (better on 70/90 days). Defaults: 1095 days of history, 5 backtest folds, 2 outlook days. Full table in docs/architecture.md."
     },
     {
       "heading": "Maps stay current",

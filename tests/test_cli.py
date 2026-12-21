@@ -38,6 +38,7 @@ def make_features(index: pd.Index) -> pd.DataFrame:
             "solar_gw": [1.0 + 0.1 * (i % 24) for i in range(len(index))],
             "wind_onshore_gw": [5.0] * len(index),
             "wind_offshore_gw": [1.5] * len(index),
+            "load_gw": [30.0] * len(index),
         },
         index=index,
     )
@@ -52,6 +53,12 @@ def fake_sarimax_forecast(
         freq="1h",
     )
     mean = pd.Series([100.0] * steps, index=index)
+    return Forecast(mean=mean, lower=mean - 1.0, upper=mean + 1.0)
+
+
+def fake_gbdt_forecast(prices, fundamentals, target_hours, *, confidence=0.95):
+    index = pd.DatetimeIndex(target_hours)
+    mean = pd.Series([100.0] * len(index), index=index)
     return Forecast(mean=mean, lower=mean - 1.0, upper=mean + 1.0)
 
 
@@ -85,10 +92,12 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     seen = {}
 
     def forecast_spy(train, steps, *, exog=None, future_exog=None, spec=None, confidence=0.95):
-        seen["train_end"] = train.index[-1]
-        seen["steps"] = steps
-        seen["exog"] = exog
-        seen["future_exog"] = future_exog
+        seen.setdefault("calls", []).append({
+            "train_end": train.index[-1],
+            "steps": steps,
+            "exog": exog,
+            "future_exog": future_exog,
+        })
         return fake_sarimax_forecast(
             train,
             steps,
@@ -98,6 +107,26 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
             confidence=confidence,
         )
 
+    def gbdt_spy(prices_arg, fundamentals, target_hours, *, confidence=0.95):
+        seen["gbdt"] = {
+            "prices": prices_arg,
+            "fundamentals": fundamentals,
+            "target_hours": pd.DatetimeIndex(target_hours),
+            "confidence": confidence,
+        }
+        return fake_gbdt_forecast(
+            prices_arg, fundamentals, target_hours, confidence=confidence
+        )
+
+    def gbdt_score_spy(prices_arg, fundamentals, *, folds, confidence=0.95):
+        seen["gbdt_score"] = {
+            "prices": prices_arg,
+            "fundamentals": fundamentals,
+            "folds": folds,
+            "confidence": confidence,
+        }
+        return ModelScore("GBDT", 1.1)
+
     def backtest_spy(prices_arg, *, folds, spec=None, exog=None):
         seen["backtest_exog"] = exog
         return fake_backtest(prices_arg, folds=folds, spec=spec, exog=exog)
@@ -105,6 +134,8 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     monkeypatch.setattr(cli, "datetime", FixedDateTime)
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
     monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: features)
+    monkeypatch.setattr(cli, "gbdt_forecast", gbdt_spy)
+    monkeypatch.setattr(cli, "gbdt_backtest_score", gbdt_score_spy)
     monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
     monkeypatch.setattr(cli, "backtest", backtest_spy)
     monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
@@ -121,6 +152,7 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     assert "Forecast day: 2026-12-21" in text
     assert "cheapest 3-hour window" in text
     assert "| SARIMA | 1.20 |" in text
+    assert "| GBDT | 1.10 |" in text
     assert price_data.exists()
     data = json.loads(price_data.read_text(encoding="utf-8"))
     assert data["forecast_day"] == "2026-12-21"
@@ -133,6 +165,7 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
         "scores": [
             {"model": "naive", "rmse_ct_kwh": 1.5},
             {"model": "SARIMA", "rmse_ct_kwh": 1.2},
+            {"model": "GBDT", "rmse_ct_kwh": 1.1},
         ],
     }
     assert len(data["history"]) == len(prices)
@@ -140,12 +173,25 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     assert len(data["forecast"]) == 24
     assert all(len(row) == 4 for row in data["forecast"])
     assert data["forecast"][0][1:] == [100.0, 99.0, 101.0]
-    train_end = pd.Timestamp("2026-12-20 23:00", tz="Europe/Berlin")
-    assert seen["train_end"] == train_end
-    assert seen["steps"] == 24
-    assert seen["exog"].index.equals(prices.index[prices.index <= train_end])
-    assert seen["future_exog"].index.equals(berlin_day_hours(date(2026, 12, 21)))
-    assert seen["backtest_exog"] is features
+    assert len(data["outlook"]) == 48
+    assert all(len(row) == 4 for row in data["outlook"])
+    assert data["outlook"][0][0] == int(berlin_day_hours(date(2026, 12, 22))[0].timestamp())
+    assert data["outlook"][0][1:] == [100.0, 99.0, 101.0]
+    assert seen["gbdt"]["prices"].equals(prices)
+    assert seen["gbdt"]["fundamentals"].equals(features)
+    assert seen["gbdt"]["target_hours"].equals(berlin_day_hours(date(2026, 12, 21)))
+    assert seen["gbdt"]["confidence"] == 0.95
+    assert seen["gbdt_score"]["prices"].equals(prices)
+    assert seen["gbdt_score"]["fundamentals"].equals(features)
+    assert seen["gbdt_score"]["folds"] == 5
+    assert seen["gbdt_score"]["confidence"] == 0.95
+    (outlook_call,) = seen["calls"]
+    assert outlook_call["steps"] == 48
+    assert outlook_call["exog"] is None
+    assert outlook_call["future_exog"] is None
+    assert outlook_call["train_end"] == pd.Timestamp("2026-12-21 23:00", tz="Europe/Berlin")
+    assert list(seen["backtest_exog"].columns) == list(cli.SARIMAX_EXOG_COLUMNS)
+    assert seen["backtest_exog"].equals(features[list(cli.SARIMAX_EXOG_COLUMNS)])
     output = capsys.readouterr().out
     assert "2026-12-21" in output
     assert "cheapest 3-hour window" in output
@@ -172,9 +218,9 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(
     seen = {}
 
     def forecast_spy(train, steps, *, exog=None, future_exog=None, spec=None, confidence=0.95):
-        seen["steps"] = steps
-        seen["exog"] = exog
-        seen["future_exog"] = future_exog
+        seen.setdefault("calls", []).append({
+            "steps": steps, "exog": exog, "future_exog": future_exog,
+        })
         return fake_sarimax_forecast(
             train,
             steps,
@@ -202,15 +248,19 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(
 
     assert chart.exists()
     assert "Forecast day: 2026-12-21" in readme.read_text(encoding="utf-8")
-    assert json.loads(price_data.read_text(encoding="utf-8"))["recommendation"]["source"] == "forecast"
-    assert seen["steps"] == 24
-    assert seen["exog"] is None
-    assert seen["future_exog"] is None
+    data = json.loads(price_data.read_text(encoding="utf-8"))
+    assert data["recommendation"]["source"] == "forecast"
+    assert len(data["forecast"]) == 24 and len(data["outlook"]) == 48
+    primary_call, outlook_call = seen["calls"]
+    assert primary_call == {"steps": 24, "exog": None, "future_exog": None}
+    assert outlook_call["steps"] == 72
+    assert outlook_call["exog"] is None and outlook_call["future_exog"] is None
     assert seen["backtest_exog"] is None
     captured = capsys.readouterr()
-    assert "SARIMA forecast" in captured.out
+    assert "model forecast" in captured.out
+    assert "SARIMA forecast" not in captured.out
     assert "published day-ahead prices" not in captured.out
-    assert "wind/solar features" in captured.err
+    assert "day-ahead features do not cover the needed hours" in captured.err
 
 
 def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, capsys):
@@ -224,8 +274,7 @@ def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, 
     seen = {}
 
     def forecast_spy(train, steps, *, exog=None, future_exog=None, spec=None, confidence=0.95):
-        seen["exog"] = exog
-        seen["future_exog"] = future_exog
+        seen.setdefault("calls", []).append({"exog": exog, "future_exog": future_exog})
         return fake_sarimax_forecast(
             train,
             steps,
@@ -255,10 +304,12 @@ def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, 
 
     assert chart.exists()
     assert "Forecast day: 2026-12-21" in readme.read_text(encoding="utf-8")
-    assert seen["exog"] is None
-    assert seen["future_exog"] is None
+    assert len(seen["calls"]) == 2
+    assert seen["calls"][0]["exog"] is None
+    assert seen["calls"][0]["future_exog"] is None
+    assert seen["calls"][1]["exog"] is None
     assert seen["backtest_exog"] is None
-    assert "wind/solar features" in capsys.readouterr().err
+    assert "day-ahead features do not cover the needed hours" in capsys.readouterr().err
 
 
 def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, capsys):
@@ -280,7 +331,7 @@ def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, cap
 
     assert cli.main() == 0
 
-    assert "wind/solar features unavailable" in capsys.readouterr().err
+    assert "day-ahead features unavailable" in capsys.readouterr().err
     assert (tmp_path / "forecast.json").exists()
 
 

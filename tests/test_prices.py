@@ -392,7 +392,7 @@ def test_request_dates_cover_history_days_inclusive_ending_tomorrow():
 
 
 def test_fetch_prices_requests_berlin_dates_and_parses_response():
-    settings = Settings()
+    settings = Settings(history_days=60)
     session = FakeSession(FakeResponse(load_payload()))
 
     series = fetch_prices(settings, now=NOW, session=session)
@@ -414,7 +414,7 @@ def test_fetch_prices_uses_berlin_date_for_now_in_utc():
     # 23:30 UTC on Dec 20 is already Dec 21 in Berlin.
     now = datetime(2026, 12, 20, 23, 30, tzinfo=ZoneInfo("UTC"))
 
-    fetch_prices(Settings(), now=now, session=session)
+    fetch_prices(Settings(history_days=60), now=now, session=session)
 
     assert session.calls[0]["params"]["start"] == "2026-10-24"
     assert session.calls[0]["params"]["end"] == "2026-12-22"
@@ -492,25 +492,27 @@ def test_fetch_prices_wraps_invalid_json():
         fetch_prices(Settings(request_attempts=1, request_backoff_seconds=0.0), now=NOW, session=session)
 
 
-def test_fetch_renewables_requests_three_day_ahead_series_in_gw_columns():
-    settings = Settings()
+def test_fetch_renewables_requests_four_day_ahead_series_in_gw_columns():
+    settings = Settings(history_days=60)
     start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
     payloads = [
         forecast_payload(start, [1000.0] * 4, production_type="solar"),
         forecast_payload(start, [2000.0] * 4, production_type="wind_onshore"),
         forecast_payload(start, [3000.0] * 4, production_type="wind_offshore"),
+        forecast_payload(start, [4000.0] * 4, production_type="load"),
     ]
     session = FakeSession(*(FakeResponse(payload) for payload in payloads))
 
     frame = fetch_renewables(settings, now=NOW, session=session)
 
-    assert list(frame.columns) == ["solar_gw", "wind_onshore_gw", "wind_offshore_gw"]
+    assert list(frame.columns) == ["solar_gw", "wind_onshore_gw", "wind_offshore_gw", "load_gw"]
     assert len(frame) == 1
-    assert frame.iloc[0].tolist() == pytest.approx([1.0, 2.0, 3.0])
+    assert frame.iloc[0].tolist() == pytest.approx([1.0, 2.0, 3.0, 4.0])
     assert [call["params"]["production_type"] for call in session.calls] == [
         "solar",
         "wind_onshore",
         "wind_offshore",
+        "load",
     ]
     for call in session.calls:
         assert call["url"] == settings.renewables_url
@@ -521,24 +523,26 @@ def test_fetch_renewables_requests_three_day_ahead_series_in_gw_columns():
 
 
 def test_fetch_renewables_retries_a_rate_limit():
-    settings = Settings(request_attempts=2, request_backoff_seconds=0.0)
+    settings = Settings(request_attempts=2, request_backoff_seconds=0.0, history_days=60)
     start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
     payloads = [
         forecast_payload(start, [1000.0] * 4, production_type="solar"),
         forecast_payload(start, [2000.0] * 4, production_type="wind_onshore"),
         forecast_payload(start, [3000.0] * 4, production_type="wind_offshore"),
+        forecast_payload(start, [4000.0] * 4, production_type="load"),
     ]
     session = FakeSession(
         FakeResponse(status_code=429),
         FakeResponse(payloads[0]),
         FakeResponse(payloads[1]),
         FakeResponse(payloads[2]),
+        FakeResponse(payloads[3]),
     )
 
     frame = fetch_renewables(settings, now=NOW, session=session)
 
-    assert len(session.calls) == 4
-    assert list(frame.columns) == ["solar_gw", "wind_onshore_gw", "wind_offshore_gw"]
+    assert len(session.calls) == 5
+    assert list(frame.columns) == ["solar_gw", "wind_onshore_gw", "wind_offshore_gw", "load_gw"]
 
 
 def test_settings_reject_invalid_retry_values():
@@ -546,3 +550,7 @@ def test_settings_reject_invalid_retry_values():
         Settings(request_attempts=0)
     with pytest.raises(ValueError):
         Settings(request_backoff_seconds=-1.0)
+    with pytest.raises(ValueError):
+        Settings(outlook_days=-1)
+    assert Settings().outlook_days == 2
+    assert Settings().history_days == 1095

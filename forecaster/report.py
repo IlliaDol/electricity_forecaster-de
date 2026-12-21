@@ -21,7 +21,7 @@ def format_recommendation(rec: Recommendation) -> str:
     if rec.source == "day-ahead":
         source_text = "published day-ahead prices"
     else:
-        source_text = "SARIMA forecast"
+        source_text = "model forecast"
     return (
         f"{window.start:%Y-%m-%d}: cheapest {hours}-hour window "
         f"{window.start:%H:%M}–{window.end:%H:%M}, average "
@@ -56,6 +56,18 @@ def _epoch_seconds(timestamp: pd.Timestamp) -> int:
     return int(timestamp.timestamp())
 
 
+def _forecast_rows(forecast: Forecast) -> list[list]:
+    return [
+        [
+            _epoch_seconds(timestamp),
+            round(float(mean), 2),
+            round(float(forecast.lower.loc[timestamp]), 2),
+            round(float(forecast.upper.loc[timestamp]), 2),
+        ]
+        for timestamp, mean in forecast.mean.items()
+    ]
+
+
 def build_price_data(
     *,
     prices: pd.Series,
@@ -64,6 +76,7 @@ def build_price_data(
     backtest: BacktestResult,
     updated_at: datetime,
     forecast_day: date,
+    outlook: Forecast | None = None,
 ) -> dict:
     """Machine-readable snapshot for the live price page (epoch seconds, ct/kWh)."""
     window = recommendation.window
@@ -91,15 +104,8 @@ def build_price_data(
             [_epoch_seconds(timestamp), round(float(value), 2)]
             for timestamp, value in prices.items()
         ],
-        "forecast": [
-            [
-                _epoch_seconds(timestamp),
-                round(float(mean), 2),
-                round(float(forecast.lower.loc[timestamp]), 2),
-                round(float(forecast.upper.loc[timestamp]), 2),
-            ]
-            for timestamp, mean in forecast.mean.items()
-        ],
+        "forecast": _forecast_rows(forecast),
+        "outlook": _forecast_rows(outlook) if outlook is not None else [],
     }
 
 

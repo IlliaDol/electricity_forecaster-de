@@ -11,9 +11,10 @@ class Settings:
 
     bzn: str = "DE-LU"
     timezone: str = "Europe/Berlin"
-    history_days: int = 60
+    history_days: int = 1095
     window_hours: int = 3
     backtest_folds: int = 5
+    outlook_days: int = 2
     band: float = 0.95
     api_url: str = "https://api.energy-charts.info/price"
     renewables_url: str = "https://api.energy-charts.info/public_power_forecast"
@@ -27,6 +28,8 @@ class Settings:
             raise ValueError("request_attempts must be at least 1")
         if self.request_backoff_seconds < 0.0:
             raise ValueError("request_backoff_seconds must not be negative")
+        if self.outlook_days < 0:
+            raise ValueError("outlook_days must not be negative")
 
 
 DEFAULT_SETTINGS = Settings()

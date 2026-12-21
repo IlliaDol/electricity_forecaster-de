@@ -56,7 +56,7 @@
   .chart-wrap { min-height: 220px; display: grid; place-items: center; border-radius: 9px; background: var(--code); }
   .chart-wrap img { display: block; width: 100%; height: auto; border-radius: 9px; cursor: zoom-in; }
   .chart-wrap img:not([src]) { display: none; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .stat strong { font: 640 22px/1.1 var(--mono); letter-spacing: -.02em; }
   .stat small { color: var(--muted); font-size: 11px; }
@@ -69,7 +69,7 @@
   #zoomImg { display: block; max-width: 94vw; max-height: 92vh; border-radius: 10px; cursor: zoom-out; }
   @media (max-width: 600px) {
     .hero-grid { grid-template-columns: 1fr; gap: 14px; }
-    .stats { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
   }
 </style>
 </head>
@@ -108,12 +108,13 @@
       <span class="fine">click to enlarge</span>
     </div>
     <figure class="chart-wrap">
-      <img id="chart" alt="SARIMA forecast with 95% band and recommended 3-hour window" tabindex="0" role="button" aria-label="Enlarge forecast chart">
+      <img id="chart" alt="GBDT forecast with 95% band and recommended 3-hour window" tabindex="0" role="button" aria-label="Enlarge forecast chart">
     </figure>
   </section>
 
   <section class="stats" aria-label="Backtest">
-    <div class="stat"><span class="label">SARIMA RMSE</span><strong id="sarima">—</strong><small>ct/kWh · lower is better</small></div>
+    <div class="stat"><span class="label">Model RMSE (GBDT)</span><strong id="gbdt">—</strong><small>ct/kWh · lower is better</small></div>
+    <div class="stat"><span class="label">SARIMA RMSE</span><strong id="sarima">—</strong><small>ct/kWh · baseline</small></div>
     <div class="stat"><span class="label">Naive baseline</span><strong id="naive">—</strong><small>ct/kWh · repeat yesterday</small></div>
     <div class="stat"><span class="label">Backtest</span><strong id="folds">—</strong><small>folds · evaluated hours</small></div>
   </section>
@@ -163,7 +164,7 @@
     var backtest = text.match(/Backtest over (\d+) folds \((\d+) evaluated hours\)/);
     var scores = {};
     var match;
-    var re = /\|\s*(naive|SARIMA)\s*\|\s*([\d.]+)\s*\|/g;
+    var re = /\|\s*(naive|SARIMA|GBDT)\s*\|\s*([\d.]+)\s*\|/g;
     while ((match = re.exec(text))) scores[match[1]] = match[2];
     return {
       day: rec[1],
@@ -177,7 +178,8 @@
       folds: backtest ? backtest[1] : null,
       evalHours: backtest ? backtest[2] : null,
       naive: scores.naive || null,
-      sarima: scores.SARIMA || null
+      sarima: scores.SARIMA || null,
+      gbdt: scores.GBDT || null
     };
   }
 
@@ -201,7 +203,8 @@
     $("sourceLine").textContent =
       "For " + data.day +
       (data.forecastDay && data.forecastDay !== data.day ? " · forecast day " + data.forecastDay : "") +
-      " · " + (published ? "published day-ahead prices" : "SARIMA forecast");
+      " · " + (published ? "published day-ahead prices" : "model forecast");
+    $("gbdt").textContent = data.gbdt || "—";
     $("sarima").textContent = data.sarima || "—";
     $("naive").textContent = data.naive || "—";
     $("folds").textContent = data.folds ? data.folds + " · " + data.evalHours + " h" : "—";

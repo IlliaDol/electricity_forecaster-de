@@ -468,25 +468,25 @@
 <div id="viz">
 
   <header class="hero">
-    <div class="eyebrow">Architecture visual · dark mode · v1.1 implemented · review-first</div>
+    <div class="eyebrow">Architecture visual · dark mode · v1.2 implemented · review-first</div>
     <h1>DE-LU electricity price forecaster</h1>
-    <p class="lede">Once a day, unattended, free live day-ahead prices and wind/solar forecasts become the cheapest 3-hour window for tomorrow, a SARIMAX forecast with a 95&nbsp;% band, and a backtest against a naive baseline — committed back to GitHub as <code>README.md</code> and <code>forecast.png</code>. No manual data, no API key, no notebook required to run.</p>
+    <p class="lede">Once a day, unattended, free live day-ahead prices and wind/solar/load forecasts become the cheapest 3-hour window for tomorrow, a GBDT forecast with a calibrated 95&nbsp;% band (SARIMAX fallback), a speculative 2-day outlook, and a backtest against naive and SARIMAX baselines — committed back to GitHub as <code>README.md</code>, <code>forecast.png</code> and <code>forecast.json</code>. No manual data, no API key, no notebook required to run.</p>
     <div class="chips">
       <span class="chip">Energy-Charts API · no key</span>
       <span class="chip">15-min → hourly · Europe/Berlin</span>
-      <span class="chip">SARIMAX (0,1,1)(0,1,1,24)</span>
+      <span class="chip">GBDT primary · SARIMAX (0,1,1)(0,1,1,24) fallback</span>
       <span class="chip">crons <span class="mono">0 16</span> + <span class="mono">0 17 * * *</span> UTC · Berlin-18:00 guard</span>
-      <span class="chip">ct/kWh · 60-day history</span>
-      <span class="chip">source: <span class="mono">docs/architecture.md</span> · v1.1 implemented</span>
+      <span class="chip">ct/kWh · 3-year history</span>
+      <span class="chip">source: <span class="mono">docs/architecture.md</span> · v1.2 implemented</span>
     </div>
   </header>
 
   <div class="stats">
     <div class="stat"><div class="stat-v">1</div><div class="stat-k">command to run<br><span class="mono">python forecast.py</span></div></div>
-    <div class="stat"><div class="stat-v">8</div><div class="stat-k">Python files<br>entry + 7 package modules</div></div>
+    <div class="stat"><div class="stat-v">8</div><div class="stat-k">Python files<br>entry + 8 package modules</div></div>
     <div class="stat"><div class="stat-v">0</div><div class="stat-k">API keys<br>public Energy-Charts endpoint</div></div>
-    <div class="stat"><div class="stat-v">6</div><div class="stat-k">SARIMAX fits per run<br>5 backtest folds + live forecast</div></div>
-    <div class="stat"><div class="stat-v">2</div><div class="stat-k">generated artifacts<br><span class="mono">README.md</span> + <span class="mono">forecast.png</span></div></div>
+    <div class="stat"><div class="stat-v">7</div><div class="stat-k">SARIMAX fits max per run<br>5 backtest folds + fallback + outlook</div></div>
+    <div class="stat"><div class="stat-v">3</div><div class="stat-k">generated artifacts<br><code>README.md</code> · <code>forecast.png</code> · <code>forecast.json</code></div></div>
     <div class="stat"><div class="stat-v">1 h</div><div class="stat-k">target grid<br>from 15-min API data</div></div>
   </div>
 
@@ -494,7 +494,7 @@
   <section>
     <div class="sec-head"><span class="sec-num">01</span><h2>The daily run</h2><span class="sec-note">one linear flow · outputs last</span></div>
     <div class="cmds">
-      <div class="cmd"><code>python forecast.py</code><span>fetch → model → overwrite <code>forecast.png</code> + <code>README.md</code> → print recommendation. The only command CI and you need.</span></div>
+      <div class="cmd"><code>python forecast.py</code><span>fetch → model → overwrite <code>forecast.png</code> + <code>README.md</code> + <code>forecast.json</code> → print recommendation. The only command CI and you need.</span></div>
       <div class="cmd"><code>python -m pytest -q</code><span>offline test suite · no network</span></div>
     </div>
     <div class="card">
@@ -510,8 +510,8 @@
         <li class="step" style="--c: var(--chart-2)">
           <span class="step-n">2</span>
           <div class="step-body">
-            <h3>Fetch 60 Berlin days, ending tomorrow</h3>
-            <p>Both dates inclusive, as the API defines them. Transient request failures (timeouts, connection errors, HTTP 429 and 5xx) are retried with exponential backoff. Parsing validates keys, equal lengths, unit and the deprecated flag; divides EUR/MWh by 10 to ct/kWh; resamples 15-minute points to hourly in UTC; converts to Europe/Berlin hour-start; repairs quarter-hour gaps up to 3 h by time interpolation; refuses longer gaps or NaNs.</p>
+            <h3>Fetch 1095 Berlin days, ending tomorrow</h3>
+            <p>Both dates inclusive, as the API defines them. Transient request failures (timeouts, connection errors, HTTP 429 and 5xx) are retried with exponential backoff. Parsing validates keys, equal lengths, unit and the deprecated flag; divides EUR/MWh by 10 to ct/kWh; resamples 15-minute points to hourly in UTC; converts to Europe/Berlin hour-start; repairs quarter-hour gaps up to 3 h by time interpolation; refuses longer gaps or NaNs. Three years of history feed the GBDT, while SARIMAX training is capped at 60 complete days.</p>
             <div class="tags"><span class="tag">prices.py · network</span><span class="tag">DataError</span></div>
           </div>
         </li>
@@ -526,16 +526,16 @@
         <li class="step" style="--c: var(--chart-3)">
           <span class="step-n">4</span>
           <div class="step-body">
-            <h3>Pick the forecast day and fit SARIMAX</h3>
-            <p>If “covered” is tomorrow (the 18:00 post-auction run), the forecast day is <b>covered</b> — tomorrow; otherwise it is covered + 1, the first unpublished day (tomorrow). Train strictly before it; predict that day’s own hour count (23, 24 or 25); the returned index must match those hours. Day-ahead wind/solar forecasts (solar, wind onshore, wind offshore; hourly GW) are fetched separately and used as SARIMAX exogenous features only when they cover every training and target hour — otherwise a warning is printed and plain SARIMAX runs. Mean, lower and upper band are aligned on one index, with lower ≤ mean ≤ upper checked at creation.</p>
+            <h3>Pick the forecast day, then GBDT (or SARIMAX fallback)</h3>
+            <p>If “covered” is tomorrow (the 18:00 post-auction run), the forecast day is <b>covered</b> — tomorrow; otherwise it is covered + 1, the first unpublished day (tomorrow). Train strictly before it; predict that day’s own hour count (23, 24 or 25); the returned index must match those hours. Day-ahead solar, wind and load forecasts (hourly GW) are fetched separately; when they cover every needed hour the GBDT (calendar, price lags/day stats, fundamentals) predicts the target with a calibrated quantile band (centred quantile half-width ×1.35). Otherwise a warning is printed and SARIMAX(0,1,1)(0,1,1,24) runs on its last 60 complete days. Mean, lower and upper band are aligned on one index, with lower ≤ mean ≤ upper checked at creation.</p>
             <div class="tags"><span class="tag">model.py · SARIMAX</span><span class="tag">ModelSpec</span><span class="tag">prices.py · features</span></div>
           </div>
         </li>
         <li class="step" style="--c: var(--chart-3)">
           <span class="step-n">5</span>
           <div class="step-body">
-            <h3>Backtest the last N complete days</h3>
-            <p>For each target day, train strictly before it, score the naive baseline (positional repeat of the last 24 h) and SARIMAX (with the same wind/solar features, sliced to that fold’s training and target hours) on the same published hours, pool squared errors into one RMSE per model. Fewer than folds + 14 complete days is an error.</p>
+            <h3>Backtest the last 5 complete days</h3>
+            <p>For each target day, train strictly before it, score the naive baseline (positional repeat of the last 24 h), plain SARIMAX (capped at 60 training days) and — when features cover every fold — the GBDT on the same published hours, then pool squared errors into one RMSE per model. Fewer than folds + 14 complete days is an error.</p>
             <div class="tags"><span class="tag">model.py</span><span class="tag">rolling origin · no leakage</span></div>
           </div>
         </li>
@@ -551,18 +551,18 @@
           <span class="step-n">7</span>
           <div class="step-body">
             <h3>Write outputs — only after everything succeeded</h3>
-            <p>Build the figure — last 48 h observed, forecast mean + band, the published outcome of the forecast day when complete, and the shaded window — and render <code>README.md</code> from <code>README.template.md</code>, refusing any leftover placeholder. Save both to the repo root (independent of working directory), print the recommendation, exit 0. Expected API or data errors → one message and exit 1, previous README and chart untouched.</p>
+            <p>Build the figure — last 48 h observed, forecast mean + band, the published outcome of the forecast day when complete, and the shaded window — render <code>README.md</code> from <code>README.template.md</code> refusing any leftover placeholder, and build <code>forecast.json</code> including the speculative 2-day SARIMAX outlook (mean-only on the price page). Save all three to the repo root (independent of working directory), print the recommendation, exit 0. Expected API or data errors → one message and exit 1, previous README, chart and JSON untouched.</p>
             <div class="tags"><span class="tag">chart.py</span><span class="tag">report.py</span><span class="tag">cli.py</span></div>
           </div>
         </li>
       </ol>
     </div>
-    <p class="note">A later explorer (REPL or notebook) can import the package, fetch one price series and/or the wind/solar features, ask the same pieces for a forecast, a cheapest window, or a backtest, and get plain values back — the pure parts never write files and never read the clock. The scheduled workflow runs two UTC crons (16:00 for 18:00 CEST, 17:00 for 18:00 CET) with a Berlin-hour-18 guard, so exactly one runs each day; manual dispatch always runs.</p>
+    <p class="note">A later explorer (REPL or notebook) can import the package, fetch one price series and/or the day-ahead features, ask the same pieces for a forecast, a cheapest window, or a backtest, and get plain values back — the pure parts never write files and never read the clock. The scheduled workflow runs two UTC crons (16:00 for 18:00 CEST, 17:00 for 18:00 CET) with a Berlin-hour-18 guard, so exactly one runs each day; manual dispatch always runs.</p>
 
     <div class="out-grid">
       <div class="card">
         <div class="readme-title">forecast.png <span>— schematic, not real data</span></div>
-        <svg class="chart-svg" viewBox="0 0 680 220" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Schematic: 48 hours of published prices, then a 24-hour SARIMAX forecast with 95 percent band and a shaded recommended 3-hour window">
+        <svg class="chart-svg" viewBox="0 0 680 220" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Schematic: 48 hours of published prices, then a 24-hour GBDT forecast with 95 percent band and a shaded recommended 3-hour window">
           <line class="grid" x1="24" y1="60" x2="664" y2="60"/>
           <line class="grid" x1="24" y1="100" x2="664" y2="100"/>
           <line class="grid" x1="24" y1="140" x2="664" y2="140"/>
@@ -633,8 +633,8 @@
       <div class="kv"><span class="k">Endpoints</span><span class="v"><code>GET https://api.energy-charts.info/price?bzn=DE-LU&amp;start=YYYY-MM-DD&amp;end=YYYY-MM-DD</code> and <code>GET https://api.energy-charts.info/public_power_forecast?country=de&amp;production_type=solar|wind_onshore|wind_offshore&amp;forecast_type=day-ahead&amp;start=YYYY-MM-DD&amp;end=YYYY-MM-DD</code> — no API key. Price payload: <code>unix_seconds</code>, <code>price</code>, <code>unit</code> (<code>"EUR / MWh"</code>), <code>deprecated</code>, <code>license_info</code>. Forecast payload: <code>unix_seconds</code>, <code>forecast_values</code> (MW), <code>production_type</code>, <code>forecast_type</code>, <code>deprecated</code>.</span></div>
       <div class="kv"><span class="k">Resolution</span><span class="v">15-minute, not hourly — 96 points on a normal Berlin day, 100 on the October fall-back day, 92 on the spring-forward day. Resampled to hourly in UTC, then converted to Europe/Berlin hour-start. EUR/MWh is divided by 10 once, in parsing, to ct/kWh; MW is divided by 1,000 once to GW.</span></div>
       <div class="kv"><span class="k">Dates</span><span class="v"><code>start</code> and <code>end</code> are Europe/Berlin calendar dates, <b>both inclusive</b>; <code>end</code> may be in the future. Day boundaries align to Berlin midnight.</span></div>
-      <div class="kv"><span class="k">Values</span><span class="v">Prices can be negative. 60 days held zero nulls and no gaps. Sorting, uniqueness, 15-minute alignment and gap length are enforced at the parse boundary; quarter-hour gaps up to 3 h are interpolated, longer gaps fail with their Berlin timestamp and length.</span></div>
-      <div class="kv"><span class="k">Tail</span><span class="v">The end of both responses is <b>already-published tomorrow</b> at 18:00 CET, and the wind/solar forecasts end at the same quarter-hour as the prices. A day after tomorrow never has a wind/solar forecast yet.</span></div>
+      <div class="kv"><span class="k">Values</span><span class="v">Prices can be negative. The 3-year fetch held zero nulls and no gaps. Sorting, uniqueness, 15-minute alignment and gap length are enforced at the parse boundary; quarter-hour gaps up to 3 h are interpolated, longer gaps fail with their Berlin timestamp and length.</span></div>
+      <div class="kv"><span class="k">Tail</span><span class="v">The end of the price and load responses is <b>already-published tomorrow</b> at 18:00 CET; wind/solar day-ahead forecasts may end at the current day (checked 2026-12-21 14:27), in which case the run warns and falls back to plain SARIMAX.</span></div>
       <div class="kv"><span class="k">Risk</span><span class="v">The price endpoint timed out intermittently (<span class="mono">ConnectTimeout</span>) and the forecast endpoint rate-limited (HTTP 429, non-JSON body, clearing after ~30 s). Timeouts, connection errors, HTTP 429 and 5xx are retried with exponential backoff (4 attempts, 5 s → 10 s → 20 s by default); other 4xx, malformed JSON and payload-contract violations fail immediately with <code>DataError</code>. Partial/missing tails are tolerated by the complete-days derivation; a gap longer than 3 h in the middle of history fails the run.</span></div>
     </div>
   </section>
@@ -683,15 +683,19 @@
       </div>
       <div class="mod">
         <div class="mod-head"><span class="mod-name">config.py</span><span class="badge ok">pure</span></div>
-        <p><b>Owns</b> the Settings value and its defaults: DE-LU, Europe/Berlin, 60 days, 3 h window, 5 folds, 95 % band, API and renewables URLs, retry attempts/backoff, renewables toggle. Immutable; one owner of every constant. <b>Does not</b> hold logic — nothing else hard-codes these numbers.</p>
+        <p><b>Owns</b> the Settings value and its defaults: DE-LU, Europe/Berlin, 1095 days, 3 h window, 5 folds, 2 outlook days, 95 % band, API and forecast URLs, retry attempts/backoff, features toggle. Immutable; one owner of every constant. <b>Does not</b> hold logic — nothing else hard-codes these numbers.</p>
       </div>
       <div class="mod">
         <div class="mod-head"><span class="mod-name">prices.py</span><span class="badge info">boundary · network</span></div>
-        <p><b>Owns</b> the time axis and data contracts: validate payloads (keys, equal lengths, unit / production type / forecast type, deprecated flag), convert units (ct/kWh, GW), resample 15-min → hourly UTC → Berlin, raise the one <code>DataError</code> on violations or gaps longer than 3 h, interpolate shorter quarter-hour gaps, retry transient failures with exponential backoff, build the hourly wind/solar feature frame; knows a Berlin day’s hours (23/24/25); derives the contiguous run of fully published Berlin days. Fetching prices and features is its one network area. <b>Does not</b> model, decide or write files.</p>
+        <p><b>Owns</b> the time axis and data contracts: validate payloads (keys, equal lengths, unit / production type / forecast type, deprecated flag), convert units (ct/kWh, GW), resample 15-min → hourly UTC → Berlin, raise the one <code>DataError</code> on violations or gaps longer than 3 h, interpolate shorter quarter-hour gaps, retry transient failures with exponential backoff, build the hourly solar/wind/load feature frame; knows a Berlin day’s hours (23/24/25); derives the contiguous run of fully published Berlin days. Fetching prices and features is its one network area. <b>Does not</b> model, decide or write files.</p>
       </div>
       <div class="mod">
         <div class="mod-head"><span class="mod-name">model.py</span><span class="badge ok">pure</span></div>
-        <p><b>Owns</b> everything statistical: the naive baseline, the SARIMAX forecast with its 95 % band and optional aligned exogenous features, the rolling-origin backtest (same features, sliced per fold). A ModelSpec lets tests use cheaper orders than (0,1,1)(0,1,1,24). <b>Does not</b> touch network, files or formatting.</p>
+        <p><b>Owns</b> everything statistical for SARIMAX: the naive baseline, the SARIMAX forecast with its 95 % band and optional aligned exogenous features, the 60-day training window and the rolling-origin backtest (same features, sliced per fold). A ModelSpec lets tests use cheaper orders than (0,1,1)(0,1,1,24). <b>Does not</b> touch network, files or formatting.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head"><span class="mod-name">gbdt.py</span><span class="badge ok">pure</span></div>
+        <p><b>Owns</b> the primary gradient-boosted tree forecast: calendar terms, price lags and day statistics strictly before the target day, day-ahead load/wind/solar fundamentals, a calibrated quantile band and its rolling backtest RMSE. <b>Does not</b> touch network, files or formatting.</p>
       </div>
       <div class="mod">
         <div class="mod-head"><span class="mod-name">recommend.py</span><span class="badge ok">pure</span></div>
@@ -703,11 +707,11 @@
       </div>
       <div class="mod">
         <div class="mod-head"><span class="mod-name">report.py</span><span class="badge ok">pure</span></div>
-        <p><b>Owns</b> wording: recommendation line, backtest table, filling <code>README.template.md</code>’s placeholders; refuses to emit text with an unfilled placeholder left. <b>Does not</b> read templates from disk — the CLI passes the text in.</p>
+        <p><b>Owns</b> wording: recommendation line, backtest table, filling <code>README.template.md</code>’s placeholders and building the <code>forecast.json</code> snapshot; refuses to emit text with an unfilled placeholder left. <b>Does not</b> read templates from disk — the CLI passes the text in.</p>
       </div>
       <div class="mod">
         <div class="mod-head"><span class="mod-name">cli.py</span><span class="badge warn">shell</span></div>
-        <p><b>Owns</b> the run itself: read the clock once, call modules in order, pick the forecast day (covered when it is tomorrow, else covered + 1), fetch wind/solar features with warning fallback, write <code>forecast.png</code> and <code>README.md</code> to the repo root (independent of working directory), print the recommendation; expected API/data errors → message and exit 1. <b>Does not</b> contain any domain logic.</p>
+        <p><b>Owns</b> the run itself: read the clock once, call modules in order, pick the forecast day (covered when it is tomorrow, else covered + 1), fetch day-ahead features with warning fallback, build the speculative outlook and write <code>forecast.png</code>, <code>README.md</code> and <code>forecast.json</code> to the repo root (independent of working directory), print the recommendation; expected API/data errors → message and exit 1. <b>Does not</b> contain any domain logic.</p>
       </div>
     </div>
   </section>
@@ -719,14 +723,15 @@
       <table>
         <thead><tr><th>Concept</th><th>Meaning</th><th>Invariant — checked when created</th></tr></thead>
         <tbody>
-          <tr><td>Settings</td><td class="muted">Tunables: DE-LU, Europe/Berlin, 60 days of history, 3-hour window, 5 backtest folds, 95 % band, price and renewables URLs, retry attempts/backoff, renewables toggle.</td><td>Created once with defaults; immutable; nothing else hard-codes these numbers; attempts ≥ 1 and backoff ≥ 0.</td></tr>
+          <tr><td>Settings</td><td class="muted">Tunables: DE-LU, Europe/Berlin, 1095 days of history, 3-hour window, 5 backtest folds, 2 outlook days, 95 % band, price and forecast URLs, retry attempts/backoff, features toggle.</td><td>Created once with defaults; immutable; nothing else hard-codes these numbers; attempts ≥ 1 and backoff ≥ 0.</td></tr>
           <tr><td>Price series</td><td class="muted">Hourly prices in ct/kWh, indexed by Europe/Berlin hour-start timestamps.</td><td>Float, sorted, unique hours, no gaps, no NaNs. Only the parsing step creates one; source gaps up to 3 h are interpolated, longer gaps fail.</td></tr>
-          <tr><td>Renewable features</td><td class="muted">Day-ahead wind/solar forecasts in GW, hourly, same Europe/Berlin index: solar_gw, wind_onshore_gw, wind_offshore_gw.</td><td>Used as SARIMAX exogenous regressors; aligned exactly to training and target hours, or not used at all (fallback with a warning).</td></tr>
+          <tr><td>Renewable features</td><td class="muted">Day-ahead solar, wind and load forecasts in GW, hourly, same Europe/Berlin index: solar_gw, wind_onshore_gw, wind_offshore_gw, load_gw.</td><td>Feed the GBDT (and SARIMAX exog) only when they cover every needed hour; otherwise a warning and plain SARIMAX fallback.</td></tr>
           <tr><td>Model spec</td><td class="muted">The ARIMA and seasonal ARIMA orders as an explicit value.</td><td>Default is (0,1,1)(0,1,1,24); tests and experiments can use other orders.</td></tr>
+          <tr><td>GBDT forecast</td><td class="muted">Gradient-boosted trees on calendar, price lags/day stats and day-ahead fundamentals, plus a calibrated 95% quantile band.</td><td>Target-day features never use target-day prices; band is centred on the mean with widened quantile half-width.</td></tr>
           <tr><td>Forecast</td><td class="muted">Mean plus lower and upper band on the future hourly index.</td><td>Three aligned series on one index starting the hour after training data ends; lower ≤ mean ≤ upper, checked at creation.</td></tr>
           <tr><td>Window</td><td class="muted">Start (inclusive), end (exclusive), average ct/kWh.</td><td>End is exclusive so 13:00–16:00 reads naturally.</td></tr>
           <tr><td>Recommendation</td><td class="muted">A Window plus its source: published day-ahead prices, or the forecast.</td><td>Source is part of the value, never inferred later from timestamps.</td></tr>
-          <tr><td>Backtest result</td><td class="muted">One score per model: model label and pooled RMSE in ct/kWh, plus folds and hours evaluated.</td><td>Naive and SARIMAX scored on the same target hours; every fold trains strictly before its target day.</td></tr>
+          <tr><td>Backtest result</td><td class="muted">One score per model: model label and pooled RMSE in ct/kWh, plus folds and hours evaluated.</td><td>Naive, SARIMAX and GBDT scored on the same target hours; every fold trains strictly before its target day.</td></tr>
         </tbody>
       </table>
     </div>
@@ -774,7 +779,7 @@
       <div class="decision"><b>Pure core, thin shell</b>Network only in fetch; clock, filesystem and error handling only in CLI; matplotlib isolated in chart; prose only in the template.</div>
       <div class="decision"><b>Outputs last, all-or-nothing</b>Files are written only after fetch, model, backtest, recommendation and figure succeed, so a failed run leaves the previous README and chart intact.</div>
       <div class="decision"><b>README prose lives in the template</b>The renderer fills four named placeholders and refuses to emit a document with an unfilled one.</div>
-      <div class="decision"><b>Defaults come from a live benchmark</b>Over 59 live days (5 folds, 120 h): (0,1,1)(0,1,1,24) without features wins at 3.568 ct/kWh RMSE and 1.38 s/fit vs naive 3.511; features scored 5.07 and cost ≈4.3 s/fit, but the owner kept them on; 5 folds and 60-day history kept.</div>
+      <div class="decision"><b>Defaults come from honest rolling benchmarks</b>28 rolling folds (2026-11-24 to 2026-12-21, 3-year history): GBDT with calendar, lags and load/wind/solar fundamentals scored 5.278 ct/kWh RMSE vs SARIMAX 9.552/9.057 and naive 11.069; over 90 days 4.216 vs 8.041 naive. Defaults: 1095-day history, 5 folds, 2 outlook days, calibrated ×1.35 band.</div>
     </div>
   </section>
 
@@ -827,11 +832,11 @@
     <div class="oq-grid">
       <div class="oq decide">
         <div class="oq-head"><h3>Forecast horizon story</h3><span class="badge ok">implemented</span></div>
-        <p>Recommendation for tomorrow comes from published day-ahead prices when all of tomorrow’s hours are present; otherwise from the forecast. The forecast day is <b>covered</b> itself when that is tomorrow (the 18:00 Berlin run: wind/solar features exist and the chart overlays the published outcome), otherwise <b>covered + 1</b> (tomorrow, no features yet → plain SARIMAX fallback).</p>
+        <p>Recommendation for tomorrow comes from published day-ahead prices when all of tomorrow’s hours are present; otherwise from the forecast. The forecast day is <b>covered</b> itself when that is tomorrow (the 18:00 Berlin run; wind/solar features are used whenever the API has them for it), otherwise <b>covered + 1</b> (tomorrow, no features yet → plain SARIMAX fallback).</p>
       </div>
       <div class="oq decide">
         <div class="oq-head"><h3>SARIMAX settings</h3><span class="badge ok">benchmarked</span></div>
-        <p>59 live days, 5 folds: (0,1,1)(0,1,1,24) without features scored 3.568 ct/kWh pooled RMSE vs naive 3.511 at 1.38 s/fit. With wind/solar features it scored 5.071 (5.025–5.121 across all specs) at 4.25 s/fit; a 14-fold spot check was 5.544 vs 5.301. Features helped on some days (Dec 18: 6.5 → 2.2; Dec 21: 1.6 → 1.2) and overreacted on low-wind days (Dec 17: 1.7 → 5.8; Dec 20: 2.0 → 8.7). Owner kept features on. Folds 3/5/7 gave 2.908/3.568/3.683; history 30/45/59 gave 4.449/3.833/3.568 — 5 folds and 60 days kept.</p>
+        <p>59 live days, 5 folds: (0,1,1)(0,1,1,24) without features scored 3.568 ct/kWh pooled RMSE vs naive 3.511 at 1.38 s/fit. With wind/solar features it scored 5.071 (5.025–5.121 across all specs) at 4.25 s/fit; a 14-fold spot check was 5.544 vs 5.301. Features helped on some days (Dec 18: 6.5 → 2.2; Dec 21: 1.6 → 1.2) and overreacted on low-wind days (Dec 17: 1.7 → 5.8; Dec 20: 2.0 → 8.7). Owner kept features on. Folds 3/5/7 gave 2.908/3.568/3.683; history 30/45/59 gave 4.449/3.833/3.568 — 5 folds kept. History was later raised to 1095 days by the 28-fold GBDT benchmark (GBDT 5.278, SARIMAX 9.552, naive 11.069; 90-day 4.216 vs 8.041; band ×1.35 calibration 80.4% → 95.4%).</p>
       </div>
       <div class="oq decide">
         <div class="oq-head"><h3>Cron is UTC</h3><span class="badge ok">fixed</span></div>
@@ -843,28 +848,28 @@
       </div>
       <div class="oq decide">
         <div class="oq-head"><h3>Wind/solar features</h3><span class="badge ok">implemented</span></div>
-        <p>Three day-ahead requests (solar, wind onshore, wind offshore) become hourly GW columns and SARIMAX exogenous regressors in the live forecast and every backtest fold. Used only when they cover every training and target hour; otherwise a warning on stderr and plain SARIMAX. Inside the model, training/future features must match the train/forecast indexes exactly, with equal columns and no NaNs. Fallback is a flag in Settings; on by default by owner decision.</p>
+        <p>Four day-ahead requests (solar, wind onshore, wind offshore, load) become hourly GW columns used by the GBDT primary model (calendar + lags + fundamentals) and as SARIMAX exog/backtest baselines. Used only when they cover every training and target hour; otherwise a warning on stderr and plain SARIMAX. The 2-day speculative outlook is plain SARIMAX because no wind/solar forecasts exist beyond the current data; the price page plots mean-only with its widening band stated.</p>
       </div>
       <div class="oq risk">
         <div class="oq-head"><h3>Feature value &amp; API drift</h3><span class="badge info">residual risk</span></div>
         <p>The day-ahead features are used as-is (no bias correction); their value varies by weather and season and the live sample is short. Unexpected keys, units, production/forecast types or deprecated payloads fail the run with a clear <span class="mono">DataError</span> instead of being guessed at.</p>
       </div>
     </div>
-    <p class="note"><code>requirements.txt</code> keeps <code>pytest&gt;=8</code> as the single dev/CI test dependency.</p>
+    <p class="note"><code>requirements.txt</code> includes <code>scikit-learn&gt;=1.4</code> for the GBDT and keeps <code>pytest&gt;=8</code> as the single dev/CI test dependency.</p>
   </section>
 
   <!-- 11 -->
   <section>
-    <div class="sec-head"><span class="sec-num">11</span><h2>Implementation status &amp; next step</h2><span class="sec-note">v1.1 on disk · owner review</span></div>
+    <div class="sec-head"><span class="sec-num">11</span><h2>Implementation status &amp; next step</h2><span class="sec-note">v1.2 on disk · owner review</span></div>
     <div class="next">
-      <h2>V1.1 pipeline implemented and verified offline</h2>
-      <p>All modules, the entry point, README template, workflow and tests are drafted in review-first mode. <b>80 offline tests pass</b> with <span class="mono">python -m pytest -q</span>; a live <span class="mono">python forecast.py</span> run generated <code>README.md</code> and <code>forecast.png</code>. Next: owner reviews the modules, runs the commands, and requests changes before committing/pushing.</p>
+      <h2>V1.2 pipeline implemented and verified offline</h2>
+      <p>All modules, the entry point, README template, workflow and tests are drafted in review-first mode. <b>95 offline tests pass</b> with <span class="mono">python -m pytest -q</span>; a live <span class="mono">python forecast.py</span> run generates <code>README.md</code>, <code>forecast.png</code> and <code>forecast.json</code>. Next: owner reviews the modules, runs the commands, and requests changes before committing/pushing.</p>
     </div>
   </section>
 
   <div class="foot">
     <span>Source: docs/architecture.md · this page: docs/architecture.html</span>
-    <span>V1.1 implemented in review-first mode · owner review pending</span>
+    <span>V1.2 implemented in review-first mode · owner review pending</span>
     <span>Schematic chart: no real data</span>
     <span>Offline tests: python -m pytest -q</span>
   </div>

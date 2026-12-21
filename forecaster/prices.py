@@ -26,11 +26,12 @@ FORECAST_KEYS = (
 )
 EXPECTED_UNIT = "EUR / MWh"
 EXPECTED_FORECAST_TYPE = "day-ahead"
-RENEWABLE_TYPES = ("solar", "wind_onshore", "wind_offshore")
+RENEWABLE_TYPES = ("solar", "wind_onshore", "wind_offshore", "load")
 RENEWABLE_COLUMNS = {
     "solar": "solar_gw",
     "wind_onshore": "wind_onshore_gw",
     "wind_offshore": "wind_offshore_gw",
+    "load": "load_gw",
 }
 MEGAWATT_PER_GIGAWATT = 1000.0
 QUARTER = pd.Timedelta(minutes=15)
@@ -265,7 +266,7 @@ def fetch_renewables(
     now: datetime | None = None,
     session: requests.Session | None = None,
 ) -> pd.DataFrame:
-    """Fetch day-ahead solar and wind forecasts as hourly GW columns."""
+    """Fetch day-ahead solar, wind and load forecasts as hourly GW columns."""
     tz = ZoneInfo(settings.timezone)
     now = _local_now(now, tz)
     start, end = request_dates(settings, now.date())

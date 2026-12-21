@@ -18,6 +18,7 @@ from forecaster.model import (
     backtest,
     naive_forecast,
     sarimax_forecast,
+    sarimax_window,
 )
 from forecaster.prices import berlin_day_hours, complete_days
 
@@ -216,6 +217,38 @@ def test_backtest_trains_strictly_before_each_target_day(monkeypatch):
     for train_end, target_day in zip(seen_training_ends, days[-2:]):
         expected_end = berlin_day_hours(target_day)[0] - pd.Timedelta(hours=1)
         assert train_end == expected_end
+
+
+def test_sarimax_window_keeps_the_last_complete_days_before_a_boundary():
+    series = make_series(90, start=date(2026, 5, 1))
+    before = berlin_day_hours(date(2026, 7, 20))[0]
+
+    windowed = sarimax_window(series, before, days=60)
+
+    assert windowed.index[0] == pd.Timestamp("2026-05-21 00:00", tz="Europe/Berlin")
+    assert windowed.index[-1] == before - pd.Timedelta(hours=1)
+    assert len(complete_days(windowed)) == 60
+    assert len(windowed) == 60 * 24
+    assert sarimax_window(series, before, days=200).equals(series.loc[series.index < before])
+
+
+def test_backtest_caps_sarimax_training_to_last_60_days(monkeypatch):
+    series = make_series(80, start=date(2026, 5, 1))
+    seen: list[pd.Series] = []
+    original = sarimax_forecast
+
+    def spy(train, steps, **kwargs):
+        seen.append(train)
+        return original(train, steps, **kwargs)
+
+    monkeypatch.setattr("forecaster.model.sarimax_forecast", spy)
+
+    result = backtest(series, folds=2, spec=SMALL_SPEC)
+
+    assert result.folds == 2
+    assert len(seen) == 2
+    for train in seen:
+        assert len(complete_days(train)) == 60
 
 
 def test_backtest_passes_fold_aligned_exog_without_leakage(monkeypatch):

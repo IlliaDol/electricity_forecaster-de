@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Price graph — DE-LU electricity</title>
-<meta name="description" content="Hourly DE-LU day-ahead electricity prices: published history and the SARIMA forecast with its 95% band, updated automatically.">
+<meta name="description" content="Hourly DE-LU day-ahead electricity prices: published history, the GBDT forecast with its 95% band and a speculative 2-day outlook, updated automatically.">
 <style>
   :root {
     color-scheme: dark;
@@ -17,6 +17,7 @@
     --muted: #93a4bc;
     --blue: #5b9bff;
     --amber: #f0b35e;
+    --violet: #a78bfa;
     --green: #4ade80;
     --red: #ff6b6b;
     --sans: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
@@ -46,9 +47,10 @@
   .legend { display: flex; gap: 5px 13px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
   .legend span { display: inline-flex; align-items: center; gap: 5px; }
   .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
-  .sw.hist, .sw.fc { width: 14px; height: 3px; border-radius: 2px; }
+  .sw.hist, .sw.fc, .sw.out { width: 14px; height: 3px; border-radius: 2px; }
   .sw.hist { background: var(--blue); }
   .sw.fc { background: var(--amber); }
+  .sw.out { background: var(--violet); }
   .sw.band { background: rgba(240, 179, 94, .3); }
   .sw.win { background: rgba(74, 222, 128, .35); }
   .chart-wrap { position: relative; min-height: 220px; }
@@ -61,6 +63,7 @@
   #chart .hist { fill: none; stroke: var(--blue); stroke-width: 1.8; stroke-linejoin: round; }
   #chart .fcmean { fill: none; stroke: var(--amber); stroke-width: 2; stroke-dasharray: 5 4; stroke-linejoin: round; }
   #chart .band { fill: rgba(240, 179, 94, .17); }
+  #chart .outmean { fill: none; stroke: var(--violet); stroke-width: 1.7; stroke-dasharray: 2 4; stroke-linejoin: round; }
   #chart .win { fill: rgba(74, 222, 128, .13); }
   #chart .winlabel { font: 600 10px var(--sans); fill: var(--green); letter-spacing: .06em; text-transform: uppercase; }
   #chart .hoverline { stroke: #dbe7f6; stroke-width: 1; stroke-dasharray: 2 3; }
@@ -87,7 +90,7 @@
     <div>
       <div class="eyebrow">DE-LU day-ahead · hourly</div>
       <h1>Price graph</h1>
-      <p class="sub">Published prices and the next day's forecast with its 95% band. Drag to pan, scroll to zoom, double-click to fit.</p>
+      <p class="sub">Published prices and the next day's GBDT forecast with its 95% band, plus a speculative 2-day outlook (violet dots, plain SARIMA mean only). Drag to pan, scroll to zoom, double-click to fit.</p>
     </div>
     <button id="status" class="status" type="button" title="Refresh now">loading</button>
   </header>
@@ -102,20 +105,22 @@
       </div>
       <div class="legend" aria-hidden="true">
         <span><i class="sw hist"></i>published</span>
-        <span><i class="sw fc"></i>forecast</span>
+        <span><i class="sw fc"></i>model forecast</span>
         <span><i class="sw band"></i>95% band</span>
+        <span><i class="sw out"></i>speculative outlook</span>
         <span><i class="sw win"></i>cheapest window</span>
       </div>
     </div>
     <div class="chart-wrap" id="chartWrap">
       <div id="empty" class="empty">Loading live forecast…</div>
-      <svg id="chart" viewBox="0 0 900 380" role="img" aria-label="Hourly DE-LU day-ahead electricity prices with the SARIMA forecast and 95 percent band"></svg>
+      <svg id="chart" viewBox="0 0 900 380" role="img" aria-label="Hourly DE-LU day-ahead electricity prices with the GBDT forecast and 95 percent band"></svg>
       <div id="tooltip"></div>
     </div>
     <div class="summary">
       <span id="rec">—</span>
       <span id="backtest" class="fine">—</span>
     </div>
+    <p id="outlookNote" class="fine">—</p>
   </section>
 
   <footer class="foot">
@@ -165,17 +170,32 @@
 
   function renderSummary() {
     var rec = DATA.recommendation;
-    var source = rec.source === "day-ahead" ? "published prices" : "SARIMA forecast";
+    var source = rec.source === "day-ahead" ? "published prices" : "model forecast";
     $("rec").textContent =
       "Cheapest " + rec.hours + " h · " + rec.day + " " +
       fmtTime.format(dateOf(rec.start)) + "–" + fmtTime.format(dateOf(rec.end)) + " · " +
       Number(rec.avg_ct_kwh).toFixed(2) + " ct/kWh · " + source;
     var by = {};
     (DATA.backtest.scores || []).forEach(function (s) { by[s.model] = s.rmse_ct_kwh; });
+    var parts = [];
+    if (by.GBDT != null) parts.push("GBDT " + Number(by.GBDT).toFixed(2));
+    if (by.SARIMA != null) parts.push("SARIMA " + Number(by.SARIMA).toFixed(2));
+    if (by.naive != null) parts.push("naive " + Number(by.naive).toFixed(2));
     $("backtest").textContent =
-      "Backtest RMSE · SARIMA " + Number(by.SARIMA).toFixed(2) +
-      " vs naive " + Number(by.naive).toFixed(2) + " ct/kWh · " +
-      DATA.backtest.folds + " folds, " + DATA.backtest.hours + " h";
+      "Backtest RMSE · " + parts.join(" · ") +
+      " ct/kWh · " + DATA.backtest.folds + " folds, " + DATA.backtest.hours + " h";
+    var out = DATA.outlook || [];
+    if (out.length) {
+      var maxHalf = 0;
+      out.forEach(function (row) { maxHalf = Math.max(maxHalf, (row[3] - row[2]) / 2); });
+      $("outlookNote").textContent =
+        "Speculative outlook · " + fmtDate.format(dateOf(out[0][0])) + " – " +
+        fmtDate.format(dateOf(out[out.length - 1][0])) +
+        " · plain SARIMA (no wind/solar), mean only — its 95% band widens to ±" +
+        Math.round(maxHalf) + " ct/kWh · indicative only";
+    } else {
+      $("outlookNote").textContent = "No speculative outlook for this run.";
+    }
     $("stamp").textContent = "Updated " + isoLocal(DATA.updated_at) + " (Berlin) · checked " + stampNow();
   }
 
@@ -187,6 +207,9 @@
     });
     (data.forecast || []).forEach(function (row) {
       POINTS.push({ t: row[0], p: row[1], lo: row[2], hi: row[3], kind: "forecast" });
+    });
+    (data.outlook || []).forEach(function (row) {
+      POINTS.push({ t: row[0], p: row[1], lo: row[2], hi: row[3], kind: "speculative" });
     });
     POINTS.sort(function (a, b) { return a.t - b.t; });
     var ts = POINTS.map(function (d) { return d.t; });
@@ -239,6 +262,12 @@
       if (row[0] >= t0 - 3600 && row[0] <= t1 + 3600) {
         if (row[2] < lo) lo = row[2];
         if (row[3] > hi) hi = row[3];
+      }
+    });
+    (DATA.outlook || []).forEach(function (row) {
+      if (row[0] >= t0 - 3600 && row[0] <= t1 + 3600) {
+        if (row[1] < lo) lo = row[1];
+        if (row[1] > hi) hi = row[1];
       }
     });
     if (!isFinite(lo)) { lo = 0; hi = 1; }
@@ -313,6 +342,14 @@
     });
     if (fp.length) out.push('<polyline class="fcmean" points="' + fp.join(" ") + '"/>');
 
+    var op = [];
+    (DATA.outlook || []).forEach(function (row) {
+      if (row[0] >= t0 - 86400 && row[0] <= t1 + 86400) {
+        op.push(px(row[0]).toFixed(1) + "," + py(row[1]).toFixed(1));
+      }
+    });
+    if (op.length) out.push('<polyline class="outmean" points="' + op.join(" ") + '"/>');
+
     out.push("</g>");
     out.push('<g id="hoverG"></g>');
     svg.innerHTML = out.join("");
@@ -355,7 +392,9 @@
     tip.innerHTML =
       "<strong>" + p.p.toFixed(2) + " ct/kWh</strong>" +
       "<span>" + fmtDayTime.format(dateOf(p.t)) + " · " + p.kind + "</span>" +
-      (p.kind === "forecast" ? "<span>95% band " + p.lo.toFixed(2) + "–" + p.hi.toFixed(2) + "</span>" : "");
+      ((p.kind === "forecast" || p.kind === "speculative")
+        ? "<span>95% band " + p.lo.toFixed(2) + "–" + p.hi.toFixed(2) + "</span>"
+        : "");
     tip.style.display = "block";
     var wr = wrap.getBoundingClientRect();
     var tx = ev.clientX - wr.left, ty = ev.clientY - wr.top;

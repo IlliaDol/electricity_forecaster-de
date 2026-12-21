@@ -11,6 +11,7 @@ from statsmodels.tsa.statespace.sarimax import SARIMAX
 from .prices import berlin_day_hours, complete_days
 
 MIN_TRAIN_DAYS = 14
+SARIMAX_TRAIN_DAYS = 60
 NAIVE_MODEL = "naive"
 SARIMA_MODEL = "SARIMA"
 
@@ -132,6 +133,24 @@ def naive_forecast(train: pd.Series, steps: int) -> pd.Series:
     return pd.Series(values, index=future_index, name=NAIVE_MODEL)
 
 
+def sarimax_window(
+    prices: pd.Series,
+    before: pd.Timestamp,
+    days: int = SARIMAX_TRAIN_DAYS,
+) -> pd.Series:
+    """Return the last ``days`` complete Berlin days strictly before ``before``.
+
+    SARIMAX stays on a bounded training window (benchmarked at 60 days) even when
+    the fetched history is much longer for the GBDT.
+    """
+    hist = prices.loc[prices.index < before]
+    prior = complete_days(hist)[-days:]
+    if not prior:
+        return hist
+    start = pd.Timestamp(prior[0].isoformat(), tz="Europe/Berlin")
+    return hist.loc[hist.index >= start]
+
+
 def sarimax_forecast(
     train: pd.Series,
     steps: int,
@@ -209,7 +228,7 @@ def backtest(
     for day in target_days:
         target_hours = berlin_day_hours(day)
         target_start = target_hours[0]
-        train = prices.loc[prices.index < target_start]
+        train = sarimax_window(prices, target_start)
         actual = prices.reindex(target_hours)
         if actual.isna().any():
             raise ValueError(f"missing published values for backtest day {day.isoformat()}")

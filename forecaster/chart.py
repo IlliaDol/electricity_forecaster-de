@@ -61,7 +61,7 @@ def build_chart(
     ax.plot(
         forecast_x,
         forecast.mean.to_numpy(dtype=float),
-        label="SARIMA forecast",
+        label="Model forecast",
         color="#d97706",
         linewidth=1.8,
     )

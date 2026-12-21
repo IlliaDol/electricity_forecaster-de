@@ -55,7 +55,7 @@ def test_format_recommendation_includes_day_window_average_and_source():
 def test_format_recommendation_mentions_forecast_source():
     line = format_recommendation(make_recommendation("forecast"))
 
-    assert "SARIMA forecast" in line
+    assert "model forecast" in line
 
 
 def test_format_scores_renders_markdown_table():
@@ -114,6 +114,12 @@ def test_build_price_data_exports_history_forecast_and_recommendation():
         lower=pd.Series([11.0, 12.0, 13.0], index=target),
         upper=pd.Series([13.0, 14.0, 15.0], index=target),
     )
+    outlook_index = pd.date_range("2027-01-02 00:00", periods=2, freq="1h", tz="Europe/Berlin")
+    outlook = Forecast(
+        mean=pd.Series([20.0, 21.0], index=outlook_index),
+        lower=pd.Series([19.0, 20.0], index=outlook_index),
+        upper=pd.Series([21.0, 22.0], index=outlook_index),
+    )
 
     data = build_price_data(
         prices=prices,
@@ -122,6 +128,7 @@ def test_build_price_data_exports_history_forecast_and_recommendation():
         backtest=make_backtest(),
         updated_at=datetime(2026, 12, 20, 18, 0, tzinfo=ZoneInfo("Europe/Berlin")),
         forecast_day=date(2027, 1, 1),
+        outlook=outlook,
     )
 
     assert data["updated_at"] == "2026-12-20T18:00+01:00"
@@ -151,6 +158,20 @@ def test_build_price_data_exports_history_forecast_and_recommendation():
         [int(target[1].timestamp()), 13.0, 12.0, 14.0],
         [int(target[2].timestamp()), 14.0, 13.0, 15.0],
     ]
+    assert data["outlook"] == [
+        [int(outlook_index[0].timestamp()), 20.0, 19.0, 21.0],
+        [int(outlook_index[1].timestamp()), 21.0, 20.0, 22.0],
+    ]
+
+    without_outlook = build_price_data(
+        prices=prices,
+        forecast=forecast,
+        recommendation=make_recommendation("forecast"),
+        backtest=make_backtest(),
+        updated_at=datetime(2026, 12, 20, 18, 0, tzinfo=ZoneInfo("Europe/Berlin")),
+        forecast_day=date(2027, 1, 1),
+    )
+    assert without_outlook["outlook"] == []
 
 
 def test_project_template_has_all_placeholders_and_renders():
