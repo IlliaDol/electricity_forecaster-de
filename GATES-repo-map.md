@@ -195,5 +195,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: BALANCED_GRAPH_LAYOUT_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=006d928f36ad8c83a9bb9e2c110b2da0daf70bd6715c16886f3fed75a195db60; exit=0; EXPECT=matched; output-sha256=4687dd8b489c559cf469ad73294dd4194085142be7fe1cb63fd0aaf4ecac6553; output-bytes=5405; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] V2: balanced graph layout pushed/deployed by Repository map workflow and verified live on Pages
-  EVIDENCE: pending
+- [x] V2: balanced graph layout pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pushed 90e73d4; Repository map run 50839149745 succeeded (map + deploy) and committed bot maps f9f2658 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): live project-map layoutRows [5,5,5,4,4,4], graph boxes 214.70×81.98 px, label 17px CSS / 16.64px rendered, sub 13.4px CSS / 13.11px rendered, drawing toolbar + reset still pass. Local V1 automatic evidence exit=0: synthetic long-chain (20 nodes) wraps into 5 rows [4,4,4,4,4] and wide-star (18 nodes) into 5 rows [4,4,4,3,3], no overlaps, straight same-row edges; current graph rows [5,5,5,4,4,4]; 102 pytest tests pass; maps regenerated.
