@@ -179,5 +179,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: BIG_GRAPH_TEXT_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=515ff5615f36500c1bdb6b6a09956324305067083720140ec263e3baa93fde26; exit=0; EXPECT=matched; output-sha256=75e011ce69b7de943169a468f945e1238d818d2cf8ea7e7302cb4e97cff4afb8; output-bytes=4175; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] T2: bigger graph typography pushed/deployed by Repository map workflow and verified live on Pages
-  EVIDENCE: pending
+- [x] T2: bigger graph typography pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pushed 6631807; Repository map run 50834738925 succeeded (map + deploy) and committed bot maps be61db1 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): project-map graphBox = 154.67×59.05 px (was 145.48×49.52), label font 17px CSS / 11.98px rendered (was 12.2px / 9.47px), sub font 13.4px CSS / 9.45px rendered (was 9.8px / 7.6px), stage 723.19px, 27 nodes; labels still fit (test runs: verify_graph_boxes BOX_GEOMETRY_PASSED with no horizontal/vertical overflow or line overlap, PROJECT_MAP_CDP_PASSED, 100 pytest tests, gate T1 automatic evidence exit=0).
