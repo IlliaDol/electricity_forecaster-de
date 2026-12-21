@@ -205,6 +205,8 @@ def test_graph_template_uses_bigger_boxes_stage_and_typography():
     assert "GRAPH_META = (DATA.notes && DATA.notes.graph) || {};" in template
     assert 'if (meta.git.remote) bits.push' not in template
     assert "repo-map-layout:v6:" in template
+    assert "<h2>Code map</h2>" in template
+    assert "How the code connects" not in template
     assert "repo-map-layout:v5:" not in template
     assert "repo-map-layout:v4:" not in template
     assert "repo-map-layout:v3:" not in template
@@ -375,6 +377,7 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
     assert "<h2>The hourly run</h2>" in arch_html
     assert "v1.2 + round-2 + live maps implemented" in arch_html
     project_map = (ROOT / "docs" / "project-map.html").read_text(encoding="utf-8")
+    assert ">Code map</button>" in project_map and "How the code connects" not in project_map
     notes = json.loads((docs / "repo-map.notes.json").read_text(encoding="utf-8"))
     notes_text = (docs / "repo-map.notes.json").read_text(encoding="utf-8")
     assert notes["graph"]["forecaster/cli.py"] == "orchestrator · writes outputs"

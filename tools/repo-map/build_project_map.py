@@ -344,7 +344,7 @@ doc = f"""<!doctype html>
   </header>
 
   <nav class="pm-tabs" id="tabs">
-    <button data-tab="graph" class="on">How the code connects</button>
+    <button data-tab="graph" class="on">Code map</button>
     <button data-tab="runtime">Runtime flow — how one run moves through the repo</button>
     <button data-tab="architecture">Architecture at a glance</button>
     <button data-tab="folders">Every folder and file</button>
