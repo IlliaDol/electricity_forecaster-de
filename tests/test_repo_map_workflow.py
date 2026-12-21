@@ -202,14 +202,16 @@ def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():
     assert ".drawdock { position: absolute; left: 8px; bottom: 8px;" in template
     for tool in ("select", "free", "line", "arrow", "rect", "circle", "rubber"):
         assert f'data-tool="{tool}"' in template
-    assert 'data-color="#ffffff"' in template and 'data-color="#000000"' in template
+    assert 'data-color="#ffffff"' in template and 'data-color="#000000"' in template and 'data-color="#ef4444"' in template
+    assert '<i class="draw-swatch red"></i>Red' in template
+    assert ".draw-swatch.red { background: #ef4444; }" in template
     assert 'id="drawWidth" type="number" min="1" max="20" step="1" value="4"' in template
     assert 'id="drawRubber" type="number" min="1" max="20" step="1" value="8"' in template
     assert 'id="zreset" title="Reset moved boxes and clear drawings"' in template
     assert "function shapeElement(shape)" in template
     assert "function eraserElement(shape)" in template
-    assert 'drawMask.setAttribute("id", "drawMask");' in template
-    assert 'drawVisible.setAttribute("mask", "url(#drawMask)");' in template
+    assert "function maskShell(id, className, inkId)" in template
+    assert 'group.setAttribute("mask", "url(#drawMask" + gen + ")");' in template
     assert "function renderDrawings()" in template
     assert 'drawLayer.setAttribute("pointer-events", "none")' in template
     assert "drawings = [];" in template and "erasers = [];" in template
@@ -227,6 +229,19 @@ def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():
     assert 'tip.setAttribute("class", "arrowhead");' in template
 
 
+def test_rubber_eraser_only_masks_existing_drawings():
+    template = (TOOLS / "template.html").read_text(encoding="utf-8")
+
+    assert "var drawSeq = 0;" in template
+    assert "shape.seq = ++drawSeq;" in template
+    assert "while (gen < orderedErasers.length && orderedErasers[gen].seq < shape.seq) gen++;" in template
+    assert "var remaining = orderedErasers.slice(gen);" in template
+    assert "if (remaining.length) {" in template
+    assert 'maskShell("drawMaskLive", "draw-live-mask", "drawMaskLiveInk")' in template
+    assert 'group.el.setAttribute("mask", "url(#drawMaskLive)");' in template
+    assert "erasers = [];\n      drawSeq = 0;\n      drawing = null;" in template
+
+
 def test_live_pages_copy_reflects_current_hourly_full_map_site():
     docs = ROOT / "docs"
     index = (docs / "index.html").read_text(encoding="utf-8")
@@ -242,10 +257,11 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
     assert "Refreshes from forecast.json automatically." in prices
 
     for text in (arch_md, arch_html):
-        assert "103 offline tests" in text
+        assert "106 offline tests" in text
         assert "tools/repo-map/" in text
         assert "project-map.html" in text
         assert "99 tests" not in text and "99 offline tests" not in text
+        assert "103 offline tests" not in text
         assert "drafted in review-first" not in text.lower() and "owner review pending" not in text.lower()
     assert "Every hour, unattended" in arch_md
     assert "<h2>The hourly run</h2>" in arch_html

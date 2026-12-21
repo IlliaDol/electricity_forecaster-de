@@ -245,3 +245,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] AB2: distinct arrowhead change pushed/deployed by Repository map workflow and verified live on Pages
   EVIDENCE: pushed 8267af0; Repository map run 50848109046 succeeded (map + deploy) and committed bot maps 2377ad3 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED) with liveCopy.arrowUpdated=true (project-map/repo-map contain head = Math.min(len, Math.max(14, width * 2.8)) and polygon.arrowhead); all drawing/freehand/rubber/drag/search/geometry checks still pass. Local AB1 automatic evidence exit=0: screenshot shows larger arrowhead with shaft ending at base; 105 pytest tests pass.
+
+- [x] AC1: Rubber only masks drawings that existed when erased; new drawings over erased areas stay visible; red (#ef4444) drawing color available; regenerate/checks pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo ERASER_REDRAW_RED_COLOR_PASSED
+  EXPECT: ERASER_REDRAW_RED_COLOR_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=e07249753fa3b0f9927aaa80d6c8feb048b66efe137e4376d051b7ce5ddbece0; exit=0; EXPECT=matched; output-sha256=ea7d86d358177e6db06ac48a97296acdaf67f19ea4301284323a8122bf2ec8f6; output-bytes=5316; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] AC2: temporal Rubber eraser + red color pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pending

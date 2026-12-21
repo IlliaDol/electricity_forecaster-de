@@ -102,6 +102,7 @@
   .draw-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; border: 1px solid var(--border); }
   .draw-swatch.white { background: #fff; }
   .draw-swatch.black { background: #000; }
+  .draw-swatch.red { background: #ef4444; }
   .stage.draw-mode svg, .stage.draw-mode .node { cursor: crosshair; }
   .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
   .graph-wrap { display: block; }
@@ -248,7 +249,7 @@
     <section id="tab-graph">
       <div class="card">
         <h2>How the code connects</h2>
-        <p class="note" id="graph-note">Boxes are files. Arrows are parsed imports, test imports, file writes, file reads and CI steps. Click a box or search for a file to isolate it with its direct connections, drag a box to move it, drag the background to pan, scroll to zoom. Choose Draw (bottom-left) for freehand, lines, arrows, rectangles and circles; ↺ clears drawings and resets moved boxes.</p>
+        <p class="note" id="graph-note">Boxes are files. Arrows are parsed imports, test imports, file writes, file reads and CI steps. Click a box or search for a file to isolate it with its direct connections, drag a box to move it, drag the background to pan, scroll to zoom. Choose Draw (bottom-left) for freehand, lines, arrows, rectangles, circles and a Rubber eraser in white, black or red; Rubber only erases strokes already on the canvas; ↺ clears drawings and resets moved boxes.</p>
         <div class="toggles" id="toggles"></div>
         <div class="graph-wrap">
           <div class="stage" id="stage">
@@ -266,6 +267,7 @@
                 <span class="draw-sep"></span>
                 <button type="button" data-color="#ffffff" class="on" aria-pressed="true"><i class="draw-swatch white"></i>White</button>
                 <button type="button" data-color="#000000" aria-pressed="false"><i class="draw-swatch black"></i>Black</button>
+                <button type="button" data-color="#ef4444" aria-pressed="false"><i class="draw-swatch red"></i>Red</button>
                 <span class="draw-sep"></span>
                 <label class="draw-num" title="Drawing radius (1-20)">Radius
                   <input id="drawWidth" type="number" min="1" max="20" step="1" value="4" aria-label="Drawing radius 1 to 20">
@@ -504,12 +506,15 @@
   var drawColor = "#ffffff";
   var drawWidth = 4;
   var rubberRadius = 8;
+  var drawSeq = 0;
   var drawings = [];
   var erasers = [];
   var drawing = null;
   var drawLayer = null;
   var drawVisible = null;
-  var drawMaskInk = null;
+  var drawDefs = null;
+  var drawGroups = [];
+  var drawLiveInk = null;
 
   /* saved box positions, kept per branch */
   var savedPositions = {};
@@ -713,7 +718,9 @@
     if (!layout.positions.size) {
       drawLayer = null;
       drawVisible = null;
-      drawMaskInk = null;
+      drawDefs = null;
+      drawGroups = [];
+      drawLiveInk = null;
       svg.setAttribute("viewBox", "0 0 100 100");
       var empty = document.createElement("div");
       empty.className = "empty";
@@ -730,28 +737,13 @@
     drawLayer = document.createElementNS(NS, "g");
     drawLayer.setAttribute("id", "drawLayer");
     drawLayer.setAttribute("pointer-events", "none");
-    var drawDefs = document.createElementNS(NS, "defs");
-    var drawMask = document.createElementNS(NS, "mask");
-    drawMask.setAttribute("id", "drawMask");
-    drawMask.setAttribute("maskUnits", "userSpaceOnUse");
-    drawMask.setAttribute("x", "-100000");
-    drawMask.setAttribute("y", "-100000");
-    drawMask.setAttribute("width", "200000");
-    drawMask.setAttribute("height", "200000");
-    var maskBg = document.createElementNS(NS, "rect");
-    maskBg.setAttribute("x", "-100000");
-    maskBg.setAttribute("y", "-100000");
-    maskBg.setAttribute("width", "200000");
-    maskBg.setAttribute("height", "200000");
-    maskBg.setAttribute("fill", "#fff");
-    drawMaskInk = document.createElementNS(NS, "g");
-    drawMaskInk.setAttribute("id", "drawMaskInk");
-    drawMask.appendChild(maskBg);
-    drawMask.appendChild(drawMaskInk);
-    drawDefs.appendChild(drawMask);
+    drawDefs = document.createElementNS(NS, "defs");
+    drawDefs.setAttribute("id", "drawDefs");
+    var liveMask = maskShell("drawMaskLive", "draw-live-mask", "drawMaskLiveInk");
+    drawLiveInk = liveMask.ink;
+    drawDefs.appendChild(liveMask.mask);
     drawVisible = document.createElementNS(NS, "g");
     drawVisible.setAttribute("id", "drawVisible");
-    drawVisible.setAttribute("mask", "url(#drawMask)");
     drawLayer.appendChild(drawDefs);
     drawLayer.appendChild(drawVisible);
     svg.appendChild(drawLayer);
@@ -989,6 +981,7 @@
       savedPositions = {};
       drawings = [];
       erasers = [];
+      drawSeq = 0;
       drawing = null;
       try { localStorage.removeItem(layoutKey()); } catch (err) {}
       draw();
@@ -1034,6 +1027,29 @@
 
   function drawPointsAttr(points) {
     return points.map(function (p) { return p.x.toFixed(1) + "," + p.y.toFixed(1); }).join(" ");
+  }
+
+  function maskShell(id, className, inkId) {
+    var mask = document.createElementNS(NS, "mask");
+    mask.setAttribute("id", id);
+    mask.setAttribute("class", className);
+    mask.setAttribute("maskUnits", "userSpaceOnUse");
+    mask.setAttribute("x", "-100000");
+    mask.setAttribute("y", "-100000");
+    mask.setAttribute("width", "200000");
+    mask.setAttribute("height", "200000");
+    var bg = document.createElementNS(NS, "rect");
+    bg.setAttribute("x", "-100000");
+    bg.setAttribute("y", "-100000");
+    bg.setAttribute("width", "200000");
+    bg.setAttribute("height", "200000");
+    bg.setAttribute("fill", "#fff");
+    var ink = document.createElementNS(NS, "g");
+    ink.setAttribute("id", inkId);
+    ink.setAttribute("class", className + "-ink");
+    mask.appendChild(bg);
+    mask.appendChild(ink);
+    return { mask: mask, ink: ink };
   }
 
   function eraserElement(shape) {
@@ -1122,26 +1138,72 @@
   }
 
   function renderDrawings() {
-    if (!drawVisible || !drawMaskInk) return;
+    if (!drawVisible) return;
     drawVisible.innerHTML = "";
-    drawMaskInk.innerHTML = "";
+    if (drawDefs) {
+      Array.prototype.forEach.call(drawDefs.querySelectorAll("mask.draw-mask"), function (mask) {
+        mask.parentNode.removeChild(mask);
+      });
+    }
+    drawGroups = [];
+    var orderedErasers = erasers.slice().sort(function (a, b) { return a.seq - b.seq; });
+    var grouped = new Map();
     drawings.forEach(function (shape) {
-      drawVisible.appendChild(shapeElement(shape));
+      var gen = 0;
+      while (gen < orderedErasers.length && orderedErasers[gen].seq < shape.seq) gen++;
+      if (!grouped.has(gen)) grouped.set(gen, []);
+      grouped.get(gen).push(shape);
     });
-    erasers.forEach(function (shape) {
-      drawMaskInk.appendChild(eraserElement(shape));
+    Array.from(grouped.keys()).sort(function (a, b) { return a - b; }).forEach(function (gen) {
+      var group = document.createElementNS(NS, "g");
+      group.setAttribute("class", "draw-gen");
+      group.setAttribute("data-gen", String(gen));
+      var remaining = orderedErasers.slice(gen);
+      var ink = null;
+      if (remaining.length) {
+        var maskParts = maskShell("drawMask" + gen, "draw-mask", "drawMaskInk" + gen);
+        remaining.forEach(function (shape) { maskParts.ink.appendChild(eraserElement(shape)); });
+        if (drawDefs) drawDefs.appendChild(maskParts.mask);
+        group.setAttribute("mask", "url(#drawMask" + gen + ")");
+        ink = maskParts.ink;
+      }
+      grouped.get(gen).forEach(function (shape) { group.appendChild(shapeElement(shape)); });
+      drawVisible.appendChild(group);
+      drawGroups.push({ el: group, ink: ink, gen: gen });
     });
   }
 
   function updateDrawPreview() {
     if (!drawing || !drawLayer) return;
-    var isEraser = drawing.shape.tool === "rubber";
-    var preview = isEraser ? eraserElement(drawing.shape) : shapeElement(drawing.shape);
-    var host = isEraser ? drawMaskInk : drawVisible;
-    if (!host) return;
+    if (drawing.shape.tool === "rubber") {
+      if (!drawing.previews || !drawing.previews.length) {
+        var previews = [];
+        drawGroups.forEach(function (group) {
+          var node = eraserElement(drawing.shape);
+          if (group.ink) {
+            group.ink.appendChild(node);
+            previews.push(node);
+          } else if (drawLiveInk) {
+            group.el.setAttribute("mask", "url(#drawMaskLive)");
+            drawLiveInk.appendChild(node);
+            previews.push(node);
+          }
+        });
+        drawing.previews = previews;
+        drawing.preview = previews[0] || null;
+      } else {
+        drawing.previews.forEach(function (node) {
+          var poly = node.querySelector("polyline");
+          if (poly) poly.setAttribute("points", drawPointsAttr(drawing.shape.points));
+        });
+      }
+      return;
+    }
+    var preview = shapeElement(drawing.shape);
     if (drawing.preview && drawing.preview.parentNode) drawing.preview.parentNode.replaceChild(preview, drawing.preview);
-    else host.appendChild(preview);
+    else if (drawVisible) drawVisible.appendChild(preview);
     drawing.preview = preview;
+    drawing.previews = [preview];
   }
 
   function onDrawDown(event) {
@@ -1161,7 +1223,8 @@
     drawing = {
       startX: event.clientX, startY: event.clientY,
       shape: shape,
-      preview: null
+      preview: null,
+      previews: []
     };
     updateDrawPreview();
     try { svg.setPointerCapture(event.pointerId); } catch (err) {}
@@ -1175,9 +1238,15 @@
       var pts = drawing.shape.points;
       var last = pts[pts.length - 1];
       if (Math.abs(last.x - point.x) + Math.abs(last.y - point.y) > 0.5) pts.push(point);
-      var poly = drawing.preview && drawing.preview.querySelector("polyline");
-      if (poly) poly.setAttribute("points", drawPointsAttr(pts));
-      else updateDrawPreview();
+      var previewNodes = drawing.previews && drawing.previews.length ? drawing.previews : (drawing.preview ? [drawing.preview] : []);
+      if (previewNodes.length) {
+        previewNodes.forEach(function (node) {
+          var poly = node.querySelector("polyline");
+          if (poly) poly.setAttribute("points", drawPointsAttr(pts));
+        });
+      } else {
+        updateDrawPreview();
+      }
       return;
     }
     drawing.shape.x2 = point.x;
@@ -1189,9 +1258,13 @@
     if (!drawing) return;
     var shape = drawing.shape;
     var moved = Math.abs(event.clientX - drawing.startX) + Math.abs(event.clientY - drawing.startY) > 3;
+    (drawing.previews || []).forEach(function (node) {
+      if (node.parentNode) node.parentNode.removeChild(node);
+    });
     if (drawing.preview && drawing.preview.parentNode) drawing.preview.parentNode.removeChild(drawing.preview);
     drawing = null;
     if (commit && moved) {
+      shape.seq = ++drawSeq;
       if (shape.tool === "rubber") erasers.push(shape);
       else drawings.push(shape);
     }

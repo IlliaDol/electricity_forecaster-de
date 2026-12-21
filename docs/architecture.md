@@ -69,9 +69,9 @@ design overview, `docs/file-map.html` is the hand-maintained runtime/connection 
 pages share a Berlin-time `Updated … · checked …` footer linking Summary, Project map, Repository
 map and GitHub. The generated graph uses a stage-aware balanced topological row-wrap layout with
 straight same-row links; clicking a box or searching a file isolates it with its direct connections;
-a bottom-left Draw button opens a compact drawing toolbar (white/black; freehand, line, arrow,
-rectangle, circle and rubber eraser; numeric radius 1-20 for drawing and rubber) over the graph,
-and Reset clears drawings plus moved boxes.
+a bottom-left Draw button opens a compact drawing toolbar (white/black/red; freehand, line, arrow,
+rectangle, circle and rubber eraser that only erases existing strokes; numeric radius 1-20 for
+drawing and rubber) over the graph, and Reset clears drawings plus moved boxes.
 
 What a later explorer (REPL or notebook) can do without touching files: import the package, fetch
 one price series and/or the day-ahead features, ask the same pieces for a forecast, a cheapest
@@ -519,7 +519,7 @@ Remaining risks:
 ## Implementation status and next step
 
 V1.2 plus round-2 model/outlook/calibration, the hourly workflow, live page cleanup, balanced graph
-layout, graph drawing/search and generated maps are implemented and deployed: **103 offline tests
+layout, graph drawing/search and generated maps are implemented and deployed: **106 offline tests
 pass** with `python -m pytest -q`, a live `python forecast.py` run generates `README.md`,
 `forecast.png` and `forecast.json` from live Energy-Charts data, and the Repository map workflow
 publishes `docs/` to GitHub Pages on `main`.
