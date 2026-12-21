@@ -190,17 +190,45 @@ def test_graph_template_uses_bigger_boxes_stage_and_typography():
     template = (TOOLS / "template.html").read_text(encoding="utf-8")
 
     assert "var W = 220, H = 84, GX = 16, GY = 20;" in template
-    assert "height: clamp(620px, 80vh, 860px);" in template
+    assert "height: clamp(650px, 64vh, 740px);" in template
     assert "font-size: 17px; font-weight: 640;" in template
     assert "font-size: 13.4px;" in template
-    assert 'label.setAttribute("y", 23);' in template
-    assert 'sub.setAttribute("y", 46);' in template
-    assert 'extra.setAttribute("y", 66);' in template
-    assert "cut(node.label, 20)" in template
+    assert 'label.setAttribute("y", 25);' in template
+    assert 'dir.setAttribute("y", 43);' in template
+    assert 'sub.setAttribute("y", 66);' in template
+    assert "cut(node.label, position.labelCut || 20)" in template
+    assert "function depDirLabel(node)" in template
+    assert "function depNodeSubtitle(node)" in template
+    assert "var NODES = [], EDGES = [], BY_ID = new Map(), NOTE = {}, GRAPH_META = {};" in template
+    assert "GRAPH_META = (DATA.notes && DATA.notes.graph) || {};" in template
     assert 'if (meta.git.remote) bits.push' not in template
-    assert "repo-map-layout:v4:" in template
+    assert "repo-map-layout:v5:" in template
+    assert "repo-map-layout:v4:" not in template
     assert "repo-map-layout:v3:" not in template
     assert "repo-map-layout:v2:" not in template
+
+
+def test_graph_layout_uses_dependency_order_zones_and_manhattan_routes():
+    template = (TOOLS / "template.html").read_text(encoding="utf-8")
+
+    assert "function computeDependencyLayout(ids, edges)" in template
+    assert "var DEP_ROW_Y = [14, 127, 317, 493, 593, 761];" in template
+    assert "function depSortModules(moduleIds, allEdges)" in template
+    assert "function planDependencyRoutes(positions, edges, bounds)" in template
+    assert "function depOrthoPath(points, radius)" in template
+    assert "function depArrowPoints(points)" in template
+    assert "function edgeTooltipHtml(edge)" in template
+    for zone in ("Forecast run", "Tests", "Map tooling"):
+        assert f'label: "{zone}"' in template
+    assert 'plan.mode = "downLane"; plan.gap = "above:" + b.row;' in template
+    assert 'plan.mode = "upLane"; plan.gap = "below:" + b.row;' in template
+    assert 'plan.mode = "gutterUp"; plan.gutterX = depColGutter(a);' in template
+    assert 'plan.mode = "perimeterL"' in template and 'plan.mode = "perimeterR"' in template
+    assert 'arrow.setAttribute("class", "edge-arrow edge-arrow-" + edge.kind);' in template
+    assert 'hit.setAttribute("class", "edge-hit");' in template
+    assert 'edgeTooltip.classList.add("show");' in template
+    assert "data-row" not in template  # dataset.row assigned dynamically on node groups
+    assert 'group.dataset.row = String(position.row);' in template
 
 
 def test_graph_layout_uses_stage_aware_balanced_rows_and_straight_same_row_edges():
@@ -295,17 +323,22 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
     assert "Refreshes from forecast.json automatically." in prices
 
     for text in (arch_md, arch_html):
-        assert "107 offline tests" in text
+        assert "108 offline tests" in text
         assert "tools/repo-map/" in text
         assert "project-map.html" in text
         assert "double-click" in text
+        assert "dependency-order" in text
         assert "99 tests" not in text and "99 offline tests" not in text
-        assert "103 offline tests" not in text and "106 offline tests" not in text
+        assert "103 offline tests" not in text and "106 offline tests" not in text and "107 offline tests" not in text
         assert "drafted in review-first" not in text.lower() and "owner review pending" not in text.lower()
     assert "Every hour, unattended" in arch_md
     assert "<h2>The hourly run</h2>" in arch_html
     assert "v1.2 + round-2 + live maps implemented" in arch_html
     project_map = (ROOT / "docs" / "project-map.html").read_text(encoding="utf-8")
+    notes = json.loads((docs / "repo-map.notes.json").read_text(encoding="utf-8"))
+    assert notes["graph"]["forecaster/cli.py"] == "orchestrator · writes outputs"
+    assert notes["graph"]["forecaster/gbdt.py"] == "GBDT · primary forecast"
+    assert notes["graph"]["tools/repo-map/template.html"] == "shared map page shell"
     for text in (arch_html, project_map):
         for gone in (
             "Energy-Charts API · no key",
@@ -322,7 +355,8 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
     for name in ("project-map.html", "repo-map.main.html", "repo-map.origin-main.html", ".nojekyll",
                  "repo_map.py", "build_project_map.py", "template.html"):
         assert name in cards, name
-    assert "balanced stage-aware topological graph layout" in file_map
+    assert "dependency-order graph layout with zones" in file_map
+    assert "Manhattan orthogonal routed arrows with hover edge details" in file_map
     assert "published-hourly" not in file_map and "Every folder and file" in file_map
 
     for text in (readme_template, readme):

@@ -19,7 +19,7 @@
     "forecaster/cli.py": "The only file that reads the clock and writes outputs; picks the forecast day, runs GBDT with conformal band + SARIMAX fallback, and builds the 3-day speculative outlook.",
     "forecast.py": "Three-line entry point that calls cli.main().",
     "tools/repo-map/repo_map.py": "Vendored repo-map generator (stdlib only) run by the Repository map workflow.",
-    "tools/repo-map/template.html": "Shared page shell for repo-map and project-map: 220x84 graph boxes, 17px titles, 13.4px subtitles, stage-aware balanced topological row-wrap layout, straight same-row links, click/double-click/search direct-neighbour isolation (double-click background to fit), bottom-left Draw button opening drawing tools (select/freehand/line/arrow/rect/circle/rubber; white/black/red; 1-20 numeric radius for drawing and rubber; rubber only erases existing strokes), reset clearing drawings and moved boxes.",
+    "tools/repo-map/template.html": "Shared page shell for repo-map and project-map: 220x84 graph boxes, 17px titles, 13.4px subtitles, dependency-order zones (forecast run, tests under covered modules, map tooling), Manhattan orthogonal routed arrows with hover edge details, click/double-click/search direct-neighbour isolation (double-click background to fit), bottom-left Draw button opening drawing tools (select/freehand/line/arrow/rect/circle/rubber; white/black/red; 1-20 numeric radius for drawing and rubber; rubber only erases existing strokes), reset clearing drawings and moved boxes.",
     "tools/repo-map/build_project_map.py": "Vendored builder that combines the three visuals into docs/project-map.html.",
     "tests/test_prices.py": "The original contract suite; start here to see how the data, retry, gap and renewables rules are pinned.",
     "tests/test_model.py": "SARIMAX invariants, exog alignment, 60-day training window and no-leakage backtest.",
@@ -41,8 +41,8 @@
     "docs/architecture.md": "Written design contract: problem, data flow, module ownership, benchmarks, load-bearing decisions, risks and current status.",
     "docs/architecture.html": "Dark-mode visual architecture overview mirroring docs/architecture.md, including module cards, benchmark tables, decisions and current implementation status.",
     "docs/file-map.html": "Hand-maintained runtime flow, import/test/workflow table and complete file cards; its runtime section feeds docs/project-map.html.",
-    "docs/project-map.html": "Generated combined visual: balanced code-connection graph, runtime flow, architecture, folders/files, health flags and notes.",
-    "docs/repo-map.html": "Generated multi-branch repository map: balanced graph layout, click/double-click/search direct-neighbour isolation (double-click background to fit), drawing toolbar, reset, branch selector, files, flags and notes.",
+    "docs/project-map.html": "Generated combined visual: dependency-order code-connection graph with zones, Manhattan arrows and hover edge details, runtime flow, architecture, folders/files, health flags and notes.",
+    "docs/repo-map.html": "Generated multi-branch repository map: dependency-order graph layout with zones and Manhattan arrows, hover edge details, click/double-click/search direct-neighbour isolation (double-click background to fit), drawing toolbar, reset, branch selector, files, flags and notes.",
     "docs/repo-map.main.html": "Generated single-branch repository map for branch main.",
     "docs/repo-map.origin-main.html": "Generated single-branch repository map for branch origin/main.",
     "docs/repo-map.notes.json": "Human-written notes sidecar embedded into repo-map and project-map payloads: intro, reading order, per-file notes and sections.",
@@ -52,6 +52,36 @@
     "tests/test_chart.py": "Tests matplotlib history, forecast band, published outcome and shaded recommended window.",
     "tests/test_recommend.py": "Pins cheapest-window search, tie-break and day-ahead-vs-forecast source rule.",
     "tests/test_report.py": "Pins README formatting/placeholder rendering, leftover-placeholder refusal and forecast.json snapshot."
+  },
+  "graph": {
+    ".github/workflows/daily_forecast.yml": "cron hourly · manual dispatch",
+    "requirements.txt": "runtime + test dependencies",
+    "README.template.md": "prose + 4 placeholders",
+    "forecast.png": "generated · cli.py writes",
+    "README.md": "generated · cli.py writes",
+    "forecast.py": "entry point · calls cli.main()",
+    "forecaster/cli.py": "orchestrator · writes outputs",
+    "forecast.json": "generated · cli.py writes",
+    "tests/test_repo_map_workflow.py": "16 test functions · reads outputs",
+    "forecaster/chart.py": "matplotlib figure · no saves",
+    "forecaster/report.py": "README text + JSON",
+    "forecaster/recommend.py": "cheapest 3-hour window",
+    "forecaster/gbdt.py": "GBDT · primary forecast",
+    "forecaster/model.py": "SARIMAX · fallback + baseline",
+    "forecaster/prices.py": "fetch & clean · only network",
+    "forecaster/config.py": "settings · frozen dataclass",
+    "tests/test_chart.py": "4 test functions",
+    "tests/test_report.py": "7 test functions",
+    "tests/test_recommend.py": "8 test functions",
+    "tests/test_gbdt.py": "8 test functions",
+    "tests/test_model.py": "15 test functions",
+    "tests/test_prices.py": "38 test functions",
+    "tests/test_cli.py": "6 test functions",
+    ".github/workflows/repo-map.yml": "push · workflow_run · manual",
+    "docs/repo-map.html": "generated map · repo-map workflow",
+    "tools/repo-map/repo_map.py": "stdlib map generator",
+    "tools/repo-map/build_project_map.py": "project-map builder",
+    "tools/repo-map/template.html": "shared map page shell"
   },
   "sections": [
     {
@@ -64,11 +94,11 @@
     },
     {
       "heading": "Maps and live pages stay current",
-      "body": "The Repository map workflow (.github/workflows/repo-map.yml) runs on every push, after every successful Hourly price forecast run (workflow_run), and manual dispatch: it fetches all branches, runs the vendored tools/repo-map/repo_map.py with --branches and tools/repo-map/build_project_map.py, and commits changed docs/repo-map*.html and docs/project-map.html back to the branch. On main it also deploys docs/ to GitHub Pages. Readers get the live dashboard (docs/index.html: README.md + forecast.png), the interactive price graph (docs/prices.html: forecast.json), the architecture overview (docs/architecture.html), the hand-maintained file map (docs/file-map.html), and the generated project/repository maps (docs/project-map.html, docs/repo-map.html and per-branch pages). The data pages re-check their raw GitHub sources every 60 seconds and on focus, so forecast updates appear without reloading. forecast.json is written by forecast.py and committed by the Hourly price forecast workflow next to README.md and forecast.png. All pages carry a Berlin-time Updated/checked footer linking Summary, Project map, Repository map and GitHub. The dashboard also carries a collapsible browser-local debug panel fed by forecast.json: visitor tweaks (window length, avoided hours, source, bias, band scale, outlook damping) are computed beside read-only ground values and kept only in browser localStorage, never changing repo settings or artifacts. The generated maps use a stage-aware balanced topological row-wrap layout (no sparse single-node tails), straight same-row links, click/double-click/search isolation of a file and its direct connections (double-clicking the background fits the view), and a bottom-left Draw button that opens a compact drawing toolbar (white/black/red; freehand, line, arrow, rectangle, circle and Rubber eraser that only erases existing strokes; numeric radius 1-20 for drawing and rubber) with Reset clearing drawings and moved boxes."
+      "body": "The Repository map workflow (.github/workflows/repo-map.yml) runs on every push, after every successful Hourly price forecast run (workflow_run), and manual dispatch: it fetches all branches, runs the vendored tools/repo-map/repo_map.py with --branches and tools/repo-map/build_project_map.py, and commits changed docs/repo-map*.html and docs/project-map.html back to the branch. On main it also deploys docs/ to GitHub Pages. Readers get the live dashboard (docs/index.html: README.md + forecast.png), the interactive price graph (docs/prices.html: forecast.json), the architecture overview (docs/architecture.html), the hand-maintained file map (docs/file-map.html), and the generated project/repository maps (docs/project-map.html, docs/repo-map.html and per-branch pages). The data pages re-check their raw GitHub sources every 60 seconds and on focus, so forecast updates appear without reloading. forecast.json is written by forecast.py and committed by the Hourly price forecast workflow next to README.md and forecast.png. All pages carry a Berlin-time Updated/checked footer linking Summary, Project map, Repository map and GitHub. The dashboard also carries a collapsible browser-local debug panel fed by forecast.json: visitor tweaks (window length, avoided hours, source, bias, band scale, outlook damping) are computed beside read-only ground values and kept only in browser localStorage, never changing repo settings or artifacts. The generated maps use dependency-order zones (forecast run, tests under covered modules, map tooling), Manhattan orthogonal arrows with hover edge details, click/double-click/search isolation of a file and its direct connections (double-clicking the background fits the view), and a bottom-left Draw button that opens a compact drawing toolbar (white/black/red; freehand, line, arrow, rectangle, circle and Rubber eraser that only erases existing strokes; numeric radius 1-20 for drawing and rubber) with Reset clearing drawings and moved boxes."
     },
     {
       "heading": "Live pages at a glance",
-      "body": "The GitHub Pages site serves docs/index.html (dashboard), docs/prices.html (interactive price graph), docs/architecture.html (design visual), docs/file-map.html (runtime/file map), docs/project-map.html (combined code/runtime/architecture/files/health/notes view) and docs/repo-map.html plus per-branch repo-map pages. Every page footer shows Updated ... (Berlin) ? checked ... with Summary, Project map, Repository map and GitHub links. Pages auto-refresh data sources every 60 seconds and on focus; map layouts, click/double-click isolation (background double-click fits), search and drawings (including freehand and Rubber erasure that only cuts existing strokes; white/black/red) are handled client-side in the shared template; the bottom-left Draw button opens the drawing tools with 1-20 widths/radii."
+      "body": "The GitHub Pages site serves docs/index.html (dashboard), docs/prices.html (interactive price graph), docs/architecture.html (design visual), docs/file-map.html (runtime/file map), docs/project-map.html (combined code/runtime/architecture/files/health/notes view) and docs/repo-map.html plus per-branch repo-map pages. Every page footer shows Updated ... (Berlin) ? checked ... with Summary, Project map, Repository map and GitHub links. Pages auto-refresh data sources every 60 seconds and on focus; map layouts, Manhattan arrows with hover edge details, click/double-click isolation (background double-click fits), search and drawings (including freehand and Rubber erasure that only cuts existing strokes; white/black/red) are handled client-side in the shared template; the bottom-left Draw button opens the drawing tools with 1-20 widths/radii."
     },
     {
       "heading": "Keep it honest",

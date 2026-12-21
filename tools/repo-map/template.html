@@ -107,8 +107,13 @@
   .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
   .graph-wrap { display: block; }
   .stage {
-    position: relative; background: var(--secondary); border: 1px solid var(--border);
-    border-radius: var(--radius, 10px); overflow: hidden; height: clamp(620px, 80vh, 860px); touch-action: none;
+    position: relative;
+    background:
+      radial-gradient(circle at 1px 1px, rgba(115, 143, 177, .12) 1px, transparent 1.2px) 0 0 / 18px 18px,
+      radial-gradient(700px 280px at 55% 32%, rgba(91, 147, 240, .05), transparent 70%),
+      linear-gradient(180deg, #0a121d, #080e17);
+    border: 1px solid rgba(31, 48, 69, .75);
+    border-radius: var(--radius, 10px); overflow: hidden; height: clamp(650px, 64vh, 740px); touch-action: none;
   }
   .stage svg { display: block; width: 100%; height: 100%; cursor: grab; }
   .stage svg, .stage svg * { -webkit-user-select: none; user-select: none; }
@@ -125,19 +130,58 @@
   }
   .zoom button:hover { border-color: var(--chart-1); }
 
-  .node rect { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+  .node rect { fill: #142235; stroke: rgba(91, 147, 240, .45); stroke-width: 1.4; }
+  .node.k-module rect { fill: #142235; stroke: rgba(91, 147, 240, .45); }
+  .node.k-entry rect { fill: #182235; stroke: rgba(167, 139, 250, .52); }
+  .node.k-test rect { fill: #13251f; stroke: rgba(74, 222, 128, .42); }
+  .node.k-ci rect { fill: #201b2a; stroke: rgba(244, 114, 182, .48); }
+  .node.k-config rect { fill: #122336; stroke: rgba(56, 189, 248, .46); }
+  .node.k-output rect { fill: #201d1a; stroke: rgba(240, 179, 94, .48); }
+  .node.k-doc rect, .node.k-other rect { fill: #17212e; stroke: rgba(159, 177, 198, .4); }
   .node text { pointer-events: none; }
-  .node .label { fill: var(--foreground); font-family: var(--font-mono, ui-monospace, monospace); font-size: 17px; font-weight: 640; }
-  .node .sub { fill: var(--muted-foreground); font-family: var(--font-sans, ui-sans-serif, sans-serif); font-size: 13.4px; }
+  .node .label { fill: #e7eef7; font-family: var(--font-mono, ui-monospace, monospace); font-size: 17px; font-weight: 640; }
+  .node .dir { fill: #6e859c; font-family: var(--font-mono, ui-monospace, monospace); font-size: 10.4px; font-weight: 500; }
+  .node .sub { fill: #97aac0; font-family: var(--font-sans, ui-sans-serif, sans-serif); font-size: 13.4px; }
+  .node.wide .label { font-size: 13.5px; }
+  .node.wide .dir { font-size: 8.8px; }
+  .node.wide .sub { font-size: 11.4px; }
   .node { cursor: grab; transition: opacity .12s ease; }
   .node:active { cursor: grabbing; }
-  .node.dim { opacity: .18; }
-  .node.hit rect { stroke-width: 2.6; }
+  .node:hover rect { stroke-width: 2.3; }
+  .node.k-test .label { fill: #e6f4ea; }
+  .node.k-test .sub { fill: #85b39a; }
+  .node.k-output .label { fill: #f5e8d4; }
+  .node.k-output .sub { fill: #b2a189; }
+  .node.dim { opacity: .17; }
+  .node.hit rect { stroke-width: 2.5; }
   .node.sel rect { stroke-width: 3; }
-  .edge { fill: none; stroke-width: 1.5; opacity: .75; }
-  .edge.dim { opacity: .07; }
-  .edge.hot { opacity: 1; stroke-width: 2.4; }
-  .edge-test { stroke-dasharray: 4 3; }
+  .node.sel .label { fill: #fff; }
+  .zone-label { fill: #5c728a; font-family: var(--font-mono, ui-monospace, monospace); font-size: 10px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; pointer-events: none; }
+  .zone-tick { stroke: #2b3d54; stroke-width: 1; pointer-events: none; }
+  .edge { fill: none; stroke-width: 1.4; opacity: .78; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: opacity .13s ease; }
+  .edge-test { stroke-dasharray: 4 3; stroke-width: 1.2; opacity: .56; }
+  .edge.dim { opacity: .06; }
+  .edge-test.dim { opacity: .045; }
+  .edge.hot { opacity: 1; stroke-width: 2.1; }
+  .edge-test.hot { opacity: 1; stroke-width: 1.8; }
+  .edge-arrow { opacity: .86; pointer-events: none; transition: opacity .13s ease; }
+  .edge-arrow-test { opacity: .72; }
+  .edge-arrow.dim { opacity: .06; }
+  .edge-arrow-test.dim { opacity: .045; }
+  .edge-arrow.hot { opacity: 1; }
+  .edge-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: help; }
+  .gtooltip {
+    position: fixed; z-index: 30; pointer-events: none; max-width: 360px; padding: 8px 10px;
+    background: #0d1827; border: 1px solid #2f4764; border-radius: 8px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .45); color: var(--foreground);
+    font-size: 11.5px; line-height: 1.45; opacity: 0; transform: translateY(3px);
+    transition: opacity .1s ease, transform .1s ease;
+  }
+  .gtooltip.show { opacity: 1; transform: translateY(0); }
+  .gtooltip .tt-kind { display: inline-block; margin-bottom: 3px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 8.6px; letter-spacing: .09em; text-transform: uppercase; }
+  .gtooltip .tt-main { font-family: var(--font-mono, ui-monospace, monospace); font-size: 10.8px; color: var(--foreground); }
+  .gtooltip .tt-main .arr { color: var(--muted-foreground); padding: 0 3px; }
+  .gtooltip .tt-detail { margin-top: 3px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 9.6px; color: var(--muted-foreground); }
 
   .side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius, 10px); padding: 12px; }
@@ -253,7 +297,7 @@
     <section id="tab-graph">
       <div class="card">
         <h2>How the code connects</h2>
-        <p class="note" id="graph-note">Boxes are files. Arrows are parsed imports, test imports, file writes, file reads and CI steps. Click or double-click a box, or search for a file, to isolate it with its direct connections; drag a box to move it, drag the background to pan, scroll to zoom, double-click the background to fit. Choose Draw (bottom-left) for freehand, lines, arrows, rectangles, circles and a Rubber eraser in white, black or red; Rubber only erases strokes already on the canvas; ↺ clears drawings and resets moved boxes.</p>
+        <p class="note" id="graph-note">Boxes are files placed in dependency order: the forecast run on top, tests under the modules they verify, and map tooling on its own shelf. Orthogonal arrows point from user to dependency for parsed imports, test imports, file writes, file reads and CI steps; hover a line for its type, line and imported symbols. Click or double-click a box, or search for a file, to isolate it with its direct connections; drag a box to move it, drag the background to pan, scroll to zoom, double-click the background to fit. Choose Draw (bottom-left) for freehand, lines, arrows, rectangles, circles and a Rubber eraser in white, black or red; Rubber only erases strokes already on the canvas; ↺ clears drawings and resets moved boxes.</p>
         <div class="toggles" id="toggles"></div>
         <div class="graph-wrap">
           <div class="stage" id="stage">
@@ -289,6 +333,7 @@
             </div>
           </div>
         </div>
+        <div class="gtooltip" id="gtooltip" role="status"></div>
       </div>
     </section>
 
@@ -341,24 +386,25 @@
     (PAYLOAD.meta && PAYLOAD.meta.git && PAYLOAD.meta.git.branch) || null;
   if (BRANCHES && (!activeBranch || !BRANCHES[activeBranch])) activeBranch = BRANCH_NAMES[0] || null;
   var DATA = BRANCHES && activeBranch ? BRANCHES[activeBranch] : PAYLOAD;
-  var NODES = [], EDGES = [], BY_ID = new Map(), NOTE = {};
+  var NODES = [], EDGES = [], BY_ID = new Map(), NOTE = {}, GRAPH_META = {};
 
   function bindData() {
     NODES = DATA.nodes;
     EDGES = DATA.edges;
     BY_ID = new Map(NODES.map(function (n) { return [n.id, n]; }));
     NOTE = (DATA.notes && DATA.notes.per_file) || {};
+    GRAPH_META = (DATA.notes && DATA.notes.graph) || {};
   }
   bindData();
 
   var KIND_COLOR = {
-    module: "var(--chart-1)", entry: "var(--chart-3)", test: "var(--chart-6)",
-    ci: "var(--chart-5)", config: "var(--chart-2)", output: "var(--chart-4)",
-    doc: "var(--muted-foreground)", other: "var(--muted-foreground)"
+    module: "#6aa2ff", entry: "#b09aff", test: "#59d98c",
+    ci: "#f27cb4", config: "#55c7f5", output: "#f2b662",
+    doc: "#9fb1c6", other: "#9fb1c6"
   };
   var EDGE_COLOR = {
-    import: "var(--chart-1)", test: "var(--chart-6)", write: "var(--chart-4)",
-    read: "var(--chart-2)", ci: "var(--chart-5)"
+    import: "#5b9bff", test: "#4ade80", write: "#f0b35e",
+    read: "#38bdf8", ci: "#f472b6"
   };
   var EDGE_LABEL = {
     import: "imports", test: "tests", write: "writes", read: "reads", ci: "CI step"
@@ -525,8 +571,8 @@
   function layoutKey() {
     var title = (DATA.meta && DATA.meta.title) || "repo";
     return BRANCHES
-      ? "repo-map-layout:v4:" + title + ":" + activeBranch
-      : "repo-map-layout:v4:" + title;
+      ? "repo-map-layout:v5:" + title + ":" + activeBranch
+      : "repo-map-layout:v5:" + title;
   }
   function loadSavedPositions() {
     try { savedPositions = JSON.parse(localStorage.getItem(layoutKey()) || "{}") || {}; }
@@ -573,12 +619,468 @@
     });
   }
 
+  var W = 220, H = 84, GX = 16, GY = 20;
+  var DEP_ROW_Y = [14, 127, 317, 493, 593, 761];
+  var DEP_PAD_X = 44;
+  var DEP_MAP_W = 312;
+  var DEP_MAP_GAP = 16;
+  var DEP_WIDE_W = 273;
+
+  function depKey(edge) { return edge.from + "|" + edge.to + "|" + edge.kind; }
+
+  function depGraphEdges(idsSet) {
+    return EDGES.filter(function (edge) { return idsSet.has(edge.from) && idsSet.has(edge.to); });
+  }
+
+  function depDirLabel(node) {
+    var meta = GRAPH_META[node.id];
+    if (meta && typeof meta === "object" && meta.dir) return meta.dir;
+    if (node.dir) return node.dir;
+    if (/template/i.test(node.label || "")) return "template";
+    var map = { output: "output", doc: "doc", config: "config", entry: "entry", module: "module", test: "tests/", ci: "workflow" };
+    return map[node.kind] || "root";
+  }
+
+  function depNodeSubtitle(node) {
+    var meta = GRAPH_META[node.id];
+    if (typeof meta === "string" && meta) return meta;
+    if (meta && typeof meta === "object" && meta.sub) return meta.sub;
+    if (node.sub) return node.sub;
+    if (node.defs && node.defs.length) return node.defs.slice(0, 2).join(" · ");
+    if (node.lang && node.lang !== "Other") return node.lang + " source";
+    return node.kind || "file";
+  }
+
+  function depRoleRank(node) {
+    var name = String(node.label || "").toLowerCase();
+    var sub = String(node.sub || "").toLowerCase();
+    var text = name + " " + sub;
+    if (/config|settings/.test(name)) return 90;
+    if (/prices|fetch/.test(name)) return 70;
+    if (/model|baseline/.test(name)) return 60;
+    if (/gbdt|boost/.test(name)) return 50;
+    if (/recommend/.test(name)) return 40;
+    if (/chart|report/.test(name)) return 30;
+    if (/config|settings|tunable/.test(sub)) return 90;
+    if (/prices|fetch|data contract|network/.test(sub)) return 70;
+    if (/model|baseline|sarimax|statistical/.test(sub)) return 60;
+    if (/gbdt|boost|primary/.test(sub)) return 50;
+    if (/recommend|decision|window search/.test(sub)) return 40;
+    if (/chart|report|render|markdown|format/.test(sub)) return 30;
+    return 10;
+  }
+
+  function depSortModules(moduleIds, allEdges) {
+    var set = new Set(moduleIds);
+    var outgoing = new Map(), indeg = new Map();
+    moduleIds.forEach(function (id) { outgoing.set(id, []); indeg.set(id, 0); });
+    allEdges.forEach(function (edge) {
+      if (edge.kind === "import" && set.has(edge.from) && set.has(edge.to) && edge.from !== edge.to) {
+        outgoing.get(edge.from).push(edge.to);
+        indeg.set(edge.to, indeg.get(edge.to) + 1);
+      }
+    });
+    var ready = moduleIds.filter(function (id) { return indeg.get(id) === 0; });
+    var order = [];
+    while (ready.length) {
+      ready.sort(function (a, b) {
+        var ra = depRoleRank(BY_ID.get(a) || {}), rb = depRoleRank(BY_ID.get(b) || {});
+        return ra !== rb ? ra - rb : a.localeCompare(b);
+      });
+      var id = ready.shift();
+      order.push(id);
+      outgoing.get(id).forEach(function (dst) {
+        indeg.set(dst, indeg.get(dst) - 1);
+        if (indeg.get(dst) === 0) ready.push(dst);
+      });
+    }
+    return order.length === moduleIds.length ? order : null;
+  }
+
+  function depPos(positionMap, id, row, col, x, y, w, h, extra) {
+    var p = { x: x, y: y, w: w, h: h, row: row, col: col };
+    if (extra) Object.keys(extra).forEach(function (k) { p[k] = extra[k]; });
+    positionMap.set(id, p);
+    return p;
+  }
+
+  function depHasBetween(row, left, right, positions) {
+    var found = false;
+    positions.forEach(function (p) {
+      if (p.row !== row || p === left || p === right) return;
+      if (p.x < right.x && p.x + p.w > left.x + left.w) found = true;
+    });
+    return found;
+  }
+
+  function depOverlapX(a, b) {
+    var l = Math.max(a.x, b.x), r = Math.min(a.x + a.w, b.x + b.w);
+    return r - l >= 60 ? (l + r) / 2 : null;
+  }
+
+  function depColGutter(a) { return a.x - GX / 2; }
+
+  function depOrthoPath(points, radius) {
+    if (!points || !points.length) return "";
+    if (points.length === 1) return "M" + points[0][0].toFixed(1) + "," + points[0][1].toFixed(1);
+    var r = radius || 6;
+    var d = "M" + points[0][0].toFixed(1) + "," + points[0][1].toFixed(1);
+    for (var i = 1; i < points.length - 1; i++) {
+      var x0 = points[i - 1][0], y0 = points[i - 1][1];
+      var x1 = points[i][0], y1 = points[i][1];
+      var x2 = points[i + 1][0], y2 = points[i + 1][1];
+      var inLen = Math.hypot(x1 - x0, y1 - y0), outLen = Math.hypot(x2 - x1, y2 - y1);
+      if (!inLen || !outLen) continue;
+      var rr = Math.min(r, inLen / 2, outLen / 2);
+      var ax = x1 - (x1 - x0) / inLen * rr, ay = y1 - (y1 - y0) / inLen * rr;
+      var bx = x1 + (x2 - x1) / outLen * rr, by = y1 + (y2 - y1) / outLen * rr;
+      d += " L" + ax.toFixed(1) + "," + ay.toFixed(1) +
+        " Q" + x1.toFixed(1) + "," + y1.toFixed(1) + " " + bx.toFixed(1) + "," + by.toFixed(1);
+    }
+    var last = points[points.length - 1];
+    return d + " L" + last[0].toFixed(1) + "," + last[1].toFixed(1);
+  }
+
+  function depArrowPoints(points) {
+    if (!points || points.length < 2) return "";
+    var x1 = points[points.length - 2][0], y1 = points[points.length - 2][1];
+    var x2 = points[points.length - 1][0], y2 = points[points.length - 1][1];
+    var len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    var ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    var al = 9.5, aw = 4.2;
+    var bx = x2 - ux * al, by = y2 - uy * al;
+    var px = -uy * aw, py = ux * aw;
+    return [[x2, y2], [bx + px, by + py], [bx - px, by - py]].map(function (p) {
+      return p[0].toFixed(1) + "," + p[1].toFixed(1);
+    }).join(" ");
+  }
+
+  function depRoutePoints(plan, positions) {
+    var edge = plan.edge;
+    var a = positions.get(edge.from), b = positions.get(edge.to);
+    if (!a || !b) return [];
+    var mode = plan.mode, aMidY = a.y + a.h / 2;
+    if (mode === "straightH") return [[a.x + a.w, aMidY], [b.x, b.y + b.h / 2]];
+    if (mode === "straightHL") return [[a.x, aMidY], [b.x + b.w, b.y + b.h / 2]];
+    if (mode === "straightV") {
+      var vx = depOverlapX(a, b);
+      if (vx == null) vx = ((a.x + a.w / 2) + (b.x + b.w / 2)) / 2;
+      if (b.y >= a.y + a.h) return [[vx, a.y + a.h], [vx, b.y]];
+      return [[vx, a.y], [vx, b.y + b.h]];
+    }
+    if (mode === "rowLane" || mode === "downLane" || mode === "upLane") {
+      var sx = a.x + a.w * (plan.sxFrac || 0.5);
+      var tx = b.x + b.w * (plan.txFrac || 0.5);
+      if (mode === "rowLane") return [[sx, a.y], [sx, plan.laneY], [tx, plan.laneY], [tx, b.y]];
+      if (mode === "downLane") return [[sx, a.y + a.h], [sx, plan.laneY], [tx, plan.laneY], [tx, b.y]];
+      return [[sx, a.y], [sx, plan.laneY], [tx, plan.laneY], [tx, b.y + b.h]];
+    }
+    if (mode === "gutterUp") {
+      var sy = a.y + a.h * (plan.syFrac || 0.5);
+      var txu = b.x + b.w * (plan.txFrac || 0.5);
+      if (plan.laneY != null) {
+        return [[a.x, sy], [plan.gutterX, sy], [plan.gutterX, plan.laneY], [txu, plan.laneY], [txu, b.y + b.h]];
+      }
+      var app = plan.approachY != null ? plan.approachY : b.y + b.h + 10;
+      return [[a.x, sy], [plan.gutterX, sy], [plan.gutterX, app], [txu, app], [txu, b.y + b.h]];
+    }
+    if (mode === "perimeterL") {
+      var txl = b.x + b.w * 0.5;
+      return [[a.x, aMidY], [plan.sideX, aMidY], [plan.sideX, plan.approachY], [txl, plan.approachY], [txl, b.y]];
+    }
+    if (mode === "perimeterR") {
+      var sxr = a.x + a.w * (plan.sxFrac || 0.42);
+      var txr = b.x + b.w * (plan.txFrac || 0.5);
+      return [[sxr, a.y], [sxr, plan.sourceLaneY], [plan.sideX, plan.sourceLaneY],
+        [plan.sideX, plan.approachY], [txr, plan.approachY], [txr, b.y]];
+    }
+    var sxm = a.x + a.w / 2, txm = b.x + b.w / 2;
+    if (b.y > a.y) {
+      var lane = a.y + a.h + Math.max(10, (b.y - a.y - a.h) / 2);
+      return [[sxm, a.y + a.h], [sxm, lane], [txm, lane], [txm, b.y]];
+    }
+    var lane2 = b.y + b.h + Math.max(10, (a.y - b.y - b.h) / 2);
+    return [[sxm, a.y], [sxm, lane2], [txm, lane2], [txm, b.y + b.h]];
+  }
+
+  function planDependencyRoutes(positions, edges, bounds) {
+    var plans = new Map();
+    function gapAbove(row) {
+      var top = -Infinity;
+      for (var k = 0; k < row; k++) top = Math.max(top, DEP_ROW_Y[k] + H);
+      if (top === -Infinity) top = DEP_ROW_Y[row];
+      return { top: top, bottom: DEP_ROW_Y[row] };
+    }
+    function gapBelow(row) {
+      var bottom = row + 1 < DEP_ROW_Y.length ? DEP_ROW_Y[row + 1] : DEP_ROW_Y[row] + H;
+      return { top: DEP_ROW_Y[row] + H, bottom: bottom };
+    }
+    var gapGroups = new Map();
+    function group(name, kind) {
+      if (!gapGroups.has(name)) gapGroups.set(name, { down: [], row: [], up: [] });
+      return gapGroups.get(name)[kind];
+    }
+    edges.forEach(function (edge) {
+      var a = positions.get(edge.from), b = positions.get(edge.to);
+      if (!a || !b) return;
+      var plan = { edge: edge };
+      if (a.row === b.row) {
+        if (a.x <= b.x) {
+          if (!depHasBetween(a.row, a, b, positions)) plan.mode = "straightH";
+          else { plan.mode = "rowLane"; plan.gap = "above:" + b.row; group(plan.gap, "row").push(edge); }
+        } else {
+          if (!depHasBetween(a.row, b, a, positions)) plan.mode = "straightHL";
+          else { plan.mode = "rowLane"; plan.gap = "above:" + b.row; group(plan.gap, "row").push(edge); }
+        }
+      } else if (b.row === a.row + 1) {
+        if (a.role === "orchestrator" && b.row === 2) {
+          plan.mode = "downLane"; plan.gap = "above:" + b.row; group(plan.gap, "down").push(edge);
+        } else if (depOverlapX(a, b) != null) {
+          plan.mode = "straightV";
+        } else {
+          plan.mode = "downLane"; plan.gap = "above:" + b.row; group(plan.gap, "down").push(edge);
+        }
+      } else if (b.row === a.row - 1) {
+        if (a.row === 4) {
+          plan.mode = "gutterUp"; plan.gutterX = depColGutter(a); plan.approachY = b.y + b.h + 10;
+        } else if (depOverlapX(a, b) != null) {
+          plan.mode = "straightV";
+        } else {
+          plan.mode = "upLane"; plan.gap = "below:" + b.row; group(plan.gap, "up").push(edge);
+        }
+      } else if (b.row < a.row - 1) {
+        if (a.row === 4 && (b.row === 2 || b.row === 1)) {
+          plan.mode = "gutterUp"; plan.gutterX = depColGutter(a);
+          if (b.row === 2) { plan.gap = "below:2"; group("below:2", "up").push(edge); }
+          else plan.approachY = b.y + b.h + 10;
+        } else {
+          var midX = ((a.x + a.w / 2) + (b.x + b.w / 2)) / 2;
+          var layoutMid = (bounds.minX + bounds.maxX) / 2;
+          plan.approachY = b.y - 12;
+          if (midX <= layoutMid) {
+            plan.mode = "perimeterL"; plan.sideX = bounds.minX - 36;
+          } else {
+            plan.mode = "perimeterR"; plan.sideX = bounds.maxX + 24;
+            var gapR = gapAbove(a.row);
+            plan.sourceLaneY = a.row === 5 ? gapR.top + 12 : a.y - 18;
+            plan.sxFrac = 0.42;
+          }
+        }
+      } else {
+        plan.mode = "downLane"; plan.gap = "above:" + b.row; group(plan.gap, "down").push(edge);
+      }
+      plans.set(depKey(edge), plan);
+    });
+    gapGroups.forEach(function (grp, name) {
+      var parts = name.split(":"), row = Number(parts[1]);
+      var gap = parts[0] === "above" ? gapAbove(row) : gapBelow(row);
+      var top = gap.top, bottom = gap.bottom;
+      var cmp = function (a, b) { return depKey(a).localeCompare(depKey(b)); };
+      var downs = grp.down.slice().sort(cmp);
+      if (downs.length) {
+        var stepD = Math.min(7, Math.max(4, (bottom - top - 30) / Math.max(1, downs.length - 1)));
+        downs.forEach(function (edge, i) { plans.get(depKey(edge)).laneY = top + 10 + i * stepD; });
+      }
+      var rowEdges = grp.row.slice().sort(cmp);
+      if (rowEdges.length) {
+        var stepR = Math.min(7, Math.max(4, (bottom - top - 30) / Math.max(1, rowEdges.length - 1)));
+        rowEdges.forEach(function (edge, i) { plans.get(depKey(edge)).laneY = bottom - 12 - i * stepR; });
+      }
+      var ups = grp.up.slice().sort(cmp);
+      if (ups.length) {
+        var stepU = Math.min(6, Math.max(4, (bottom - top - 20) / Math.max(1, ups.length - 1)));
+        ups.forEach(function (edge, i) { plans.get(depKey(edge)).laneY = top + 10 + i * stepU; });
+      }
+    });
+    var sourceGroups = new Map(), targetGroups = new Map();
+    plans.forEach(function (plan) {
+      var mode = plan.mode;
+      if (mode !== "rowLane" && mode !== "downLane" && mode !== "upLane" && mode !== "gutterUp") return;
+      var e = plan.edge;
+      var prefix = mode + "|" + (plan.gap || "");
+      var skey = (mode === "gutterUp" ? "sy|gutterUp|" : "sx|" + prefix + "|") + e.from;
+      var tkey = "tx|" + prefix + "|" + e.to;
+      if (!sourceGroups.has(skey)) sourceGroups.set(skey, []);
+      sourceGroups.get(skey).push(plan);
+      if (!targetGroups.has(tkey)) targetGroups.set(tkey, []);
+      targetGroups.get(tkey).push(plan);
+    });
+    function assignFractions(groups, fracName) {
+      groups.forEach(function (list) {
+        list.sort(function (a, b) { return depKey(a.edge).localeCompare(depKey(b.edge)); });
+        list.forEach(function (plan, i) { plan[fracName] = (i + 1) / (list.length + 1); });
+      });
+    }
+    assignFractions(sourceGroups, "sxFrac");
+    assignFractions(targetGroups, "txFrac");
+    plans.forEach(function (plan) {
+      if (plan.mode === "gutterUp") plan.syFrac = plan.sxFrac;
+    });
+    return plans;
+  }
+
+  function computeDependencyLayout(ids, edges) {
+    var idsSet = new Set(ids);
+    var allEdges = depGraphEdges(idsSet);
+    function kindOf(id) { var n = BY_ID.get(id); return n ? n.kind : ""; }
+    function outs(id, kind) {
+      return allEdges.filter(function (e) { return e.from === id && (!kind || e.kind === kind); });
+    }
+    var workflows = ids.filter(function (id) { return kindOf(id) === "ci"; });
+    if (workflows.length !== 2) return null;
+    var toolSet = new Set(ids.filter(function (id) { return id.indexOf("tools/") === 0; }));
+    var mapWf = null;
+    workflows.forEach(function (wf) {
+      if (outs(wf, "ci").some(function (e) { return toolSet.has(e.to); })) mapWf = mapWf || wf;
+    });
+    if (!mapWf) return null;
+    toolSet.add(mapWf);
+    outs(mapWf, "ci").forEach(function (e) {
+      if (toolSet.has(e.to) || e.to.indexOf("docs/") === 0) toolSet.add(e.to);
+    });
+    var mainWf = workflows.filter(function (id) { return id !== mapWf; })[0];
+    if (!mainWf) return null;
+    var mainTargets = outs(mainWf, "ci").map(function (e) { return e.to; }).filter(function (id) {
+      return idsSet.has(id) && !toolSet.has(id);
+    });
+    var mainEntry = mainTargets.filter(function (id) { return kindOf(id) === "entry"; })[0];
+    if (!mainEntry) return null;
+    var supports = mainTargets.filter(function (id) { return id !== mainEntry; });
+    var orchestrator = null, bestFan = -1;
+    ids.forEach(function (id) {
+      if (toolSet.has(id) || kindOf(id) !== "module") return;
+      var fan = outs(id, "import").filter(function (e) {
+        return !toolSet.has(e.to) && kindOf(e.to) === "module";
+      }).length;
+      if (fan > bestFan || (fan === bestFan && orchestrator && id.localeCompare(orchestrator) < 0)) {
+        bestFan = fan; orchestrator = id;
+      }
+    });
+    if (!orchestrator || bestFan < 2) return null;
+    var moduleSet = new Set(outs(orchestrator, "import").map(function (e) { return e.to; }).filter(function (id) {
+      return !toolSet.has(id) && kindOf(id) === "module";
+    }));
+    if (!moduleSet.size || moduleSet.size > 7) return null;
+    var modulesOrdered = depSortModules(Array.from(moduleSet), allEdges);
+    if (!modulesOrdered) return null;
+    var opEdges = outs(orchestrator).filter(function (e) { return e.kind === "read" || e.kind === "write"; });
+    var outputSet = new Set(opEdges.map(function (e) { return e.to; }));
+    var templateNode = opEdges.filter(function (e) { return e.kind === "read" && idsSet.has(e.to); })
+      .map(function (e) { return e.to; })[0] || null;
+    if (!templateNode || kindOf(templateNode) === "output") return null;
+    var writeTargets = opEdges.filter(function (e) {
+      return e.kind === "write" && idsSet.has(e.to) && e.to !== templateNode;
+    }).map(function (e) { return e.to; }).filter(function (id, i, arr) { return arr.indexOf(id) === i; });
+    var positions = new Map(), used = new Set();
+    function colX(col) { return DEP_PAD_X + col * (W + GX); }
+    function place(id, row, col, x, y, w, h, extra) {
+      if (!idsSet.has(id) || used.has(id)) return false;
+      depPos(positions, id, row, col, x, y, w, h, extra);
+      used.add(id);
+      return true;
+    }
+    place(mainWf, 0, 0, colX(0), DEP_ROW_Y[0], W, H, { role: "main-workflow" });
+    if (supports.length > 2) return null;
+    supports.forEach(function (id, i) {
+      place(id, 0, 1 + i, colX(1 + i), DEP_ROW_Y[0], W, H, { role: "support" });
+    });
+    place(templateNode, 0, 4, colX(4), DEP_ROW_Y[0], W, H, { role: "template" });
+    var envOutputs = writeTargets.filter(function (id) { return /\.json$/i.test(id); });
+    var plainOutputs = writeTargets.filter(function (id) { return envOutputs.indexOf(id) < 0; })
+      .sort(function (a, b) {
+        return (BY_ID.get(a).label || a).toLowerCase().localeCompare((BY_ID.get(b).label || b).toLowerCase());
+      });
+    if (plainOutputs.length > 2 || envOutputs.length > 1) return null;
+    plainOutputs.forEach(function (id, i) {
+      place(id, 0, 5 + i, colX(5 + i), DEP_ROW_Y[0], W, H, { role: "output" });
+    });
+    place(mainEntry, 1, 0, colX(0), DEP_ROW_Y[1], W, H, { role: "entry" });
+    place(orchestrator, 1, 3, colX(3), DEP_ROW_Y[1], W, H, { role: "orchestrator" });
+    var envOutput = envOutputs[0] || null;
+    if (envOutput) place(envOutput, 1, 4, colX(4), DEP_ROW_Y[1], W, H, { role: "output" });
+    var moduleCols = new Map();
+    modulesOrdered.forEach(function (id, i) {
+      moduleCols.set(id, i);
+      place(id, 2, i, colX(i), DEP_ROW_Y[2], W, H, { role: "module" });
+    });
+    var tests = ids.filter(function (id) { return kindOf(id) === "test"; });
+    var primarySlots = new Map(), row3UsedCols = new Set(), row4Used = false, outputTest = null;
+    tests.forEach(function (id) {
+      var stem = (BY_ID.get(id).label || id).replace(/^test_/, "").replace(/\.[^.]+$/, "");
+      var primary = null;
+      modulesOrdered.concat([orchestrator]).forEach(function (target) {
+        var tstem = (BY_ID.get(target).label || target).replace(/\.[^.]+$/, "");
+        if (stem === tstem) primary = target;
+      });
+      if (!primary) {
+        var reads = allEdges.filter(function (e) { return e.from === id && e.kind === "read"; });
+        if (reads.length && reads.every(function (e) { return outputSet.has(e.to); }) && !outputTest) outputTest = id;
+      } else if (primary === orchestrator) {
+        if (!row4Used) { row4Used = true; primarySlots.set(id, { row: 4, col: 3 }); }
+      } else {
+        var c = moduleCols.get(primary);
+        if (c != null && !row3UsedCols.has(c)) {
+          row3UsedCols.add(c);
+          primarySlots.set(id, { row: 3, col: c });
+        }
+      }
+    });
+    primarySlots.forEach(function (slot, id) {
+      place(id, slot.row, slot.col, colX(slot.col), DEP_ROW_Y[slot.row], W, H, { role: "test" });
+    });
+    if (outputTest) place(outputTest, 1, 6, colX(6) + W - DEP_WIDE_W, DEP_ROW_Y[1], DEP_WIDE_W, H,
+      { role: "output-test", wide: true });
+    if (used.size !== ids.length - toolSet.size) return null;
+    var toolDocs = Array.from(toolSet).filter(function (id) {
+      return id !== mapWf && id.indexOf("tools/") !== 0;
+    }).sort();
+    var toolMods = Array.from(toolSet).filter(function (id) { return id.indexOf("tools/") === 0; })
+      .sort(function (a, b) {
+        var ea = kindOf(a) === "entry" ? 0 : 1, eb = kindOf(b) === "entry" ? 0 : 1;
+        return ea !== eb ? ea - eb : a.localeCompare(b);
+      });
+    var toolingOrder = [mapWf].concat(toolDocs, toolMods);
+    if (toolingOrder.length > 5) return null;
+    toolingOrder.forEach(function (id, i) {
+      place(id, 5, i, DEP_PAD_X + i * (DEP_MAP_W + DEP_MAP_GAP), DEP_ROW_Y[5], DEP_MAP_W, H, { role: "tooling" });
+    });
+    if (used.size !== ids.length) return null;
+    positions.forEach(function (p) {
+      var wide = !!p.wide;
+      p.labelCut = Math.max(8, Math.floor((p.w - 22) / (wide ? 8.3 : 10.4)));
+      p.dirCut = Math.max(8, Math.floor((p.w - 22) / (wide ? 5.4 : 6.2)));
+      p.subCut = Math.max(10, Math.floor((p.w - 22) / (wide ? 5.6 : 6.2)));
+      if (wide) p.subCut = Math.min(p.subCut, 34);
+    });
+    positions.forEach(function (p, id) {
+      var saved = savedPositions[id];
+      if (saved && typeof saved.x === "number" && typeof saved.y === "number") {
+        p.x = saved.x; p.y = saved.y;
+      }
+    });
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    positions.forEach(function (p) {
+      minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x + p.w); maxY = Math.max(maxY, p.y + p.h);
+    });
+    var bounds = { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+    var plans = planDependencyRoutes(positions, edges, bounds);
+    var zones = [
+      { label: "Forecast run", top: DEP_ROW_Y[0], height: DEP_ROW_Y[2] + H - DEP_ROW_Y[0], x: DEP_PAD_X - 18 },
+      { label: "Tests", top: DEP_ROW_Y[3], height: DEP_ROW_Y[4] + H - DEP_ROW_Y[3], x: DEP_PAD_X - 18 },
+      { label: "Map tooling", top: DEP_ROW_Y[5], height: H, x: DEP_PAD_X - 18 }
+    ];
+    return { positions: positions, edges: edges, bounds: bounds, structured: true, edgePlans: plans, zones: zones, pad: 40 };
+  }
+
   function computeLayout() {
     var ids = DATA.graph.ids.filter(function (id) { return BY_ID.has(id); });
     var nodes = ids.map(function (id) { return BY_ID.get(id); });
     var edges = visibleEdges().filter(function (edge) {
       return ids.indexOf(edge.from) >= 0 && ids.indexOf(edge.to) >= 0;
     });
+    var dep = computeDependencyLayout(ids, edges);
+    if (dep) return dep;
 
     var incoming = new Map(ids.map(function (id) { return [id, []]; }));
     edges.forEach(function (edge) { incoming.get(edge.to).push(edge.from); });
@@ -606,7 +1108,6 @@
     });
     rows.forEach(function (row) { row.sort(); });
 
-    var W = 220, H = 84, GX = 16, GY = 20;
     for (var pass = 0; pass < 3; pass++) {
       rows.forEach(function (row, d) {
         var bary = new Map();
@@ -695,7 +1196,7 @@
 
   function fit() {
     if (!layout) return;
-    var pad = 26;
+    var pad = layout.pad || 26;
     view.x = layout.bounds.minX - pad;
     view.y = layout.bounds.minY - pad;
     view.w = (layout.bounds.maxX - layout.bounds.minX) + pad * 2;
@@ -734,10 +1235,39 @@
       return;
     }
 
+    if (layout.zones && layout.zones.length) {
+      var zoneGroup = document.createElementNS(NS, "g");
+      zoneGroup.setAttribute("id", "zones");
+      layout.zones.forEach(function (zone) {
+        var cx = zone.x, cy = zone.top + zone.height / 2;
+        var text = document.createElementNS(NS, "text");
+        text.setAttribute("class", "zone-label");
+        text.setAttribute("x", cx);
+        text.setAttribute("y", cy);
+        text.setAttribute("transform", "rotate(-90 " + cx + " " + cy + ")");
+        text.setAttribute("text-anchor", "middle");
+        text.textContent = zone.label;
+        zoneGroup.appendChild(text);
+        [zone.top - 8, zone.top + zone.height].forEach(function (ty) {
+          var tick = document.createElementNS(NS, "line");
+          tick.setAttribute("class", "zone-tick");
+          tick.setAttribute("x1", cx - 4);
+          tick.setAttribute("x2", cx + 4);
+          tick.setAttribute("y1", ty);
+          tick.setAttribute("y2", ty);
+          zoneGroup.appendChild(tick);
+        });
+      });
+      svg.appendChild(zoneGroup);
+    }
     var edgeGroup = document.createElementNS(NS, "g");
     var nodeGroup = document.createElementNS(NS, "g");
+    var edgeHitGroup = document.createElementNS(NS, "g");
+    edgeHitGroup.setAttribute("id", "edgeHits");
     svg.appendChild(edgeGroup);
+    svg.appendChild(edgeHitGroup);
     svg.appendChild(nodeGroup);
+    layout.edgeElements = new Map();
     drawLayer = document.createElementNS(NS, "g");
     drawLayer.setAttribute("id", "drawLayer");
     drawLayer.setAttribute("pointer-events", "none");
@@ -757,51 +1287,79 @@
       var a = layout.positions.get(edge.from), b = layout.positions.get(edge.to);
       if (!a || !b) return;
       var path = document.createElementNS(NS, "path");
-      path.setAttribute("d", edgePath(a, b));
       path.setAttribute("class", "edge edge-" + edge.kind);
       path.setAttribute("stroke", EDGE_COLOR[edge.kind]);
       path.dataset.from = edge.from;
       path.dataset.to = edge.to;
       path.dataset.kind = edge.kind;
-      edgeGroup.appendChild(path);
+      if (layout.structured) {
+        var plan = layout.edgePlans.get(depKey(edge));
+        var pts = plan ? depRoutePoints(plan, layout.positions) : [];
+        if (!pts || pts.length < 2) return;
+        var d = depOrthoPath(pts, 7);
+        path.setAttribute("d", d);
+        edgeGroup.appendChild(path);
+        var arrow = document.createElementNS(NS, "polygon");
+        arrow.setAttribute("points", depArrowPoints(pts));
+        arrow.setAttribute("class", "edge-arrow edge-arrow-" + edge.kind);
+        arrow.setAttribute("fill", EDGE_COLOR[edge.kind]);
+        arrow.dataset.from = edge.from;
+        arrow.dataset.to = edge.to;
+        arrow.dataset.kind = edge.kind;
+        edgeGroup.appendChild(arrow);
+        var hit = document.createElementNS(NS, "path");
+        hit.setAttribute("d", d);
+        hit.setAttribute("class", "edge-hit");
+        hit.dataset.from = edge.from;
+        hit.dataset.to = edge.to;
+        hit.dataset.kind = edge.kind;
+        edgeHitGroup.appendChild(hit);
+        layout.edgeElements.set(depKey(edge), { path: path, arrow: arrow, hit: hit });
+      } else {
+        path.setAttribute("d", edgePath(a, b));
+        edgeGroup.appendChild(path);
+      }
     });
 
     layout.positions.forEach(function (position, id) {
       var node = BY_ID.get(id);
       var group = document.createElementNS(NS, "g");
-      group.setAttribute("class", "node k-" + node.kind);
+      group.setAttribute("class", "node k-" + node.kind + (position.wide ? " wide" : ""));
       group.dataset.id = id;
+      if (position.row != null) {
+        group.dataset.row = String(position.row);
+        group.dataset.col = String(position.col);
+        group.dataset.role = position.role || "";
+      }
       group.setAttribute("transform", "translate(" + position.x + "," + position.y + ")");
 
       var rect = document.createElementNS(NS, "rect");
       rect.setAttribute("width", position.w);
       rect.setAttribute("height", position.h);
       rect.setAttribute("rx", 9);
-      rect.setAttribute("stroke", KIND_COLOR[node.kind] || "var(--border)");
+      rect.setAttribute("stroke", KIND_COLOR[node.kind] || "#9fb1c6");
       group.appendChild(rect);
 
       var label = document.createElementNS(NS, "text");
       label.setAttribute("class", "label");
       label.setAttribute("x", 11);
-      label.setAttribute("y", 23);
-      label.textContent = cut(node.label, 20);
+      label.setAttribute("y", 25);
+      label.textContent = cut(node.label, position.labelCut || 20);
       group.appendChild(label);
+
+      var dir = document.createElementNS(NS, "text");
+      dir.setAttribute("class", "dir");
+      dir.setAttribute("x", 11);
+      dir.setAttribute("y", 43);
+      dir.textContent = cut(depDirLabel(node), position.dirCut || 24);
+      group.appendChild(dir);
 
       var sub = document.createElementNS(NS, "text");
       sub.setAttribute("class", "sub");
       sub.setAttribute("x", 11);
-      sub.setAttribute("y", 46);
-      sub.textContent = cut(node.dir || node.sub, 30);
+      sub.setAttribute("y", 66);
+      sub.textContent = cut(depNodeSubtitle(node), position.subCut || 30);
       group.appendChild(sub);
-
-      if (node.dir && node.sub) {
-        var extra = document.createElementNS(NS, "text");
-        extra.setAttribute("class", "sub");
-        extra.setAttribute("x", 11);
-        extra.setAttribute("y", 66);
-        extra.textContent = cut(node.sub, 30);
-        group.appendChild(extra);
-      }
 
       group.addEventListener("pointerdown", function (event) {
         if (event.button !== undefined && event.button !== 0) return;
@@ -859,12 +1417,54 @@
       group.classList.toggle("sel", id === selected);
       group.classList.toggle("hit", !!(query && hits.has(id)));
     });
-    Array.prototype.forEach.call(svg.querySelectorAll(".edge"), function (path) {
+    Array.prototype.forEach.call(svg.querySelectorAll(".edge, .edge-arrow"), function (path) {
       var selHot = selected && (path.dataset.from === selected || path.dataset.to === selected);
       var queryEdge = query && (hits.has(path.dataset.from) || hits.has(path.dataset.to));
       path.classList.toggle("hot", !!(selHot || queryEdge));
       path.classList.toggle("dim", !!((selected && !selHot) || (query && !queryEdge)));
     });
+  }
+
+  var edgeTooltip = document.getElementById("gtooltip");
+  function edgeTooltipHtml(edge) {
+    var from = BY_ID.get(edge.from), to = BY_ID.get(edge.to);
+    var fromName = from ? from.label : edge.from;
+    var toName = to ? to.label : edge.to;
+    var detail = "";
+    if (edge.kind === "ci") detail = "CI workflow step";
+    else if (edge.kind === "read") detail = "file read";
+    else if (edge.kind === "write") detail = "file write";
+    else detail = edge.kind === "test" ? "test imports " : "imports ";
+    if (edge.names) detail += "<b>" + esc(edge.names) + "</b>";
+    if (edge.line != null) detail += (edge.names ? " · " : "") + "line " + esc(edge.line);
+    if (edge.inferred) detail += " · inferred";
+    return '<span class="tt-kind" style="color:' + (EDGE_COLOR[edge.kind] || "#9fb1c6") + '">' +
+      esc(EDGE_LABEL[edge.kind] || edge.kind) + '</span>' +
+      '<div class="tt-main">' + esc(fromName) + '<span class="arr">→</span>' + esc(toName) + '</div>' +
+      '<div class="tt-detail">' + detail + '</div>';
+  }
+  function positionEdgeTooltip(event) {
+    if (!edgeTooltip || !event) return;
+    var pad = 14, rect = edgeTooltip.getBoundingClientRect();
+    var x = event.clientX + pad, y = event.clientY + pad;
+    if (x + rect.width > window.innerWidth - 8) x = event.clientX - rect.width - pad;
+    if (y + rect.height > window.innerHeight - 8) y = event.clientY - rect.height - pad;
+    edgeTooltip.style.left = Math.max(8, x) + "px";
+    edgeTooltip.style.top = Math.max(8, y) + "px";
+  }
+  function showEdgeTooltip(hit, event) {
+    if (!edgeTooltip || !layout) return;
+    var edge = null;
+    layout.edges.forEach(function (item) {
+      if (!edge && item.from === hit.dataset.from && item.to === hit.dataset.to && item.kind === hit.dataset.kind) edge = item;
+    });
+    if (!edge) return;
+    edgeTooltip.innerHTML = edgeTooltipHtml(edge);
+    edgeTooltip.classList.add("show");
+    positionEdgeTooltip(event);
+  }
+  function hideEdgeTooltip() {
+    if (edgeTooltip) edgeTooltip.classList.remove("show");
   }
 
   function select(id) {
@@ -943,13 +1543,28 @@
       npos.x = nodeDrag.origX + ddx;
       npos.y = nodeDrag.origY + ddy;
       nodeDrag.group.setAttribute("transform", "translate(" + npos.x + "," + npos.y + ")");
-      Array.prototype.forEach.call(svg.querySelectorAll(".edge"), function (path) {
-        if (path.dataset.from === nodeDrag.id || path.dataset.to === nodeDrag.id) {
-          var ea = layout.positions.get(path.dataset.from);
-          var eb = layout.positions.get(path.dataset.to);
-          if (ea && eb) path.setAttribute("d", edgePath(ea, eb));
-        }
-      });
+      if (layout.structured && layout.edgeElements) {
+        layout.edges.forEach(function (edge) {
+          if (edge.from !== nodeDrag.id && edge.to !== nodeDrag.id) return;
+          var els = layout.edgeElements.get(depKey(edge));
+          var plan = layout.edgePlans.get(depKey(edge));
+          if (!els || !plan) return;
+          var pts = depRoutePoints(plan, layout.positions);
+          if (!pts || pts.length < 2) return;
+          var d = depOrthoPath(pts, 7);
+          els.path.setAttribute("d", d);
+          els.hit.setAttribute("d", d);
+          els.arrow.setAttribute("points", depArrowPoints(pts));
+        });
+      } else {
+        Array.prototype.forEach.call(svg.querySelectorAll(".edge"), function (path) {
+          if (path.dataset.from === nodeDrag.id || path.dataset.to === nodeDrag.id) {
+            var ea = layout.positions.get(path.dataset.from);
+            var eb = layout.positions.get(path.dataset.to);
+            if (ea && eb) path.setAttribute("d", edgePath(ea, eb));
+          }
+        });
+      }
       return;
     }
     if (!dragging) return;
@@ -987,6 +1602,13 @@
     event.preventDefault();
     fit();
   });
+  svg.addEventListener("pointermove", function (event) {
+    if (nodeDrag || dragging || drawTool !== null || drawing) { hideEdgeTooltip(); return; }
+    var hit = event.target && event.target.closest ? event.target.closest(".edge-hit") : null;
+    if (hit) showEdgeTooltip(hit, event); else hideEdgeTooltip();
+  });
+  svg.addEventListener("pointerleave", hideEdgeTooltip);
+  svg.addEventListener("pointerdown", hideEdgeTooltip, true);
 
   document.getElementById("zin").addEventListener("click", function () { zoom(0.85); });
   document.getElementById("zout").addEventListener("click", function () { zoom(1.18); });

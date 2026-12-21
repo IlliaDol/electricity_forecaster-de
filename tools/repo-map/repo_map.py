@@ -647,22 +647,26 @@ def build_facts(root: Path, title=None, max_graph_nodes=120):
     # ---- edges -----------------------------------------------------------
     edges, seen = [], set()
 
-    def add_edge(source, target, kind, line=None, inferred=False):
+    def add_edge(source, target, kind, line=None, inferred=False, names=None):
         if source == target or target not in all_rels:
             return
         key = (source, target, kind)
         if key in seen:
             return
         seen.add(key)
-        edges.append({"from": source, "to": target, "kind": kind,
-                      "line": line, "inferred": inferred})
+        edge = {"from": source, "to": target, "kind": kind,
+                "line": line, "inferred": inferred}
+        if names:
+            edge["names"] = names
+        edges.append(edge)
 
     for rel, info in python_info.items():
         is_test = is_test_path(rel)
         for spec in info["imports"]:
             target = resolve_import(rel, spec, index)
             if target:
-                add_edge(rel, target, "test" if is_test else "import", spec["line"])
+                names = ", ".join(spec["names"]) if spec["names"] else None
+                add_edge(rel, target, "test" if is_test else "import", spec["line"], names=names)
 
     for rel, specs in js_imports.items():
         for spec in specs:
