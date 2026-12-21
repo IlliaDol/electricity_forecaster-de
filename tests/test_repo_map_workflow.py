@@ -191,12 +191,13 @@ def test_graph_template_uses_bigger_boxes_stage_and_typography():
 
     assert "var W = 220, H = 84, GX = 24, GY = 56, SIDE = 130;" in template
     assert "height: clamp(620px, 80vh, 860px);" in template
-    assert "font-size: 17px; font-weight: 640;" in template
-    assert "font-size: 13.4px;" in template
+    assert "font-size: 19px; font-weight: 640;" in template
+    assert "font-size: 11.6px; font-weight: 500;" in template
+    assert "font-size: 14.6px;" in template
     assert 'svgEl("text", { "class": "label", x: 11, y: 25 }, group)' in template
     assert 'svgEl("text", { "class": "dir", x: 11, y: 43 }, group)' in template
     assert 'svgEl("text", { "class": "sub", x: 11, y: 66 }, group)' in template
-    assert "cut(node.label, 20)" in template
+    assert "cut(node.label, 18)" in template
     assert "cut(nodeDir(node), 31)" in template
     assert "cut(nodeSubtitle(node), 29)" in template
     assert "function nodeDir(node)" in template
@@ -237,7 +238,7 @@ def test_graph_layout_uses_three_zone_columns_badges_and_shortcuts():
     assert 'svgEl("rect", { "class": "badge", x: position.w - 84, y: position.h - 9, width: 76, height: 18, rx: 9 }, group);' in template
     assert "if (!count) return;" in template
     assert ".node rect.badge, .node.k-module rect.badge, .node.k-entry rect.badge { fill: #10251c; stroke: #4ade80; stroke-width: 1.2; }" in template
-    assert ".node .badge-text { fill: #6fe39b; font: 650 11.5px var(--font-sans, ui-sans-serif, sans-serif); text-anchor: middle; }" in template
+    assert ".node .badge-text { fill: #6fe39b; font: 650 12.5px var(--font-sans, ui-sans-serif, sans-serif); text-anchor: middle; }" in template
     assert "function isShortcut(edge)" in template
     assert 'if (edge.kind === "import" && isShortcut(edge)) path.classList.add("shortcut");' in template
     assert 'if (edge.kind === "test" && layout.primary.get(edge.from) !== edge.to) {' in template

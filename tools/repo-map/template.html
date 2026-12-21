@@ -139,12 +139,12 @@
   .node.k-output rect { fill: #201d1a; stroke: rgba(240, 179, 94, .48); }
   .node.k-doc rect, .node.k-other rect { fill: #17212e; stroke: rgba(159, 177, 198, .4); }
   .node text { pointer-events: none; }
-  .node .label { fill: #e7eef7; font-family: var(--font-mono, ui-monospace, monospace); font-size: 17px; font-weight: 640; }
-  .node .dir { fill: #6e859c; font-family: var(--font-mono, ui-monospace, monospace); font-size: 10.4px; font-weight: 500; }
-  .node .sub { fill: #97aac0; font-family: var(--font-sans, ui-sans-serif, sans-serif); font-size: 13.4px; }
-  .node.wide .label { font-size: 13.5px; }
-  .node.wide .dir { font-size: 8.8px; }
-  .node.wide .sub { font-size: 11.4px; }
+  .node .label { fill: #e7eef7; font-family: var(--font-mono, ui-monospace, monospace); font-size: 19px; font-weight: 640; }
+  .node .dir { fill: #6e859c; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.6px; font-weight: 500; }
+  .node .sub { fill: #97aac0; font-family: var(--font-sans, ui-sans-serif, sans-serif); font-size: 14.6px; }
+  .node.wide .label { font-size: 15px; }
+  .node.wide .dir { font-size: 9.8px; }
+  .node.wide .sub { font-size: 12.4px; }
   .node { cursor: grab; transition: opacity .12s ease; }
   .node:active { cursor: grabbing; }
   .node:hover rect { stroke-width: 2.3; }
@@ -156,7 +156,7 @@
   .node.hit rect { stroke-width: 2.5; }
   .node.sel rect { stroke-width: 3; }
   .node.sel .label { fill: #fff; }
-  .zone-label { fill: #5c728a; font-family: var(--font-mono, ui-monospace, monospace); font-size: 10px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; pointer-events: none; }
+  .zone-label { fill: #5c728a; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; pointer-events: none; }
   .zone-tick { stroke: #2b3d54; stroke-width: 1; pointer-events: none; }
   .edge { fill: none; stroke-width: 1.4; opacity: .78; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: opacity .13s ease; }
   .edge-test { stroke-dasharray: 4 3; stroke-width: 1.2; opacity: .56; }
@@ -177,19 +177,19 @@
   .edge.secondary, .edge-hit.secondary { display: none; }
   .edge.secondary.hot, .edge-hit.secondary.hot { display: inline; }
   .node rect.badge, .node.k-module rect.badge, .node.k-entry rect.badge { fill: #10251c; stroke: #4ade80; stroke-width: 1.2; }
-  .node .badge-text { fill: #6fe39b; font: 650 11.5px var(--font-sans, ui-sans-serif, sans-serif); text-anchor: middle; }
+  .node .badge-text { fill: #6fe39b; font: 650 12.5px var(--font-sans, ui-sans-serif, sans-serif); text-anchor: middle; }
   .gtooltip {
     position: fixed; z-index: 30; pointer-events: none; max-width: 360px; padding: 8px 10px;
     background: #0d1827; border: 1px solid #2f4764; border-radius: 8px;
     box-shadow: 0 12px 32px rgba(0, 0, 0, .45); color: var(--foreground);
-    font-size: 11.5px; line-height: 1.45; opacity: 0; transform: translateY(3px);
+    font-size: 12.5px; line-height: 1.45; opacity: 0; transform: translateY(3px);
     transition: opacity .1s ease, transform .1s ease;
   }
   .gtooltip.show { opacity: 1; transform: translateY(0); }
-  .gtooltip .tt-kind { display: inline-block; margin-bottom: 3px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 8.6px; letter-spacing: .09em; text-transform: uppercase; }
-  .gtooltip .tt-main { font-family: var(--font-mono, ui-monospace, monospace); font-size: 10.8px; color: var(--foreground); }
+  .gtooltip .tt-kind { display: inline-block; margin-bottom: 3px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 9.4px; letter-spacing: .09em; text-transform: uppercase; }
+  .gtooltip .tt-main { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.8px; color: var(--foreground); }
   .gtooltip .tt-main .arr { color: var(--muted-foreground); padding: 0 3px; }
-  .gtooltip .tt-detail { margin-top: 3px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 9.6px; color: var(--muted-foreground); }
+  .gtooltip .tt-detail { margin-top: 3px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 10.6px; color: var(--muted-foreground); }
 
   .side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius, 10px); padding: 12px; }
@@ -1277,7 +1277,7 @@
       var group = svgEl("g", { "class": "node k-" + node.kind, transform: "translate(" + position.x + "," + position.y + ")" }, nodeGroup);
       group.dataset.id = id;
       svgEl("rect", { width: position.w, height: position.h, rx: 9 }, group);
-      svgEl("text", { "class": "label", x: 11, y: 25 }, group).textContent = cut(node.label, 20);
+      svgEl("text", { "class": "label", x: 11, y: 25 }, group).textContent = cut(node.label, 18);
       svgEl("text", { "class": "dir", x: 11, y: 43 }, group).textContent = cut(nodeDir(node), 31);
       svgEl("text", { "class": "sub", x: 11, y: 66 }, group).textContent = cut(nodeSubtitle(node), 29);
       svgEl("title", {}, group).textContent = node.id + (node.sub ? "\n" + node.sub : "");
