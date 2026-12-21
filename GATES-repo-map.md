@@ -34,3 +34,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_vendored_toolchain.py" && echo VENDORED_TOOLCHAIN_PASSED
   EXPECT: VENDORED_TOOLCHAIN_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=5646b96905d7ce5dc4903a974762cf31c270f674537d8d512790352bcb973b0d; exit=0; EXPECT=matched; output-sha256=e4162139a24f093ecb13f464fb2b9ae24d5e3222aa814248e260992c4e0bffbb; output-bytes=570; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] I1: repository-map workflow deploys docs/ to GitHub Pages from main behind ENABLE_PAGES
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest tests/test_repo_map_workflow.py -q && echo REPO_MAP_PAGES_PASSED
+  EXPECT: REPO_MAP_PAGES_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=3a7b5e835a7532162a8d510bfcd0fe163b96dd3d4cf68b245c8761f99a4baa8f; exit=0; EXPECT=matched; output-sha256=fcb83c8d7eb835e39ceee363500a17f08012825114a96e64f74a73860c6303b2; output-bytes=123; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] I2: changes committed and pushed; Repository map workflow runs on main; Pages state known
+  EVIDENCE: pending

@@ -40,7 +40,7 @@
     },
     {
       "heading": "Maps stay current",
-      "body": "The Repository map workflow (.github/workflows/repo-map.yml) runs on every push and manual dispatch: it fetches all branches, runs the vendored tools/repo-map/repo_map.py with --branches and tools/repo-map/build_project_map.py, and commits changed docs/repo-map*.html and docs/project-map.html back to the branch. Commits made with the workflow token do not re-trigger the workflow, and pushes that touch only those generated pages are ignored."
+      "body": "The Repository map workflow (.github/workflows/repo-map.yml) runs on every push and manual dispatch: it fetches all branches, runs the vendored tools/repo-map/repo_map.py with --branches and tools/repo-map/build_project_map.py, and commits changed docs/repo-map*.html and docs/project-map.html back to the branch. Commits made with the workflow token do not re-trigger the workflow, and pushes that touch only those generated pages are ignored. On main the same workflow then deploys docs/ to GitHub Pages when the repository variable ENABLE_PAGES is 'true' (needs Pages enabled for the repo: public repo or a paid plan), so the site (docs/index.html redirects to project-map.html) refreshes after every change."
     },
     {
       "heading": "Keep it honest",
