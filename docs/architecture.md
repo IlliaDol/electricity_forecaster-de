@@ -253,7 +253,9 @@ change.
 - **Debug panel is browser-local.** The dashboard fetches `forecast.json` to recompute a cheapest
   window and forecast/outlook views under visitor tweaks (window length, avoided hours, priced-from
   source, forecast bias, band scale, outlook damping), shows read-only ground repo values beside
-  them, stores preferences only in `localStorage`, and never writes repo files or settings.
+  them, and its inline preview has 6-hour/day ticks, a hover time/value readout and an
+  orange-dashed repo-window / green local-window legend. Preferences stay only in `localStorage`;
+  repo files and settings are never written.
 - **No leakage.** Every evaluation trains only on data strictly before its target day; the live
   forecast trains only through the day before the forecast day. Wind/solar/load features are
   day-ahead forecasts known at the same auction as the prices, not realized production.

@@ -157,3 +157,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] Q3: bigger-box maps pushed and deployed; live project-map graph boxes measured/enlarged
   EVIDENCE: pushed 3897f19; Repository map run 50829094368 succeeded (map + deploy) and committed bot maps 8cd7055 (pulled). Local verify_graph_boxes.mjs passed for project-map (box 145.5×49.5 px in a 723.2 px stage, label 12.2px/sub 9.8px, no text overflow, 27 nodes) and repo-map (same enlarged geometry thresholds). Live final_live_check.mjs passed (LIVE_ALL_PASSED) and measured project-map graphBox: stageH 723.19, w 145.48, h 49.52, labelFont 12.2px. Live project-map is byte-identical to raw main and local (235,170 bytes, payload head 3897f19) with markers "var W = 188, H = 64, GX = 24, GY = 38", "clamp(620px, 80vh, 860px)" and "font-size: 12.2px". Before: 85.7×26.3 px in a 560 px stage.
+
+- [x] R1: dashboard debug preview explains the orange dashed ground window and supports hour labels plus hover time/value readout; dashboard CDP passes
+  CHECK: "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\dashboard_cdp.mjs" && echo DEBUG_PREVIEW_PASSED
+  EXPECT: DEBUG_PREVIEW_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=2656f454cc5ad1994340d91c15845d4a6392aa14cf735e2112ef83cc8ddabd2d; exit=0; EXPECT=matched; output-sha256=6f043a3cb966e791bef65cd81a9dacdba8f033bc219383a22e48e2c686afa438; output-bytes=5323; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] R2: debug preview fix pushed/deployed and verified live on Pages
+  EVIDENCE: pending

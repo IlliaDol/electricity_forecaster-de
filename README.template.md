@@ -41,7 +41,7 @@ python -m pytest -q
 python forecast.py
 ```
 
-`README.md`, `forecast.png` and `forecast.json` are generated artifacts; edit `README.template.md` for prose changes. `docs/index.html` and `docs/prices.html` are live pages that read `README.md`/`forecast.png` and `forecast.json` from the repo. The dashboard's collapsible debug panel lets visitors test local what-if preferences (window length, avoided hours, price source, bias, band width, outlook confidence) beside read-only ground values; tweaks stay in the visitor's browser (`localStorage`) and never modify repo settings or `forecast.json`.
+`README.md`, `forecast.png` and `forecast.json` are generated artifacts; edit `README.template.md` for prose changes. `docs/index.html` and `docs/prices.html` are live pages that read `README.md`/`forecast.png` and `forecast.json` from the repo. The dashboard's collapsible debug panel lets visitors test local what-if preferences (window length, avoided hours, price source, bias, band width, outlook confidence) beside read-only ground values; its inline preview has hour/day ticks and a hover readout for time and values, with legend entries for the orange-dashed repo window, green local window, and tweaked 95% band. Tweaks stay in the visitor's browser (`localStorage`) and never modify repo settings or `forecast.json`.
 
 ## Data
 
