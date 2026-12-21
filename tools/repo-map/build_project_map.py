@@ -5,6 +5,7 @@ and the repo-map template. Writes one new self-contained HTML file.
 """
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 import sys
@@ -180,7 +181,7 @@ flow_section_3 = strip_section_numbers(flow_section_3)
 
 arch_body = between(arch_html, "<body>", "</body>")
 stats_idx = arch_body.index('<div class="stats">')
-foot_idx = arch_body.index('<div class="foot">')
+foot_idx = arch_body.index('<footer class="foot">')
 arch_sections = arch_body[stats_idx:foot_idx].rstrip()
 assert "<!-- 11 -->" in arch_sections and "Implementation status" in arch_sections
 
@@ -289,11 +290,32 @@ PAGE_CSS = """  #project-map { display: flex; flex-direction: column; gap: 16px;
   .pm-view { display: block; }
   .pm-foot { margin: 0; color: var(--muted-foreground); font-size: 11.5px; }
   .pm-foot code { font-family: var(--font-mono); background: var(--code-background); padding: 1px 4px; border-radius: 4px; }
+  footer.foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; color: var(--muted-foreground); font-size: 11.5px; padding-bottom: 4px; }
+  footer.foot .fine { margin: 0; color: var(--muted-foreground); font-size: 11.5px; }
+  footer.foot nav { display: flex; gap: 14px; flex-wrap: wrap; }
+  footer.foot a { color: var(--chart-1, #5b9bff); text-decoration: none; font-size: 12px; }
+  footer.foot a:hover { text-decoration: underline; }
 """
 
 # --------------------------------------------------------------------------- #
 # Assemble
 # --------------------------------------------------------------------------- #
+
+
+def forecast_updated_at() -> str:
+    try:
+        data = json.loads((ROOT / "forecast.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    value = data.get("updated_at")
+    return value if isinstance(value, str) else ""
+
+
+updated_at = (
+    forecast_updated_at()
+    .replace("&", "&amp;").replace("<", "&lt;")
+    .replace(">", "&gt;").replace('"', "&quot;")
+)
 
 doc = f"""<!doctype html>
 <html lang="en">
@@ -384,6 +406,16 @@ doc = f"""<!doctype html>
       </div>
     </section>
   </main>
+
+  <footer class="foot">
+    <span id="stamp" class="fine" data-updated="{updated_at}">-</span>
+    <nav>
+      <a href="index.html">Summary</a>
+      <a href="project-map.html">Project map</a>
+      <a href="repo-map.html">Repository map</a>
+      <a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>
+    </nav>
+  </footer>
 </div>
 
 <script id="repo-map-data" type="application/json">{repo_json}</script>

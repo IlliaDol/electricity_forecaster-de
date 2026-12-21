@@ -950,12 +950,26 @@ def load_notes(root: Path):
 # render
 # --------------------------------------------------------------------------- #
 
+def forecast_updated_at(out: Path) -> str:
+    for candidate in (out.parent / "forecast.json",
+                      out.parent.parent / "forecast.json"):
+        try:
+            data = json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        value = data.get("updated_at")
+        if isinstance(value, str) and value:
+            return value
+    return ""
+
+
 def render(facts, out: Path):
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     payload = json.dumps(facts, ensure_ascii=False, separators=(",", ":"))
     payload = payload.replace("</", "<\\/")
     html = (template
             .replace("__REPO_MAP_TITLE__", escape(facts["meta"]["title"]))
+            .replace("__REPO_MAP_UPDATED_AT__", escape(forecast_updated_at(out)))
             .replace("__REPO_MAP_DATA__", payload))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html, encoding="utf-8", newline="\n")

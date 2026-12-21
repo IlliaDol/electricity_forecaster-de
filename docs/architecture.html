@@ -453,7 +453,11 @@
   .next p { font-size: 12.8px; color: var(--ink-muted); line-height: 1.55; }
   .next b { color: var(--foreground); font-weight: 640; }
 
-  .foot { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 10.8px; color: var(--ink-muted); line-height: 1.5; }
+  footer.foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; color: var(--ink-muted); font-size: 11.5px; }
+  footer.foot .fine { margin: 0; color: var(--ink-muted); font-size: 11.5px; }
+  footer.foot nav { display: flex; gap: 14px; flex-wrap: wrap; }
+  footer.foot a { color: var(--chart-1, var(--primary, #5b9bff)); text-decoration: none; font-size: 12px; }
+  footer.foot a:hover { text-decoration: underline; }
 
   @media (max-width: 460px) {
     h1 { font-size: 23px; }
@@ -899,13 +903,54 @@
     </div>
   </section>
 
-  <div class="foot">
-    <span>Source: docs/architecture.md · this page: docs/architecture.html</span>
-    <span>V1.2 + round-2 + live maps implemented and deployed</span>
-    <span>Schematic chart: no real data</span>
-    <span>Offline tests: python -m pytest -q</span>
-  </div>
+  <footer class="foot">
+    <span id="stamp" class="fine" data-updated="2026-12-21T15:46+01:00">-</span>
+    <nav>
+      <a href="index.html">Summary</a>
+      <a href="project-map.html">Project map</a>
+      <a href="repo-map.html">Repository map</a>
+      <a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>
+    </nav>
+  </footer>
 
 </div>
+<script>
+(function () {
+  var stamp = document.getElementById("stamp");
+  if (!stamp) return;
+  var fallback = stamp.getAttribute("data-updated") || "";
+  var REPO = "IlliaDol/electricity_forecaster-de";
+  var params = new URLSearchParams(location.search);
+  var DATA_URL = params.get("data") || "https://raw.githubusercontent.com/" + REPO + "/main/forecast.json";
+  function clock() { return new Date().toLocaleTimeString("en-GB", { hour12: false }); }
+  function format(updated) {
+    var local = String(updated || "").slice(0, 16).replace("T", " ");
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(local)) return local;
+    return String(fallback).slice(0, 16).replace("T", " ");
+  }
+  function render(updated) {
+    var local = format(updated);
+    stamp.textContent = "Updated " + (local || "-") + " (Berlin) · checked " + clock();
+  }
+  render(fallback);
+  function refresh() {
+    var url = DATA_URL + (DATA_URL.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
+    fetch(url, { cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then(function (data) {
+        if (data && data.updated_at) fallback = data.updated_at;
+        render(fallback);
+      })
+      .catch(function () { render(fallback); });
+  }
+  refresh();
+  setInterval(refresh, 60000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+  window.addEventListener("focus", refresh);
+})();
+</script>
 </body>
 </html>

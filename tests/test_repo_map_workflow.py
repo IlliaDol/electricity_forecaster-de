@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import re
 
 ROOT = Path(__file__).parents[1]
@@ -103,17 +104,35 @@ def test_workflow_deploys_the_docs_folder_to_github_pages_from_main():
 
 
 def test_live_pages_share_requested_footer_and_removed_ui():
-    index = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
-    prices = (ROOT / "docs" / "prices.html").read_text(encoding="utf-8")
+    docs = ROOT / "docs"
+    index = (docs / "index.html").read_text(encoding="utf-8")
+    prices = (docs / "prices.html").read_text(encoding="utf-8")
+    forecast_updated = json.loads((ROOT / "forecast.json").read_text(encoding="utf-8"))["updated_at"]
     expected_links = [
         '<a href="index.html">Summary</a>',
         '<a href="project-map.html">Project map</a>',
         '<a href="repo-map.html">Repository map</a>',
         '<a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>',
     ]
-    for page in (index, prices):
+    all_pages = [
+        "index.html", "prices.html", "architecture.html", "file-map.html",
+        "project-map.html", "repo-map.html", "repo-map.main.html", "repo-map.origin-main.html",
+    ]
+    for name in all_pages:
+        page = (docs / name).read_text(encoding="utf-8")
+        assert '<footer class="foot">' in page, f"{name}: shared footer missing"
+        assert '<span id="stamp"' in page, f"{name}: footer stamp missing"
         positions = [page.index(link) for link in expected_links]
-        assert positions == sorted(positions), "footer link order"
+        assert positions == sorted(positions), f"{name}: footer link order"
+        assert "(Berlin)" in page and "checked " in page and "Updated " in page, f"{name}: Berlin stamp text missing"
+    for name in ("architecture.html", "file-map.html"):
+        page = (docs / name).read_text(encoding="utf-8")
+        assert re.search(r'data-updated="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}', page), f"{name}: stamp fallback missing"
+    for name in ("project-map.html", "repo-map.html",
+                 "repo-map.main.html", "repo-map.origin-main.html"):
+        page = (docs / name).read_text(encoding="utf-8")
+        assert f'data-updated="{forecast_updated}"' in page, f"{name}: stamp fallback updated_at stale"
+    for page in (index, prices):
         assert 'id="status"' not in page
         assert 'class="status"' not in page
         assert ".status" not in page.replace("response.status", "")
