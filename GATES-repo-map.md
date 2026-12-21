@@ -205,3 +205,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] W2: graph search isolation pushed/deployed by Repository map workflow and verified live on Pages
   EVIDENCE: pushed fde05fc; Repository map run 50840209539 succeeded (map + deploy) and committed bot maps 64f305e (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): searching "forecaster/gbdt.py" keeps bright nodes [forecaster/cli.py, forecaster/gbdt.py, forecaster/model.py, forecaster/prices.py, tests/test_cli.py, tests/test_gbdt.py] and hot edges [cli->gbdt, gbdt->model, gbdt->prices, test_cli->gbdt, test_gbdt->gbdt], matching click isolation exactly; clearing search restores 0 dim/hit/hot nodes/edges; layoutRows [5,5,5,4,4,4]. Local W1 automatic evidence exit=0; 103 pytest tests pass.
+
+- [x] X1: every live page and text source is refreshed to current hourly workflow, 103+ tests, 44 files, full map/tooling and page UI features; local checks pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\dashboard_cdp.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\prices_cdp.mjs" && echo ALL_PAGES_UPDATED_PASSED
+  EXPECT: ALL_PAGES_UPDATED_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=6fdf45b7f5b6b9b4d0cbb19b7b34104cdcaeb1cf7563320dc987591aad817e11; exit=0; EXPECT=matched; output-sha256=c974c35f532ecbe50bf7496cf5356d9ffd5409505ac2b816c985783fa8ec4871; output-bytes=12435; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] X2: all updated pages pushed/deployed by Repository map workflow and live copy verified across the site
+  EVIDENCE: pending

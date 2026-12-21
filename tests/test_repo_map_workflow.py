@@ -210,6 +210,44 @@ def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():
     assert "event.stopImmediatePropagation();" in template
 
 
+def test_live_pages_copy_reflects_current_hourly_full_map_site():
+    docs = ROOT / "docs"
+    index = (docs / "index.html").read_text(encoding="utf-8")
+    prices = (docs / "prices.html").read_text(encoding="utf-8")
+    arch_md = (docs / "architecture.md").read_text(encoding="utf-8")
+    arch_html = (docs / "architecture.html").read_text(encoding="utf-8")
+    file_map = (docs / "file-map.html").read_text(encoding="utf-8")
+    readme_template = (ROOT / "README.template.md").read_text(encoding="utf-8")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+
+    assert "updated automatically from the hourly forecast" in index
+    assert "refreshed from the latest hourly run" in prices
+    assert "Refreshes from forecast.json automatically." in prices
+
+    for text in (arch_md, arch_html):
+        assert "103 offline tests" in text
+        assert "tools/repo-map/" in text
+        assert "project-map.html" in text
+        assert "99 tests" not in text and "99 offline tests" not in text
+        assert "drafted in review-first" not in text.lower() and "owner review pending" not in text.lower()
+    assert "Every hour, unattended" in arch_md
+    assert "<h2>The hourly run</h2>" in arch_html
+    assert "v1.2 + round-2 + live maps implemented" in arch_html
+
+    cards = re.findall(r'<div class="file-name">(.*?)</div>', file_map)
+    assert len(cards) == 44 and len(set(cards)) == 44
+    for name in ("project-map.html", "repo-map.main.html", "repo-map.origin-main.html", ".nojekyll",
+                 "repo_map.py", "build_project_map.py", "template.html"):
+        assert name in cards, name
+    assert "balanced stage-aware topological graph layout" in file_map
+    assert "published-hourly" not in file_map and "Every folder and file" in file_map
+
+    for text in (readme_template, readme):
+        assert "refreshed every hour" in text
+        assert "tools/repo-map/" in text and "docs/project-map.html" in text
+        assert "click/search isolation" in text
+
+
 def test_vendored_tools_are_self_contained():
     script = (TOOLS / "repo_map.py").read_text(encoding="utf-8")
     builder = (TOOLS / "build_project_map.py").read_text(encoding="utf-8")

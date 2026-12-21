@@ -468,16 +468,16 @@
 <div id="viz">
 
   <header class="hero">
-    <div class="eyebrow">Architecture visual · dark mode · v1.2 implemented · review-first</div>
+    <div class="eyebrow">Architecture visual · dark mode · v1.2 + round-2 + live maps implemented</div>
     <h1>DE-LU electricity price forecaster</h1>
-    <p class="lede">Once a day, unattended, free live day-ahead prices and wind/solar/load forecasts become the cheapest 3-hour window for tomorrow, a GBDT forecast with a conformal-calibrated 95&nbsp;% band (SARIMAX fallback), a lower-confidence speculative 3-day outlook, and a 14-fold backtest against naive and SARIMAX baselines — committed back to GitHub as <code>README.md</code>, <code>forecast.png</code> and <code>forecast.json</code>. No manual data, no API key, no notebook required to run.</p>
+    <p class="lede">On an hourly schedule, unattended, free live day-ahead prices and wind/solar/load forecasts become the cheapest 3-hour window for tomorrow, a GBDT forecast with a conformal-calibrated 95&nbsp;% band (SARIMAX fallback), a lower-confidence speculative 3-day outlook, and a 14-fold backtest against naive and SARIMAX baselines — committed back to GitHub as <code>README.md</code>, <code>forecast.png</code> and <code>forecast.json</code>. The same artifacts feed the live GitHub Pages dashboard, interactive price graph, architecture/file maps and generated repository/project maps. No manual data, no API key, no notebook required to run.</p>
     <div class="chips">
       <span class="chip">Energy-Charts API · no key</span>
       <span class="chip">15-min → hourly · Europe/Berlin</span>
       <span class="chip">GBDT primary · SARIMAX (0,1,1)(0,1,1,24) fallback</span>
       <span class="chip">hourly cron <span class="mono">0 * * * *</span> UTC · workflow_run maps</span>
       <span class="chip">ct/kWh · 3-year history · 14-fold backtest · 3-day outlook</span>
-      <span class="chip">source: <span class="mono">docs/architecture.md</span> · v1.2 + round-2 implemented</span>
+      <span class="chip">source: <span class="mono">docs/architecture.md</span> · v1.2 + round-2 + live maps implemented</span>
     </div>
   </header>
 
@@ -492,7 +492,7 @@
 
   <!-- 01 -->
   <section>
-    <div class="sec-head"><span class="sec-num">01</span><h2>The daily run</h2><span class="sec-note">one linear flow · outputs last</span></div>
+    <div class="sec-head"><span class="sec-num">01</span><h2>The hourly run</h2><span class="sec-note">one linear flow · outputs last</span></div>
     <div class="cmds">
       <div class="cmd"><code>python forecast.py</code><span>fetch → model → overwrite <code>forecast.png</code> + <code>README.md</code> + <code>forecast.json</code> → print recommendation. The only command CI and you need.</span></div>
       <div class="cmd"><code>python -m pytest -q</code><span>offline test suite · no network</span></div>
@@ -557,7 +557,7 @@
         </li>
       </ol>
     </div>
-    <p class="note">A later explorer (REPL or notebook) can import the package, fetch one price series and/or the day-ahead features, ask the same pieces for a forecast, a cheapest window, or a backtest, and get plain values back — the pure parts never write files and never read the clock. The scheduled forecast workflow runs every hour at :00 UTC (`0 * * * *`) plus manual dispatch, serialized so runs do not overlap; each run recalculates the forecast and commits changed outputs. The Repository map workflow also runs after every successful hourly forecast run (`workflow_run`) to refresh and deploy the maps.</p>
+    <p class="note">A later explorer (REPL or notebook) can import the package, fetch one price series and/or the day-ahead features, ask the same pieces for a forecast, a cheapest window, or a backtest, and get plain values back — the pure parts never write files and never read the clock. The scheduled forecast workflow runs every hour at :00 UTC (`0 * * * *`) plus manual dispatch, serialized so runs do not overlap; each run recalculates the forecast and commits changed outputs. The Repository map workflow also runs after every successful hourly forecast run (`workflow_run`) to refresh maps and deploy the site. The live Pages site includes the dashboard (README + chart + browser-local debug panel), interactive price graph, this architecture overview, the hand-maintained file map and generated project/repository maps; every page shares a Berlin-time Updated/checked footer linking Summary, Project map, Repository map and GitHub. Generated graphs use balanced stage-aware rows, straight same-row links, click/search direct-neighbour isolation and a simple drawing toolbar cleared by Reset.</p>
 
     <div class="out-grid">
       <div class="card">
@@ -648,33 +648,50 @@
 ├── README.template.md          prose + 4 named placeholders
 ├── README.md                   GENERATED every run — never hand-edit
 ├── forecast.png                GENERATED every run
-├── requirements.txt            requests, pandas, numpy, statsmodels, matplotlib, pytest
+├── forecast.json               GENERATED every run
+├── requirements.txt            requests, pandas, numpy, statsmodels, scikit-learn, matplotlib, pytest
+├── GATES.md                    v1.1 completion-gate ledger
+├── GATES-repo-map.md           map/page/workflow gate ledger
+├── .github/workflows/
+│   ├── daily_forecast.yml      hourly UTC forecast workflow
+│   └── repo-map.yml            map refresh + Pages deploy
 ├── forecaster/
 │   ├── __init__.py
 │   ├── config.py               tunables only — one owner of every constant
-│   ├── prices.py               time axis + data contracts · the only network · retry, gap repair, wind/solar fetch
+│   ├── prices.py               time axis + data contracts · only network · retry, gap repair, fundamentals
 │   ├── model.py                naive, SARIMAX (optional exog), backtest · no I/O
+│   ├── gbdt.py                 GBDT primary · prior-day context · conformal band · backtest · no I/O
 │   ├── recommend.py            window + source rule · no I/O
 │   ├── chart.py                matplotlib figure · no I/O
-│   ├── report.py               markdown text · no I/O
-│   └── cli.py                  wiring only: clock → fetch → model → recommend → files
+│   ├── report.py               markdown + forecast.json snapshot · no I/O
+│   └── cli.py                  wiring: clock → fetch → model → recommend → files
 ├── tests/
 │   ├── fixtures/price_response.json     trimmed real payload (a few hours, 15-min)
 │   ├── test_prices.py          validation, unit, gaps, retry, renewables, DST day
 │   ├── test_model.py           naive mapping, forecast invariants, exog alignment, backtest
+│   ├── test_gbdt.py            GBDT features, leakage guards, conformal band, backtest
 │   ├── test_recommend.py       cheapest window, tie-break, day-ahead vs forecast source
 │   ├── test_report.py          placeholders filled, leftover placeholder refused
 │   ├── test_chart.py           history window, forecast band, published outcome, shaded window
 │   ├── test_cli.py             offline wiring, feature fallback, file writes, exit code
-│   └── test_workflow.py        hourly cron + commit outputs
-├── .github/workflows/daily_forecast.yml
+│   ├── test_workflow.py        hourly cron + commit outputs
+│   └── test_repo_map_workflow.py  map workflow + page/template contracts
+├── tools/repo-map/
+│   ├── repo_map.py             stdlib repo-map generator (imports/tests/writes/CI, branches)
+│   ├── build_project_map.py    combines repo map + runtime + architecture + files/notes
+│   └── template.html           shared shell: balanced layout, drawing, search, reset
 ├── .gitignore
 └── docs/
     ├── architecture.md         prose design contract (source of this page)
     ├── architecture.html       this dark-mode visual
-    ├── file-map.html           file, import, test and workflow map
-    ├── repo-map.html           generated interactive repository map
-    └── repo-map.notes.json     notes sidecar embedded by the repo map</pre>
+    ├── file-map.html           hand-maintained runtime flow + file map
+    ├── index.html              live summary dashboard (README + forecast.png)
+    ├── prices.html             interactive price graph (forecast.json, outlook, pan/zoom)
+    ├── project-map.html        generated combined project map
+    ├── repo-map.html           generated multi-branch repository map
+    ├── repo-map.main.html      generated branch map (main)
+    ├── repo-map.origin-main.html  generated branch map (origin/main)
+    └── repo-map.notes.json     notes sidecar embedded by the repo maps</pre>
     </div>
     <div class="mods">
       <div class="mod">
@@ -712,6 +729,18 @@
       <div class="mod">
         <div class="mod-head"><span class="mod-name">cli.py</span><span class="badge warn">shell</span></div>
         <p><b>Owns</b> the run itself: read the clock once, call modules in order, pick the forecast day (covered when it is tomorrow, else covered + 1), fetch day-ahead features with warning fallback, build the 3-day speculative outlook and write <code>forecast.png</code>, <code>README.md</code> and <code>forecast.json</code> to the repo root (independent of working directory), print the recommendation; expected API/data errors → message and exit 1. <b>Does not</b> contain any domain logic.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head"><span class="mod-name">tools/repo-map/repo_map.py</span><span class="badge info">stdlib</span></div>
+        <p><b>Owns</b> parsing the working tree and branches into file facts, import/test/write/CI edges, health flags and static map payloads; never imports the forecast package. <b>Does not</b> render the browser UI.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head"><span class="mod-name">build_project_map.py</span><span class="badge info">stdlib</span></div>
+        <p><b>Owns</b> combining repo-map output with the runtime flow, architecture sections and file/health/notes panels into <code>docs/project-map.html</code>. <b>Does not</b> fetch or model prices.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head"><span class="mod-name">template.html</span><span class="badge info">browser UI</span></div>
+        <p><b>Owns</b> the shared shell: stage-aware balanced topological graph rows, straight same-row links, click/search direct-neighbour isolation, drawing overlay (line/arrow/rect/circle; white/black; three widths), Reset and branch switching. <b>Does not</b> write repo files.</p>
       </div>
     </div>
   </section>
@@ -779,6 +808,7 @@
       <div class="decision"><b>No leakage</b>Every evaluation trains only on data strictly before its target day; the live forecast trains only through the day before the forecast day. Wind/solar features are day-ahead forecasts known at the same auction as the prices, not realized production.</div>
       <div class="decision"><b>Pure core, thin shell</b>Network only in fetch; clock, filesystem and error handling only in CLI; matplotlib isolated in chart; prose only in the template.</div>
       <div class="decision"><b>Debug panel is browser-local</b>The dashboard fetches forecast.json to recompute a window and forecast/outlook view under visitor tweaks (window length, avoided hours, source, bias, band scale, outlook damping); ground repo values stay read-only beside them, preferences live only in localStorage and nothing is written to the repo.</div>
+      <div class="decision"><b>Maps and graph UI are generated/client-side</b>repo_map.py --branches and build_project_map.py regenerate docs/repo-map*.html and docs/project-map.html; the shared template uses balanced stage-aware rows, same-row straight links, click/search direct-neighbour isolation, a simple drawing overlay and Reset (clearing drawings and moved boxes). No map tooling touches forecast data.</div>
       <div class="decision"><b>Outputs last, all-or-nothing</b>Files are written only after fetch, model, backtest, recommendation and figure succeed, so a failed run leaves the previous README and chart intact.</div>
       <div class="decision"><b>README prose lives in the template</b>The renderer fills four named placeholders and refuses to emit a document with an unfilled one.</div>
       <div class="decision"><b>Defaults come from honest rolling benchmarks</b>28-fold window: GBDT with prior-day price context 5.170 ct/kWh RMSE vs 5.278 previous GBDT, 9.552/9.057 SARIMAX and 11.069 naive; on 62 earlier held-out days 3.399 vs 3.636 and 6.208 naive; 90-day 4.035 vs 4.216 and 8.042. Ensembles (5.275), peak/off-peak (5.853), absolute loss (6.166), extra fundamental features and SARIMAX blends were rejected. Rolling additive CQR (14-fold backtest residuals) gave 95.8% coverage at 14.06 width (fixed ×1.35: 96.1%/14.43; raw 88.8%); plain SARIMAX 3-day outlook beat naive at +1/+2/+3 days (10.5/12.6/12.9 vs 12.1/16.1/14.9). Defaults: 1095-day history, 14 folds, 3 outlook days.</div>
@@ -862,16 +892,16 @@
 
   <!-- 11 -->
   <section>
-    <div class="sec-head"><span class="sec-num">11</span><h2>Implementation status &amp; next step</h2><span class="sec-note">v1.2 + round-2 on disk · owner review</span></div>
+    <div class="sec-head"><span class="sec-num">11</span><h2>Implementation status &amp; next step</h2><span class="sec-note">v1.2 + round-2 + live maps deployed</span></div>
     <div class="next">
-      <h2>V1.2 + round-2 pipeline implemented and verified offline</h2>
-      <p>All modules, the entry point, README template, workflow and tests are drafted in review-first mode. <b>99 offline tests pass</b> with <span class="mono">python -m pytest -q</span>; a live <span class="mono">python forecast.py</span> run generates <code>README.md</code>, <code>forecast.png</code> and <code>forecast.json</code>. Next: owner reviews the modules, runs the commands, and requests changes before committing/pushing.</p>
+      <h2>V1.2 + round-2 pipeline implemented, deployed and verified</h2>
+      <p>All modules, the entry point, README template, workflows, tests and Pages maps are implemented and deployed. <b>103 offline tests pass</b> with <span class="mono">python -m pytest -q</span>; a live <span class="mono">python forecast.py</span> run generates <code>README.md</code>, <code>forecast.png</code> and <code>forecast.json</code>; the Repository map workflow deploys <code>docs/</code> to GitHub Pages on <code>main</code>. Next: iterate on owner requests, keep the gate ledgers and generated maps current, and monitor the hourly forecast workflow and Pages deployments.</p>
     </div>
   </section>
 
   <div class="foot">
     <span>Source: docs/architecture.md · this page: docs/architecture.html</span>
-    <span>V1.2 + round-2 implemented in review-first mode · owner review pending</span>
+    <span>V1.2 + round-2 + live maps implemented and deployed</span>
     <span>Schematic chart: no real data</span>
     <span>Offline tests: python -m pytest -q</span>
   </div>

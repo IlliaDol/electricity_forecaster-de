@@ -262,7 +262,7 @@
   <header class="hero">
     <div class="eyebrow">Repository map · what connects to what</div>
     <h1>DE-LU electricity price forecaster</h1>
-    <p class="lede">Each hourly run is a pipeline of small files with one owner per step. The chart below traces the runtime flow; the panels and folder cards expand every import, test link, read/write edge and automation hook. This overview is maintained by hand in <code>docs/file-map.html</code>; the graph, file index and health panels are regenerated from the repo on every map run.</p>
+    <p class="lede">Each hourly run is a pipeline of small files with one owner per step. The chart below traces the runtime flow; the panels and folder cards expand every import, test link, read/write edge and automation hook. This overview is maintained by hand in <code>docs/file-map.html</code>; the graph, file index, health and notes panels are regenerated into <code>docs/repo-map*.html</code> and combined with this runtime flow and the architecture overview in <code>docs/project-map.html</code> on every map run.</p>
     <div class="legend" aria-label="Legend">
       <span><i class="dot input"></i>input / config</span>
       <span><i class="dot shell"></i>entry / shell</span>
@@ -341,7 +341,7 @@
         <text x="615" y="503" class="edge-label">saved by cli</text>
       </svg>
     </div>
-    <p class="note">Forecast workflow: hourly <code>0 * * * *</code> UTC + manual dispatch, serialized, commits changed <code>README.md</code> / <code>forecast.png</code> / <code>forecast.json</code> after <code>git pull --rebase</code>. Repository map workflow: push, <code>workflow_run</code> after successful Hourly price forecast runs, and manual dispatch; regenerates and commits changed maps, then deploys <code>docs/</code> on <code>main</code> when maps changed and <code>ENABLE_PAGES</code> is set. This Runtime flow diagram is maintained by hand in <code>docs/file-map.html</code>; the graph, file index and health panels are generated from the repo on each map run.</p>
+    <p class="note">Forecast workflow: hourly <code>0 * * * *</code> UTC + manual dispatch, serialized, commits changed <code>README.md</code> / <code>forecast.png</code> / <code>forecast.json</code> after <code>git pull --rebase</code>. Repository map workflow: push, <code>workflow_run</code> after successful Hourly price forecast runs, and manual dispatch; regenerates and commits changed maps, then deploys <code>docs/</code> on <code>main</code> when maps changed and <code>ENABLE_PAGES</code> is set. This Runtime flow diagram is maintained by hand in <code>docs/file-map.html</code>; the graph, file index, health and notes panels are generated from the repo on each map run, and this runtime flow is folded into <code>docs/project-map.html</code>.</p>
   </section>
 
   <section class="card">
@@ -433,7 +433,7 @@
         </div>
         <div class="file">
           <div class="file-name">GATES-repo-map.md</div>
-          <p>Completion-gate ledger for maps, dashboard/debug panel, round-2 model, hourly workflow and workflow_run map refresh; all gates met. Not part of the runtime.</p>
+          <p>Completion-gate ledger for map views, page cleanup/footers, round-2 model, hourly workflow, graph typography/layout/drawing/search and workflow_run map deploys; all gates met. Not part of the runtime.</p>
           <div class="chips"><span class="chip">tooling only</span><span class="chip">checked by → gate-check.mjs</span></div>
         </div>
       </div>
@@ -556,6 +556,25 @@
       </div>
 
       <div class="folder">
+        <h3>tools/repo-map/</h3>
+        <div class="file">
+          <div class="file-name">repo_map.py</div>
+          <p>Stdlib generator: parses the working tree and branches into file facts, import/test/write/CI edges, health flags and map payloads; writes repo-map.html and per-branch pages.</p>
+          <div class="chips"><span class="chip conn">runs → repo-map.html, repo-map.*.html</span><span class="chip">run by → repo-map.yml</span><span class="chip conn">reads → template.html</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">build_project_map.py</div>
+          <p>Stdlib builder: combines repo-map data, the runtime flow from file-map.html, architecture sections and file/health/notes panels into docs/project-map.html.</p>
+          <div class="chips"><span class="chip conn">reads → repo-map.html, file-map.html, architecture.html</span><span class="chip conn out">writes → project-map.html</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">template.html</div>
+          <p>Shared page shell and client script: balanced stage-aware topological graph layout, straight same-row links, click/search direct-neighbour isolation, drawing toolbar (select/line/arrow/rect/circle; white/black; thin/medium/thick), Reset and branch selector.</p>
+          <div class="chips"><span class="chip conn">read by → repo_map.py, build_project_map.py</span><span class="chip">kept in sync with → repo-map skill asset</span></div>
+        </div>
+      </div>
+
+      <div class="folder">
         <h3>docs/</h3>
         <div class="file">
           <div class="file-name">architecture.md</div>
@@ -564,33 +583,53 @@
         </div>
         <div class="file">
           <div class="file-name">architecture.html</div>
-          <p>Dark-mode visual summary of the architecture doc.</p>
+          <p>Dark-mode visual summary of the architecture doc: data flow, module ownership, benchmarks, decisions, map tooling and current deployed status.</p>
           <div class="chips"><span class="chip">reference only</span></div>
         </div>
         <div class="file">
           <div class="file-name">file-map.html</div>
-          <p>This visual: runtime flow, imports, tests, workflow and every file connection.</p>
+          <p>Hand-maintained visual: runtime flow, imports, tests, workflows and all 44 tracked files; its runtime flow is reused in project-map.html.</p>
           <div class="chips"><span class="chip">reference only</span></div>
         </div>
         <div class="file">
           <div class="file-name">index.html</div>
-          <p>Live dashboard: README summary, backtest tiles, forecast chart zoom and a collapsible browser-local debug panel fed by forecast.json.</p>
+          <p>Live dashboard: README summary, backtest tiles, forecast chart zoom, shared Berlin-time footer and a collapsible browser-local debug panel fed by forecast.json; refreshes on focus/visibility and every 60 seconds.</p>
           <div class="chips"><span class="chip conn">reads → raw README.md, forecast.png, forecast.json</span><span class="chip">deployed by → repo-map.yml</span></div>
         </div>
         <div class="file">
           <div class="file-name">prices.html</div>
-          <p>Interactive price graph: published-hourly history, GBDT forecast with 95% band, cheapest window, 3-day speculative outlook line and lower-confidence per-day table.</p>
+          <p>Interactive price graph: hourly published history, GBDT forecast with 95% band, cheapest window, 3-day speculative outlook line, lower-confidence per-day table, hover/pan/zoom and shared Berlin-time footer.</p>
           <div class="chips"><span class="chip conn">reads → raw forecast.json</span><span class="chip">deployed by → repo-map.yml</span></div>
         </div>
         <div class="file">
+          <div class="file-name">project-map.html</div>
+          <p>Generated combined visual: balanced code-connection graph, runtime flow, architecture, folders/files, health flags and notes.</p>
+          <div class="chips"><span class="chip conn out">built by → build_project_map.py</span><span class="chip">deployed by → repo-map.yml</span></div>
+        </div>
+        <div class="file">
           <div class="file-name">repo-map.html</div>
-          <p>Generated interactive repository map with embedded notes.</p>
-          <div class="chips"><span class="chip conn out">generated from → repo-map.notes.json</span></div>
+          <p>Generated multi-branch repository map: balanced graph layout, click/search direct-neighbour isolation, drawing toolbar, Reset and embedded notes.</p>
+          <div class="chips"><span class="chip conn out">generated from → repo-map.notes.json</span><span class="chip">deployed by → repo-map.yml</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">repo-map.main.html</div>
+          <p>Generated single-branch repository map for branch <code>main</code>.</p>
+          <div class="chips"><span class="chip conn out">written by → repo_map.py --branches</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">repo-map.origin-main.html</div>
+          <p>Generated single-branch repository map for branch <code>origin/main</code>.</p>
+          <div class="chips"><span class="chip conn out">written by → repo_map.py --branches</span></div>
         </div>
         <div class="file">
           <div class="file-name">repo-map.notes.json</div>
-          <p>Human notes sidecar: title, intro, reading order, per-file notes and sections embedded into repo-map.html.</p>
-          <div class="chips"><span class="chip conn">embedded into → repo-map.html</span></div>
+          <p>Human notes sidecar: title, intro, reading order, per-file notes and sections embedded into repo-map*.html and project-map.html.</p>
+          <div class="chips"><span class="chip conn">embedded into → repo-map*.html, project-map.html</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">.nojekyll</div>
+          <p>Empty marker so GitHub Pages serves <code>docs/</code> directly without Jekyll processing.</p>
+          <div class="chips"><span class="chip">GitHub Pages marker</span></div>
         </div>
       </div>
 

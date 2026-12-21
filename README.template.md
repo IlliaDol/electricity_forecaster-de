@@ -1,6 +1,6 @@
 # DE-LU day-ahead electricity price forecaster
 
-An automated daily forecast for German/Luxembourg (DE-LU) day-ahead electricity prices. Every day, fresh prices and day-ahead wind, solar and load forecasts are fetched from the free Energy-Charts API, checked, converted to ct/kWh (prices) and GW (forecasts), and used to produce:
+An automated forecast for German/Luxembourg (DE-LU) day-ahead electricity prices, refreshed every hour by GitHub Actions. It fetches prices and day-ahead wind, solar and load forecasts from the free Energy-Charts API, checks and converts them to ct/kWh (prices) and GW (forecasts), and produces:
 
 - a cheapest 3-hour window recommendation for tomorrow;
 - a gradient-boosted tree (GBDT) forecast chart for the forecast day, with its 95% band;
@@ -41,7 +41,7 @@ python -m pytest -q
 python forecast.py
 ```
 
-`README.md`, `forecast.png` and `forecast.json` are generated artifacts; edit `README.template.md` for prose changes. `docs/index.html` and `docs/prices.html` are live pages that read `README.md`/`forecast.png` and `forecast.json` from the repo. The dashboard's collapsible debug panel lets visitors test local what-if preferences (window length, avoided hours, price source, bias, band width, outlook confidence) beside read-only ground values; its inline preview has hour/day ticks and a hover readout for time and values, with legend entries for the orange-dashed repo window, green local window, and tweaked 95% band. Tweaks stay in the visitor's browser (`localStorage`) and never modify repo settings or `forecast.json`.
+`README.md`, `forecast.png` and `forecast.json` are generated artifacts; edit `README.template.md` for prose changes. `docs/index.html` and `docs/prices.html` are live pages that read `README.md`/`forecast.png` and `forecast.json` from the repo. The dashboard's collapsible debug panel lets visitors test local what-if preferences (window length, avoided hours, price source, bias, band width, outlook confidence) beside read-only ground values; its inline preview has hour/day ticks and a hover readout for time and values, with legend entries for the orange-dashed repo window, green local window, and tweaked 95% band. Tweaks stay in the visitor's browser (`localStorage`) and never modify repo settings or `forecast.json`. `docs/architecture.html` and `docs/file-map.html` summarize the design and runtime connections; `docs/project-map.html`, `docs/repo-map.html` and per-branch `docs/repo-map*.html` are generated interactive maps with balanced topological layout, click/search isolation of a file and its direct connections, a small drawing overlay (line, arrow, rectangle, circle; white/black; three widths) and reset. All live pages share a Berlin-time footer linking Summary, Project map, Repository map and GitHub.
 
 ## Data
 
@@ -55,8 +55,10 @@ Prices and day-ahead solar, wind and load forecasts come from the Energy-Charts 
 - `forecaster/recommend.py` — cheapest-window search and day-ahead-vs-forecast rule
 - `forecaster/chart.py`, `forecaster/report.py` — figure, README formatting and `forecast.json` snapshot
 - `forecaster/cli.py`, `forecast.py` — wiring and entry point
+- `tools/repo-map/` — vendored stdlib generators and shared template for the repository/project maps (balanced graph layout, drawing, search isolation, branch pages, health flags)
 - `docs/index.html`, `docs/prices.html` — live summary dashboard and interactive price graph (GitHub Pages)
-- `tests/` — offline test suite, including `test_gbdt.py`, `test_workflow.py` for the hourly schedule and push flow
+- `docs/architecture.html`, `docs/file-map.html`, `docs/project-map.html`, `docs/repo-map*.html` — architecture overview, hand-maintained runtime file map and generated interactive maps
+- `tests/` — offline test suite, including `test_gbdt.py`, `test_workflow.py` for the hourly schedule and push flow, and `test_repo_map_workflow.py` for map/page contracts
 - `docs/architecture.md` — design notes
 
 Core design and product decisions live in `docs/architecture.md`; implementation and the test suite were written with AI-agent assistance.
