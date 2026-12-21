@@ -178,6 +178,8 @@ def test_runtime_flow_overview_tracks_current_workflow_and_outputs():
     ):
         assert needle in file_map, needle
     assert file_map.count('<section class="card runtime-flow">') == 2
+    assert '<text x="285" y="384" class="edge-label" text-anchor="middle">Recommendation</text>' in file_map
+    assert '<text x="46" y="340" class="edge-label">Forecast</text>' in file_map
     architecture = (ROOT / "docs" / "architecture.html").read_text(encoding="utf-8")
     assert ".lede { font-size: 13.5px; color: var(--ink-muted); max-width: none; line-height: 1.55; }" in architecture
     project_map = (ROOT / "docs" / "project-map.html").read_text(encoding="utf-8")
