@@ -158,7 +158,7 @@ legend_html = legend_match.group(0)
 
 def fm_section(heading: str) -> str:
     heading_idx = fm_body.index(heading)
-    start = fm_body.rindex('<section class="card">', 0, heading_idx)
+    start = fm_body.rindex('<section class="card', 0, heading_idx)
     end = fm_body.index("</section>", heading_idx) + len("</section>")
     return fm_body[start:end]
 

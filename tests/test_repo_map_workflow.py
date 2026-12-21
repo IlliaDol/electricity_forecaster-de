@@ -166,6 +166,18 @@ def test_runtime_flow_overview_tracks_current_workflow_and_outputs():
         assert needle in file_map, needle
     for stale in ("guard: Berlin hour 18", "crons 0 16", "two UTC crons", "Daily price forecast"):
         assert stale not in file_map, stale
+    for needle in (
+        '<section class="card runtime-flow">',
+        ".runtime-flow h2 { font-size: 14.5px; }",
+        ".runtime-flow .note { font-size: 11.5px; }",
+        ".runtime-flow .panel h3 { font-size: 12px; }",
+        ".runtime-flow .row { font-size: 11px; }",
+        ".runtime-flow svg .node .title { font-size: 12px; }",
+        ".runtime-flow svg .node .sub { font-size: 9.6px; }",
+        ".runtime-flow svg .edge-label { font-size: 9px; }",
+    ):
+        assert needle in file_map, needle
+    assert file_map.count('<section class="card runtime-flow">') == 2
 
 
 def test_graph_template_uses_bigger_boxes_stage_and_typography():

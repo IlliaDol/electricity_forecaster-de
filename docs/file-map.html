@@ -37,7 +37,7 @@
     gap: 8px 14px;
     align-items: center;
     color: var(--muted-foreground);
-    font-size: 12px;
+    font-size: 11.2px;
   }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .dot {
@@ -211,6 +211,13 @@
   @media (max-width: 560px) {
     .folder-grid { grid-template-columns: 1fr; }
   }
+  .runtime-flow h2 { font-size: 14.5px; }
+  .runtime-flow .note { font-size: 11.5px; }
+  .runtime-flow .panel h3 { font-size: 12px; }
+  .runtime-flow .row { font-size: 11px; }
+  .runtime-flow svg .node .title { font-size: 12px; }
+  .runtime-flow svg .node .sub { font-size: 9.6px; }
+  .runtime-flow svg .edge-label { font-size: 9px; }
   footer.foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; color: var(--muted-foreground); font-size: 11.5px; }
   footer.foot .fine { margin: 0; color: var(--muted-foreground); font-size: 11.5px; }
   footer.foot nav { display: flex; gap: 14px; flex-wrap: wrap; }
@@ -278,7 +285,7 @@
     </div>
   </header>
 
-  <section class="card">
+  <section class="card runtime-flow">
     <h2>1 · Runtime flow — how one run moves through the repo</h2>
     <p class="note">Solid arrows are the main values passed during a run. Dashed arrows are settings/template inputs. <code>cli.py</code> orchestrates every step in order; the file cards below list all imports and files.</p>
     <div class="svg-wrap">
@@ -349,7 +356,7 @@
     <p class="note">Forecast workflow: hourly <code>0 * * * *</code> UTC + manual dispatch, serialized, commits changed <code>README.md</code> / <code>forecast.png</code> / <code>forecast.json</code> after <code>git pull --rebase</code>. Repository map workflow: push, <code>workflow_run</code> after successful Hourly price forecast runs, and manual dispatch; regenerates and commits changed maps, then deploys <code>docs/</code> on <code>main</code> when maps changed and <code>ENABLE_PAGES</code> is set. This Runtime flow diagram is maintained by hand in <code>docs/file-map.html</code>; the graph, file index, health and notes panels are generated from the repo on each map run, and this runtime flow is folded into <code>docs/project-map.html</code>.</p>
   </section>
 
-  <section class="card">
+  <section class="card runtime-flow">
     <h2>2 · Imports, tests and automation</h2>
     <p class="note">Who imports whom, what each test file reaches, and what the workflow runs.</p>
     <div class="panel-grid">
