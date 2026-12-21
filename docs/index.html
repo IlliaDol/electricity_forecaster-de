@@ -18,7 +18,6 @@
     --blue: #5b9bff;
     --amber: #f0b35e;
     --green: #4ade80;
-    --red: #ff6b6b;
     --sans: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
     --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
   }
@@ -27,14 +26,8 @@
   body { color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
   main { max-width: 880px; margin: 0 auto; padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 16px; }
   header.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-  .eyebrow { font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em; font-weight: 650; color: var(--muted); }
   h1 { margin: 6px 0 4px; font-size: clamp(26px, 4.4vw, 36px); line-height: 1.1; letter-spacing: -.025em; font-weight: 690; }
   .sub { margin: 0; color: var(--muted); max-width: 52ch; font-size: 13px; }
-  .status { display: inline-flex; align-items: center; gap: 6px; font: 600 11.5px/1 var(--sans); color: var(--muted); background: var(--btn); border: 1px solid var(--line); border-radius: 999px; padding: 6px 11px; cursor: pointer; white-space: nowrap; }
-  .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
-  .status[data-state="ok"]::before { background: var(--green); }
-  .status[data-state="error"]::before { background: var(--red); }
-  .status:hover { border-color: var(--blue); color: var(--ink); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
   .hero { display: flex; flex-direction: column; gap: 16px; }
   .hero-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -123,8 +116,6 @@
   .dbg-btn { appearance: none; background: var(--btn); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; font: 600 12px var(--sans); cursor: pointer; }
   .dbg-btn:hover { border-color: var(--blue); }
   .dbg-status { color: var(--muted); font-size: 12px; }
-  .dbg-more summary { cursor: pointer; color: var(--muted); font-size: 12px; }
-  .dbg-more pre { margin: 8px 0 0; background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 11.5px/1.45 var(--mono); color: var(--ink); overflow-x: auto; }
   @media (max-width: 600px) {
     .hero-grid { grid-template-columns: 1fr; gap: 14px; }
     .stats { grid-template-columns: repeat(2, 1fr); }
@@ -136,11 +127,9 @@
 <main>
   <header class="top">
     <div>
-      <div class="eyebrow">DE-LU day-ahead · live</div>
       <h1>Cheapest electricity window</h1>
       <p class="sub">The lowest-priced 3-hour stretch for the forecast day, from the latest hourly run.</p>
     </div>
-    <button id="status" class="status" type="button" title="Refresh now">loading</button>
   </header>
 
   <section class="card hero" aria-live="polite">
@@ -180,7 +169,7 @@
 
   <details class="card debug" id="debugPanel">
     <summary>
-      <span><h2>Debug panel</h2><span class="dbg-sub">tweak the model for your preferences — local only, repo settings unchanged</span></span>
+      <span><h2>Debug panel</h2><span class="dbg-sub">tweak the model for your preferences</span></span>
     </summary>
     <div class="dbg-body">
       <p class="dbg-status" id="dbgStatus">Loading forecast.json…</p>
@@ -256,17 +245,13 @@
         <button type="button" class="dbg-btn" id="dbgReset">Reset to ground</button>
         <span class="dbg-status">Local only — saved in this browser (localStorage). Repo settings and forecast.json are never changed.</span>
       </div>
-      <details class="dbg-more" id="dbgMore" hidden>
-        <summary>Local tweak values (JSON, never committed)</summary>
-        <pre id="dbgConfig"></pre>
-      </details>
     </div>
   </details>
 
   <footer class="foot">
     <span id="stamp" class="fine">—</span>
     <nav>
-      <a href="prices.html">Price graph &amp; outlook</a>
+      <a href="index.html">Summary</a>
       <a href="project-map.html">Project map</a>
       <a href="repo-map.html">Repository map</a>
       <a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>
@@ -300,7 +285,6 @@
   var chart = $("chart");
   var zoom = $("zoom");
   var zoomImg = $("zoomImg");
-  var status = $("status");
 
   var fmtTime = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
   var fmtDay = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "2-digit", month: "short" });
@@ -310,6 +294,15 @@
 
   function stampNow() {
     return new Date().toLocaleTimeString("en-GB", { hour12: false });
+  }
+
+  function formatUpdated(updated) {
+    var match = String(updated || "").match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+    return match ? match[1] + " " + match[2] + " (Berlin)" : "—";
+  }
+
+  function stampText(updated) {
+    return "Updated " + formatUpdated(updated) + " · checked " + stampNow();
   }
 
   function parseReadme(text) {
@@ -364,7 +357,7 @@
     $("sarima").textContent = data.sarima || "—";
     $("naive").textContent = data.naive || "—";
     $("folds").textContent = data.folds ? data.folds + " · " + data.evalHours + " h" : "—";
-    $("stamp").textContent = "Updated " + (data.updated || "—") + " · checked " + stampNow();
+    $("stamp").textContent = stampText(data.updated);
     chart.src = CHART_URL + (CHART_URL.indexOf("?") >= 0 ? "&" : "?") + "v=" + hashValue;
     if (zoom.open) zoomImg.src = chart.src;
   }
@@ -622,7 +615,7 @@
 
   function renderDebug() {
     var statusEl = $("dbgStatus");
-    var controls = $("dbgControls"), readout = $("dbgReadout"), preview = $("dbgPreview"), actions = $("dbgActions"), more = $("dbgMore");
+    var controls = $("dbgControls"), readout = $("dbgReadout"), preview = $("dbgPreview"), actions = $("dbgActions");
     if (!DBG || !DBG.data || !DBG.data.recommendation || !DBG.data.forecast || !DBG.data.forecast.length) {
       statusEl.hidden = false;
       statusEl.textContent = DBG === null ? "Debug data unavailable (forecast.json failed to load)." : "Loading forecast.json…";
@@ -630,7 +623,6 @@
       readout.hidden = true;
       preview.hidden = true;
       actions.hidden = true;
-      more.hidden = true;
       return;
     }
     var data = DBG.data;
@@ -707,28 +699,11 @@
 
     drawDebugChart(forecastRows, outlookRows, prefs, customWindow, groundMean);
 
-    $("dbgConfig").textContent = JSON.stringify({
-      storage: "localStorage:" + DBG_STORAGE_KEY,
-      hours: prefs.hours,
-      source: prefs.source,
-      avoid: prefs.avoid ? { from: hourLabel(prefs.avoidStart), to: hourLabel(prefs.avoidEnd) } : null,
-      biasCtPerKwh: Number(prefs.bias.toFixed(2)),
-      bandScale: Number(prefs.bandScale.toFixed(2)),
-      outlookDamp: Number(prefs.outlookDamp.toFixed(2)),
-      ground: {
-        hours: groundHours,
-        window: fmtTime.format(new Date(rec.start * 1000)) + "\u2013" + fmtTime.format(new Date(rec.end * 1000)),
-        avgCtPerKwh: Number(rec.avg_ct_kwh),
-        source: rec.source
-      }
-    }, null, 2);
-
     statusEl.hidden = true;
     controls.hidden = false;
     readout.hidden = false;
     preview.hidden = false;
     actions.hidden = false;
-    more.hidden = false;
   }
 
   function onDbgChange() {
@@ -777,7 +752,7 @@
           lastHash = h;
           render(data, h);
         } else {
-          $("stamp").textContent = "Updated " + (data.updated || "—") + " · checked " + stampNow();
+          $("stamp").textContent = stampText(data.updated);
         }
         if (dataText !== null) {
           var dh = hash(dataText);
@@ -799,18 +774,13 @@
           DBG = { data: null, groundWin: null };
           renderDebug();
         }
-        status.textContent = "live";
-        status.dataset.state = "ok";
       })
       .catch(function (err) {
-        status.textContent = "offline";
-        status.dataset.state = "error";
         if (!lastHash) $("sourceLine").textContent = "Could not load the latest README — retrying…";
         console.warn("refresh failed:", err);
       });
   }
 
-  status.addEventListener("click", refresh);
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) refresh();
   });

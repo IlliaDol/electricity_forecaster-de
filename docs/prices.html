@@ -19,7 +19,6 @@
     --amber: #f0b35e;
     --violet: #a78bfa;
     --green: #4ade80;
-    --red: #ff6b6b;
     --sans: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
     --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
   }
@@ -32,11 +31,6 @@
   .eyebrow { font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em; font-weight: 650; color: var(--muted); }
   h1 { margin: 6px 0 4px; font-size: clamp(26px, 4.4vw, 34px); line-height: 1.1; letter-spacing: -.025em; font-weight: 690; }
   .sub { margin: 0; color: var(--muted); max-width: 62ch; font-size: 13px; }
-  .status { display: inline-flex; align-items: center; gap: 6px; font: 600 11.5px/1 var(--sans); color: var(--muted); background: var(--btn); border: 1px solid var(--line); border-radius: 999px; padding: 6px 11px; cursor: pointer; white-space: nowrap; }
-  .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
-  .status[data-state="ok"]::before { background: var(--green); }
-  .status[data-state="error"]::before { background: var(--red); }
-  .status:hover { border-color: var(--blue); color: var(--ink); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
   .chart-card { display: flex; flex-direction: column; gap: 12px; }
   .chart-head { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
@@ -103,7 +97,6 @@
       <h1>Price graph</h1>
       <p class="sub">Published prices and the next day's GBDT forecast with its 95% band, plus a lower-confidence speculative 3-day outlook (violet dots, plain SARIMA mean only, separate per-day table). Drag to pan, scroll to zoom, double-click to fit.</p>
     </div>
-    <button id="status" class="status" type="button" title="Refresh now">loading</button>
   </header>
 
   <section class="card chart-card">
@@ -183,7 +176,7 @@
   var PLOT_W = W - L - R, PLOT_H = H - T - B;
 
   function $(id) { return document.getElementById(id); }
-  var svg = $("chart"), wrap = $("chartWrap"), tip = $("tooltip"), status = $("status");
+  var svg = $("chart"), wrap = $("chartWrap"), tip = $("tooltip");
 
   var fmtTime = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
   var fmtDate = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "2-digit", month: "short" });
@@ -550,18 +543,13 @@
         } else {
           $("stamp").textContent = "Updated " + isoLocal(DATA.updated_at) + " (Berlin) · checked " + stampNow();
         }
-        status.textContent = "live";
-        status.dataset.state = "ok";
       })
       .catch(function (err) {
-        status.textContent = "offline";
-        status.dataset.state = "error";
         if (!DATA) $("empty").textContent = "Could not load forecast.json — retrying…";
         console.warn("refresh failed:", err);
       });
   }
 
-  status.addEventListener("click", refresh);
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) refresh();
   });

@@ -165,3 +165,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] R2: debug preview fix pushed/deployed and verified live on Pages
   EVIDENCE: pushed 49b982e; Repository map run 50830500752 succeeded (map + deploy) and committed bot maps 1aced82 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): debug legend = "repo forecast + outlook (ground) | your tweak + 95% band | orange dashed = repo window (ground) | green = your window"; 16 hour ticks (00/06/12/18) and 4 day ticks (Tue 22 Dec–Fri 25 Dec); hover at chart center returned "Wed 23 Dec, 22:00 · speculative outlook · repo 17.45 → your 17.45" with guide line and 2 dots, then cleared on pointerleave; debug ground/default and bias/reset checks still pass; project-map graph box check still passes.
+
+- [x] S1: dashboard/price-page cleanup (status pill, debug JSON, short subtitle, live eyebrow, shared Berlin footer) passes CDP, tests and map regeneration
+  CHECK: "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\dashboard_cdp.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\prices_cdp.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && echo CLEANUP_LOCAL_PASSED
+  EXPECT: CLEANUP_LOCAL_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=87b5907115fc46b2bf58f5aaa6a9e60244497f823db3adda7c8dc7647302d1cb; exit=0; EXPECT=matched; output-sha256=9c79b1a4759703048177930d21aa2d107aac8976a11c0ca1c9eb90a8688c6b8c; output-bytes=8513; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] S2: cleanup pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pending
