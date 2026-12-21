@@ -291,5 +291,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: HERO_CHIPS_REMOVED_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=792b2f09e9e993a4fcf4d7d27b6ec62f8ec9ddf5ddc0884f6d1b1faae94c20a8; exit=0; EXPECT=matched; output-sha256=2670e060a5db66e8465639e114f711b43e74cad7251ab55c8fd46c6b06929e0b; output-bytes=7595; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] AH2: hero chips removal pushed/deployed by Repository map workflow and verified gone live on architecture + project map
-  EVIDENCE: pending
+- [x] AH2: hero chips removal pushed/deployed by Repository map workflow and verified gone live on architecture + project map
+  EVIDENCE: pushed 804e9ba; Repository map run 50858205971 succeeded (map + deploy) and committed bot maps afd711c (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): liveCopy.chipsRemoved=true (architecture and project-map HTML no longer contain Energy-Charts/15-min/GBDT primary/hourly cron/ct-kWh/source chips) and live projectMap.chipsGone=true (no .pm-chips element or chip text in browser DOM); all footer/font/graph/drawing/search/double-click/drag checks still pass. Local AH1 automatic evidence exit=0: 107 pytest tests pass, verify_repo_pages, pm_cdp_final, verify_local_footers and verify_graph_boxes pass.
