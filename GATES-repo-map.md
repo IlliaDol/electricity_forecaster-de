@@ -136,3 +136,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] O3: hourly workflow dispatched on GitHub commits outputs; its workflow_run refreshes/deploys maps and live pages verify
   EVIDENCE: pushed b634afd (Repository map push run 50825633517 succeeded, bot maps 2d589c7). Manual workflow_dispatch of "Hourly price forecast" (run 50825812514) succeeded in 1m21s: pytest, forecast.py and "Commit updated outputs" succeeded, committing aaeefda "chore: update hourly forecast" (README Updated 15:06→15:46 CET, forecast.json updated_at 2026-12-21T15:46+01:00, forecast.png 85,604→99,011 bytes). Its completion triggered Repository map via event workflow_run (run 50826112072), succeeded map 9s + deploy 12s, committing maps 8a59413. After pull, live https://illiadol.github.io/electricity_forecaster-de/project-map.html is byte-identical to raw main and local (230,459 bytes), payload meta.git.head aaeefda, and contains "Hourly price forecast", "0 * * * *" and "workflow_run" markers; raw forecast.json shows the 15:46 update. `gh workflow list` shows "Hourly price forecast" active (cron 0 * * * * UTC).
+
+- [x] P1: Runtime flow overview synced with current hourly forecast workflow, repo-map workflow_run, gbdt.py and forecast.json and pinned by tests; full suite and regenerated maps pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && echo RUNTIME_FLOW_SYNC_PASSED
+  EXPECT: RUNTIME_FLOW_SYNC_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=2367a1beae72e106164c513338f77494c24bd83f5a9e6cc6e168ebcf6123e04d; exit=0; EXPECT=matched; output-sha256=c9d6b72e32c72a3eb1324b6ca09ba8202a9f9e9eac15e50e6e456b7a32c345e2; output-bytes=1095; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] P2: runtime-flow sync pushed and deployed; live project-map Runtime flow shows current pipeline
+  EVIDENCE: pending

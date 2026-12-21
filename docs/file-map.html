@@ -262,7 +262,7 @@
   <header class="hero">
     <div class="eyebrow">Repository map · what connects to what</div>
     <h1>DE-LU electricity price forecaster</h1>
-    <p class="lede">One daily run is a pipeline of small files with one owner per step. The chart below traces the runtime flow; the panels and folder cards expand every import, test link, read/write edge and automation hook.</p>
+    <p class="lede">Each hourly run is a pipeline of small files with one owner per step. The chart below traces the runtime flow; the panels and folder cards expand every import, test link, read/write edge and automation hook. This overview is maintained by hand in <code>docs/file-map.html</code>; the graph, file index and health panels are regenerated from the repo on every map run.</p>
     <div class="legend" aria-label="Legend">
       <span><i class="dot input"></i>input / config</span>
       <span><i class="dot shell"></i>entry / shell</span>
@@ -277,7 +277,7 @@
     <h2>1 · Runtime flow — how one run moves through the repo</h2>
     <p class="note">Solid arrows are the main values passed during a run. Dashed arrows are settings/template inputs. <code>cli.py</code> orchestrates every step in order; the file cards below list all imports and files.</p>
     <div class="svg-wrap">
-      <svg viewBox="0 0 760 565" role="img" aria-label="Runtime flow from GitHub Actions workflow and forecast.py through cli, prices, model, recommend, chart, report, and outputs.">
+      <svg viewBox="0 0 760 600" role="img" aria-label="Runtime flow from the hourly GitHub Actions workflow and forecast.py through cli, prices, model, gbdt, recommend, chart, report, and outputs.">
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse" class="marker-muted"><path d="M0,0 L10,5 L0,10 z"/></marker>
           <marker id="arrow-data" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse" class="marker-data"><path d="M0,0 L10,5 L0,10 z"/></marker>
@@ -286,58 +286,62 @@
         </defs>
 
         <!-- top row: trigger -> entry -> shell + template -->
-        <g class="node shell"><rect x="10" y="8" width="170" height="56" rx="10"/><text x="20" y="29" class="title">daily_forecast.yml</text><text x="20" y="43" class="sub">GitHub Actions · hourly</text><text x="20" y="56" class="sub">cron 0 * * * * UTC · commit</text></g>
-        <g class="node shell"><rect x="195" y="8" width="170" height="56" rx="10"/><text x="205" y="29" class="title">forecast.py</text><text x="205" y="43" class="sub">entry point</text><text x="205" y="56" class="sub">calls cli.main()</text></g>
-        <g class="node shell"><rect x="380" y="8" width="170" height="56" rx="10"/><text x="390" y="29" class="title">cli.py</text><text x="390" y="43" class="sub">clock once · wires all</text><text x="390" y="56" class="sub">reads template · writes</text></g>
-        <g class="node input"><rect x="565" y="8" width="170" height="56" rx="10"/><text x="575" y="29" class="title">README.template.md</text><text x="575" y="43" class="sub">prose + 4 placeholders</text><text x="575" y="56" class="sub">read by cli.py</text></g>
-        <path class="edge" d="M180,36 L195,36"/>
-        <path class="edge" d="M365,36 L380,36"/>
-        <path class="edge config" d="M565,36 L550,36"/>
+        <g class="node shell"><rect x="10" y="8" width="200" height="56" rx="10"/><text x="20" y="29" class="title">daily_forecast.yml</text><text x="20" y="43" class="sub">GitHub Actions · hourly</text><text x="20" y="56" class="sub">cron 0 * * * * UTC · commit</text></g>
+        <g class="node shell"><rect x="230" y="8" width="160" height="56" rx="10"/><text x="240" y="29" class="title">forecast.py</text><text x="240" y="43" class="sub">entry point</text><text x="240" y="56" class="sub">calls cli.main()</text></g>
+        <g class="node shell"><rect x="410" y="8" width="160" height="56" rx="10"/><text x="420" y="29" class="title">cli.py</text><text x="420" y="43" class="sub">clock once · wires all</text><text x="420" y="56" class="sub">reads template · writes</text></g>
+        <g class="node input"><rect x="590" y="8" width="160" height="56" rx="10"/><text x="600" y="29" class="title">README.template.md</text><text x="600" y="43" class="sub">prose + 4 placeholders</text><text x="600" y="56" class="sub">read by cli.py</text></g>
+        <path class="edge" d="M210,36 L230,36"/>
+        <path class="edge" d="M390,36 L410,36"/>
+        <path class="edge config" d="M590,36 L570,36"/>
 
         <!-- row 2: inputs and prices -->
-        <g class="node input"><rect x="10" y="92" width="210" height="64" rx="10"/><text x="20" y="114" class="title">Energy-Charts API</text><text x="20" y="128" class="sub">public HTTP API · no key</text><text x="20" y="141" class="sub">/price + /public_power_forecast</text></g>
-        <g class="node core"><rect x="275" y="90" width="210" height="68" rx="10"/><text x="285" y="111" class="title">prices.py</text><text x="285" y="126" class="sub">fetch · retry · gaps ≤3h · ct/kWh, GW</text><text x="285" y="140" class="sub">Berlin hour axis · complete days</text></g>
-        <g class="node input"><rect x="540" y="92" width="210" height="64" rx="10"/><text x="550" y="114" class="title">config.py</text><text x="550" y="128" class="sub">Settings (frozen dataclass)</text><text x="550" y="141" class="sub">DEFAULT_SETTINGS · no logic</text></g>
-        <path class="edge data" d="M220,122 L275,122"/>
-        <text x="247" y="114" class="edge-label" text-anchor="middle">JSON</text>
-        <path class="edge config" d="M540,122 L485,122"/>
-        <text x="512" y="114" class="edge-label" text-anchor="middle">Settings</text>
-        <path class="edge config" d="M548,92 L548,74 L535,74 L535,64"/>
+        <g class="node input"><rect x="10" y="96" width="210" height="64" rx="10"/><text x="20" y="118" class="title">Energy-Charts API</text><text x="20" y="132" class="sub">public HTTP API · no key</text><text x="20" y="145" class="sub">/price + /public_power_forecast</text></g>
+        <g class="node core"><rect x="260" y="94" width="220" height="68" rx="10"/><text x="270" y="116" class="title">prices.py</text><text x="270" y="130" class="sub">fetch · retry · gaps ≤3h · ct/kWh, GW</text><text x="270" y="144" class="sub">Berlin hour axis · complete days</text></g>
+        <g class="node input"><rect x="540" y="96" width="210" height="64" rx="10"/><text x="550" y="118" class="title">config.py</text><text x="550" y="132" class="sub">Settings (frozen dataclass)</text><text x="550" y="145" class="sub">DEFAULT_SETTINGS · no logic</text></g>
+        <path class="edge data" d="M220,128 L260,128"/>
+        <text x="240" y="120" class="edge-label" text-anchor="middle">JSON</text>
+        <path class="edge config" d="M540,128 L480,128"/>
+        <text x="510" y="120" class="edge-label" text-anchor="middle">Settings</text>
+        <path class="edge config" d="M640,96 L640,80 L520,80 L520,64"/>
 
-        <!-- model -->
-        <g class="node core"><rect x="275" y="184" width="210" height="66" rx="10"/><text x="285" y="206" class="title">model.py</text><text x="285" y="221" class="sub">naive/SARIMAX · GBDT</text><text x="285" y="235" class="sub">CQR band · backtest</text></g>
-        <path class="edge data" d="M380,158 L380,184"/>
-        <text x="390" y="176" class="edge-label">clean Series</text>
+        <!-- models: primary GBDT + SARIMAX baseline/fallback -->
+        <g class="node core"><rect x="70" y="196" width="220" height="70" rx="10"/><text x="80" y="218" class="title">gbdt.py</text><text x="80" y="233" class="sub">GBDT primary + CQR band</text><text x="80" y="247" class="sub">price context · fundamentals · backtest</text></g>
+        <g class="node core"><rect x="330" y="196" width="200" height="70" rx="10"/><text x="340" y="218" class="title">model.py</text><text x="340" y="233" class="sub">SARIMAX baseline · band</text><text x="340" y="247" class="sub">60-day window · backtest</text></g>
+        <path class="edge data" d="M300,162 L300,180 L180,180 L180,196"/>
+        <text x="196" y="176" class="edge-label">clean Series + features</text>
+        <path class="edge data" d="M430,162 L430,196"/>
+        <text x="438" y="184" class="edge-label">clean Series</text>
 
         <!-- recommend -->
-        <g class="node core"><rect x="275" y="278" width="210" height="58" rx="10"/><text x="285" y="300" class="title">recommend.py</text><text x="285" y="315" class="sub">cheapest 3h window · source rule</text><text x="285" y="328" class="sub">day-ahead vs forecast</text></g>
-        <path class="edge data" d="M380,250 L380,278"/>
-        <text x="390" y="269" class="edge-label">Forecast</text>
+        <g class="node core"><rect x="300" y="310" width="200" height="58" rx="10"/><text x="310" y="332" class="title">recommend.py</text><text x="310" y="347" class="sub">cheapest 3h window · source rule</text><text x="310" y="360" class="sub">day-ahead vs forecast</text></g>
+        <path class="edge data" d="M160,266 L160,288 L360,288 L360,310"/>
+        <text x="170" y="284" class="edge-label">Forecast (GBDT)</text>
+        <path class="edge data" d="M430,266 L430,310"/>
+        <text x="438" y="284" class="edge-label">fallback Forecast</text>
 
         <!-- chart and report -->
-        <g class="node presentation"><rect x="110" y="382" width="250" height="68" rx="10"/><text x="120" y="404" class="title">chart.py</text><text x="120" y="419" class="sub">last 48h · forecast band · outcome</text><text x="120" y="433" class="sub">shaded recommended window · no saving</text></g>
-        <g class="node presentation"><rect x="400" y="382" width="250" height="68" rx="10"/><text x="410" y="404" class="title">report.py</text><text x="410" y="419" class="sub">recommendation line · RMSE table</text><text x="410" y="433" class="sub">fills README · forecast.json</text></g>
-
-        <!-- recommend -> chart and report -->
-        <path class="edge data" d="M380,336 L380,362 L235,362 L235,382"/>
-        <path class="edge data" d="M380,336 L380,362 L525,362 L525,382"/>
-        <text x="392" y="356" class="edge-label">Recommendation</text>
-
-        <!-- model -> chart and report (side routes) -->
-        <path class="edge data" d="M275,216 L80,216 L80,412 L110,412"/>
-        <text x="100" y="208" class="edge-label">Forecast</text>
-        <path class="edge data" d="M485,216 L690,216 L690,412 L650,412"/>
-        <text x="500" y="208" class="edge-label">BacktestResult</text>
+        <g class="node presentation"><rect x="80" y="414" width="260" height="68" rx="10"/><text x="90" y="436" class="title">chart.py</text><text x="90" y="451" class="sub">last 48h · forecast band · outcome</text><text x="90" y="465" class="sub">shaded recommended window · no saving</text></g>
+        <g class="node presentation"><rect x="420" y="414" width="260" height="68" rx="10"/><text x="430" y="436" class="title">report.py</text><text x="430" y="451" class="sub">recommendation line · RMSE table</text><text x="430" y="465" class="sub">fills README + forecast.json</text></g>
+        <path class="edge data" d="M360,368 L360,390 L210,390 L210,414"/>
+        <text x="372" y="384" class="edge-label">Recommendation</text>
+        <path class="edge data" d="M440,368 L440,390 L550,390 L550,414"/>
+        <path class="edge data" d="M70,231 L40,231 L40,448 L80,448"/>
+        <text x="46" y="224" class="edge-label">Forecast</text>
+        <path class="edge data" d="M530,231 L700,231 L700,448 L680,448"/>
+        <text x="560" y="224" class="edge-label">BacktestResult</text>
 
         <!-- generated outputs -->
-        <g class="node output"><rect x="110" y="500" width="250" height="48" rx="10"/><text x="120" y="521" class="title">forecast.png</text><text x="120" y="538" class="sub">generated figure · saved by cli</text></g>
-        <g class="node output"><rect x="400" y="500" width="250" height="48" rx="10"/><text x="410" y="521" class="title">README.md</text><text x="410" y="538" class="sub">filled template · saved by cli</text></g>
-        <path class="edge output" d="M235,450 L235,500"/>
-        <text x="245" y="478" class="edge-label">saved by cli</text>
-        <path class="edge output" d="M525,450 L525,500"/>
-        <text x="535" y="478" class="edge-label">saved by cli</text>
+        <g class="node output"><rect x="40" y="516" width="220" height="48" rx="10"/><text x="50" y="538" class="title">forecast.png</text><text x="50" y="553" class="sub">generated figure · saved by cli</text></g>
+        <g class="node output"><rect x="280" y="516" width="190" height="48" rx="10"/><text x="290" y="538" class="title">README.md</text><text x="290" y="553" class="sub">filled template · saved by cli</text></g>
+        <g class="node output"><rect x="490" y="516" width="230" height="48" rx="10"/><text x="500" y="538" class="title">forecast.json</text><text x="500" y="553" class="sub">history · forecast · outlook · backtest</text></g>
+        <path class="edge output" d="M210,482 L210,516"/>
+        <text x="220" y="503" class="edge-label">saved by cli</text>
+        <path class="edge output" d="M500,482 L500,500 L375,500 L375,516"/>
+        <path class="edge output" d="M605,482 L605,516"/>
+        <text x="615" y="503" class="edge-label">saved by cli</text>
       </svg>
     </div>
+    <p class="note">Forecast workflow: hourly <code>0 * * * *</code> UTC + manual dispatch, serialized, commits changed <code>README.md</code> / <code>forecast.png</code> / <code>forecast.json</code> after <code>git pull --rebase</code>. Repository map workflow: push, <code>workflow_run</code> after successful Hourly price forecast runs, and manual dispatch; regenerates and commits changed maps, then deploys <code>docs/</code> on <code>main</code> when maps changed and <code>ENABLE_PAGES</code> is set. This Runtime flow diagram is maintained by hand in <code>docs/file-map.html</code>; the graph, file index and health panels are generated from the repo on each map run.</p>
   </section>
 
   <section class="card">
@@ -365,15 +369,17 @@
         <div class="row"><code>test_chart.py</code><span class="arrow">→</span><code>chart</code>, <code>model</code>, <code>recommend</code></div>
         <div class="row"><code>test_cli.py</code><span class="arrow">→</span><code>cli</code>, <code>model</code>, <code>prices</code>, <code>forecast.py</code></div>
         <div class="row"><code>test_workflow.py</code><span class="arrow">→</span><code>.github/workflows/daily_forecast.yml</code></div>
+        <div class="row"><code>test_repo_map_workflow.py</code><span class="arrow">→</span><code>repo-map.yml</code>, <code>tools/repo-map/</code>, <code>docs/index.html</code></div>
       </div>
       <div class="panel">
         <h3>Workflow → repo</h3>
-        <div class="row"><code>daily_forecast.yml</code><span class="arrow">→</span>hourly cron + tests + forecast → commit</div>
-        <div class="row"><span class="arrow">→</span>installs <code>requirements.txt</code></div>
-        <div class="row"><span class="arrow">→</span>runs <code>pytest</code> (all <code>tests/</code>)</div>
+        <div class="row"><code>daily_forecast.yml</code><span class="arrow">→</span>hourly cron <code>0 * * * *</code> UTC + manual dispatch (serialized)</div>
+        <div class="row"><span class="arrow">→</span>installs <code>requirements.txt</code>, runs <code>pytest</code></div>
         <div class="row"><span class="arrow">→</span>runs <code>forecast.py</code> (all core modules)</div>
-        <div class="row"><span class="arrow">→</span>commits changed <code>README.md</code> + <code>forecast.png</code> + <code>forecast.json</code></div>
-        <div class="row"><span class="arrow">→</span>cron <code>0 * * * *</code> UTC + dispatch · commits changed outputs</div>
+        <div class="row"><span class="arrow">→</span>commits changed <code>README.md</code> + <code>forecast.png</code> + <code>forecast.json</code> (<code>pull --rebase</code> → push)</div>
+        <div class="row"><code>repo-map.yml</code><span class="arrow">→</span>push / <code>workflow_run</code> after Hourly price forecast / dispatch</div>
+        <div class="row"><span class="arrow">→</span>regenerates <code>docs/repo-map*.html</code> + <code>docs/project-map.html</code>; commits changed maps</div>
+        <div class="row"><span class="arrow">→</span>deploys <code>docs/</code> on <code>main</code> when maps changed and <code>ENABLE_PAGES</code> is set</div>
       </div>
     </div>
   </section>
@@ -422,7 +428,12 @@
         </div>
         <div class="file">
           <div class="file-name">GATES.md</div>
-          <p>Completion-gate ledger for the v1.1 follow-up: 6 runnable checks (pytest slices, full suite, live run) and 2 manual evidence gates, all met. Not part of the runtime.</p>
+          <p>Completion-gate ledger for the v1.1 follow-up. Not part of the runtime.</p>
+          <div class="chips"><span class="chip">tooling only</span><span class="chip">checked by → gate-check.mjs</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">GATES-repo-map.md</div>
+          <p>Completion-gate ledger for maps, dashboard/debug panel, round-2 model, hourly workflow and workflow_run map refresh; all gates met. Not part of the runtime.</p>
           <div class="chips"><span class="chip">tooling only</span><span class="chip">checked by → gate-check.mjs</span></div>
         </div>
       </div>
@@ -523,14 +534,24 @@
           <p>Pins the hourly UTC cron, serialized commit-and-rebase flow and removal of the old Berlin-hour-18 guard.</p>
           <div class="chips"><span class="chip conn test">tests → .github/workflows/daily_forecast.yml</span></div>
         </div>
+        <div class="file">
+          <div class="file-name">test_repo_map_workflow.py</div>
+          <p>Pins push / workflow_run / dispatch triggers, success gate, branch checkout, vendored tools, changed-maps output, Pages deploy and runtime-flow sync.</p>
+          <div class="chips"><span class="chip conn test">tests → repo-map.yml, tools/repo-map/, docs/</span></div>
+        </div>
       </div>
 
       <div class="folder">
         <h3>.github/workflows/</h3>
         <div class="file">
           <div class="file-name">daily_forecast.yml</div>
-          <p>Hourly cloud caller: cron 0 * * * * UTC + manual dispatch → install deps → pytest → forecast.py → commit changed outputs (rebased before push).</p>
+          <p>Hourly cloud caller (“Hourly price forecast”): cron 0 * * * * UTC + manual dispatch → install deps → pytest → forecast.py → commit changed outputs (rebased before push).</p>
           <div class="chips"><span class="chip">uses → requirements.txt</span><span class="chip">runs → tests/</span><span class="chip">runs → forecast.py</span><span class="chip conn out">commits → README.md, forecast.png, forecast.json</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">repo-map.yml</div>
+          <p>Runs on push, workflow_run after successful Hourly price forecast runs, and manual dispatch: regenerates repo/project maps, commits changed maps, deploys docs/ on main when changed and ENABLE_PAGES is set.</p>
+          <div class="chips"><span class="chip">runs → tools/repo-map/*</span><span class="chip conn out">commits → docs/repo-map*.html, docs/project-map.html</span><span class="chip conn out">deploys → docs/</span></div>
         </div>
       </div>
 
@@ -550,6 +571,16 @@
           <div class="file-name">file-map.html</div>
           <p>This visual: runtime flow, imports, tests, workflow and every file connection.</p>
           <div class="chips"><span class="chip">reference only</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">index.html</div>
+          <p>Live dashboard: README summary, backtest tiles, forecast chart zoom and a collapsible browser-local debug panel fed by forecast.json.</p>
+          <div class="chips"><span class="chip conn">reads → raw README.md, forecast.png, forecast.json</span><span class="chip">deployed by → repo-map.yml</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">prices.html</div>
+          <p>Interactive price graph: published-hourly history, GBDT forecast with 95% band, cheapest window, 3-day speculative outlook line and lower-confidence per-day table.</p>
+          <div class="chips"><span class="chip conn">reads → raw forecast.json</span><span class="chip">deployed by → repo-map.yml</span></div>
         </div>
         <div class="file">
           <div class="file-name">repo-map.html</div>
