@@ -486,8 +486,8 @@
   function layoutKey() {
     var title = (DATA.meta && DATA.meta.title) || "repo";
     return BRANCHES
-      ? "repo-map-layout:v3:" + title + ":" + activeBranch
-      : "repo-map-layout:v3:" + title;
+      ? "repo-map-layout:v4:" + title + ":" + activeBranch
+      : "repo-map-layout:v4:" + title;
   }
   function loadSavedPositions() {
     try { savedPositions = JSON.parse(localStorage.getItem(layoutKey()) || "{}") || {}; }
@@ -514,6 +514,12 @@
   }
 
   function edgePath(a, b) {
+    if (Math.abs(a.y - b.y) < 1) {
+      var ay = a.y + a.h / 2;
+      var ax = b.x >= a.x ? a.x + a.w : a.x;
+      var bx = b.x >= a.x ? b.x : b.x + b.w;
+      return "M" + ax + "," + ay + " L" + bx + "," + ay;
+    }
     var x1 = a.x + a.w / 2, y1 = a.y + a.h;
     var x2 = b.x + b.w / 2, y2 = b.y;
     var mid = (y1 + y2) / 2;
@@ -584,20 +590,48 @@
       });
     }
 
-    var widest = rows.reduce(function (max, row) { return Math.max(max, row.length); }, 1);
-    var perRow = Math.max(3, Math.ceil(Math.sqrt(ids.length * 1.6)));
-    var visual = [];
-    rows.forEach(function (row) {
-      for (var start = 0; start < row.length; start += perRow) {
-        visual.push(row.slice(start, start + perRow));
+    // Flatten the dependency order into one topological sequence, then wrap it
+    // into balanced rows sized to the stage. This keeps chains flowing forward
+    // without stranding their last nodes in a sparse single-column tail.
+    var ordered = [];
+    rows.forEach(function (row) { ordered.push.apply(ordered, row); });
+
+    function chooseColumns(count) {
+      if (count <= 1) return 1;
+      var rect = stage.getBoundingClientRect();
+      var sw = rect.width > 100 ? rect.width : 1200;
+      var sh = rect.height > 100 ? rect.height : 725;
+      var bestCols = 1, bestScore = -1;
+      for (var cols = 1; cols <= count; cols++) {
+        var rowCount = Math.ceil(count / cols);
+        var viewW = cols * W + Math.max(0, cols - 1) * GX + 52;
+        var viewH = rowCount * H + Math.max(0, rowCount - 1) * GY + 52;
+        var scale = Math.min(sw / viewW, sh / viewH);
+        var slots = rowCount * cols;
+        var score = scale * (1 - 0.03 * (slots - count) / slots);
+        if (score > bestScore + 1e-9) { bestScore = score; bestCols = cols; }
       }
-    });
-    widest = visual.reduce(function (max, row) { return Math.max(max, row.length); }, 1);
+      return bestCols;
+    }
+
+    var cols = chooseColumns(ordered.length);
+    var rowCount = Math.max(1, Math.ceil(ordered.length / cols));
+    var base = Math.floor(ordered.length / rowCount);
+    var extra = ordered.length % rowCount;
+    var visual = [];
+    var cursor = 0;
+    for (var r = 0; r < rowCount; r++) {
+      var size = base + (r < extra ? 1 : 0);
+      if (size > 0) visual.push(ordered.slice(cursor, cursor + size));
+      cursor += size;
+    }
+    var widest = visual.reduce(function (max, row) { return Math.max(max, row.length); }, 1);
+    var totalWidth = widest * W + Math.max(0, widest - 1) * GX;
 
     var positions = new Map();
     visual.forEach(function (row, d) {
       var width = row.length * W + Math.max(0, row.length - 1) * GX;
-      var startX = (widest * (W + GX) - width) / 2;
+      var startX = (totalWidth - width) / 2;
       row.forEach(function (id, i) {
         positions.set(id, { x: startX + i * (W + GX), y: d * (H + GY), w: W, h: H });
       });

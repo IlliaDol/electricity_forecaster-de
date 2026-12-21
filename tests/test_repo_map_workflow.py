@@ -160,8 +160,24 @@ def test_graph_template_uses_bigger_boxes_stage_and_typography():
     assert 'sub.setAttribute("y", 46);' in template
     assert 'extra.setAttribute("y", 66);' in template
     assert "cut(node.label, 20)" in template
-    assert "repo-map-layout:v3:" in template
+    assert "repo-map-layout:v4:" in template
+    assert "repo-map-layout:v3:" not in template
     assert "repo-map-layout:v2:" not in template
+
+
+def test_graph_layout_uses_stage_aware_balanced_rows_and_straight_same_row_edges():
+    template = (TOOLS / "template.html").read_text(encoding="utf-8")
+
+    assert "function chooseColumns(count)" in template
+    assert "var sw = rect.width > 100 ? rect.width : 1200;" in template
+    assert "var sh = rect.height > 100 ? rect.height : 725;" in template
+    assert "ordered.push.apply(ordered, row);" in template
+    assert "var rowCount = Math.max(1, Math.ceil(ordered.length / cols));" in template
+    assert "var base = Math.floor(ordered.length / rowCount);" in template
+    assert "var extra = ordered.length % rowCount;" in template
+    assert "var size = base + (r < extra ? 1 : 0);" in template
+    assert "perRow" not in template
+    assert "if (Math.abs(a.y - b.y) < 1) {" in template
 
 
 def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():

@@ -19,7 +19,7 @@
     "forecaster/cli.py": "The only file that reads the clock and writes outputs; picks the forecast day, runs GBDT with conformal band + SARIMAX fallback, and builds the 3-day speculative outlook.",
     "forecast.py": "Three-line entry point that calls cli.main().",
     "tools/repo-map/repo_map.py": "Vendored repo-map generator (stdlib only) run by the Repository map workflow.",
-    "tools/repo-map/template.html": "Page shell for the generated repo-map.html: larger 220x84 graph boxes in a 620-860px responsive stage, with 17px titles and 13.4px subtitles, plus a drawing toolbar (select, line, arrow, rect, circle; white/black; thin/medium/thick) over the graph; reset clears drawings and moved boxes.",
+    "tools/repo-map/template.html": "Page shell for the generated repo-map.html: larger 220x84 graph boxes in a 620-860px responsive stage, with 17px titles and 13.4px subtitles, a stage-aware balanced topological row-wrap layout with straight same-row links, and a drawing toolbar (select, line, arrow, rect, circle; white/black; thin/medium/thick); reset clears drawings and moved boxes.",
     "tools/repo-map/build_project_map.py": "Vendored builder that combines the three visuals into docs/project-map.html.",
     "tests/test_prices.py": "The original contract suite; start here to see how the data, retry, gap and renewables rules are pinned.",
     "tests/test_model.py": "SARIMAX invariants, exog alignment, 60-day training window and no-leakage backtest.",

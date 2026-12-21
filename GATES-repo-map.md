@@ -189,3 +189,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] U2: graph drawing overlay pushed/deployed by Repository map workflow and verified live on Pages
   EVIDENCE: pushed b857395; Repository map run 50837009554 succeeded (map + deploy) and committed bot maps fd1ecd2 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): live project-map has drawbar tools ["select","line","arrow","rect","circle"], drew a line (shapes=1) and reset cleared it (afterReset=0), reset title "Reset moved boxes and clear drawings"; graph boxes 154.67×59.05 px. Local U1 automatic evidence exit=0: pm_cdp_final confirms line/arrow/rect/circle, white/black, widths 4/8/2, no pan while drawing, reset clears all 4 shapes; repo-map also has drawbar/drawLayer; 101 pytest tests pass.
+
+- [x] V1: graph layout strategy wraps the topological sequence into stage-aware balanced rows for repo/branch graphs and synthetic long-chain/star graphs; same-row edges route straight
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_layout_generic.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo BALANCED_GRAPH_LAYOUT_PASSED
+  EXPECT: BALANCED_GRAPH_LAYOUT_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=006d928f36ad8c83a9bb9e2c110b2da0daf70bd6715c16886f3fed75a195db60; exit=0; EXPECT=matched; output-sha256=4687dd8b489c559cf469ad73294dd4194085142be7fe1cb63fd0aaf4ecac6553; output-bytes=5405; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] V2: balanced graph layout pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pending
