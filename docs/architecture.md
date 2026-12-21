@@ -69,8 +69,8 @@ design overview, `docs/file-map.html` is the hand-maintained runtime/connection 
 pages share a Berlin-time `Updated … · checked …` footer linking Summary, Project map, Repository
 map and GitHub. The generated graph uses a stage-aware balanced topological row-wrap layout with
 straight same-row links; clicking a box or searching a file isolates it with its direct connections;
-a small drawing toolbar (white/black; line, arrow, rectangle, circle; three widths) sketches over
-the graph, and Reset clears drawings plus moved boxes.
+a bottom-left Draw button opens a compact drawing toolbar (white/black; freehand, line, arrow,
+rectangle, circle; three widths) over the graph, and Reset clears drawings plus moved boxes.
 
 What a later explorer (REPL or notebook) can do without touching files: import the package, fetch
 one price series and/or the day-ahead features, ask the same pieces for a forecast, a cheapest

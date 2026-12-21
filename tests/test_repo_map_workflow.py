@@ -196,8 +196,11 @@ def test_graph_search_isolates_hit_with_direct_neighbours_and_edges():
 def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():
     template = (TOOLS / "template.html").read_text(encoding="utf-8")
 
-    assert '<div class="drawbar" id="drawbar"' in template
-    for tool in ("select", "line", "arrow", "rect", "circle"):
+    assert '<div class="drawdock" id="drawdock">' in template
+    assert '<button id="drawToggle" type="button" aria-expanded="false" aria-controls="drawbar"' in template
+    assert '<div class="drawbar" id="drawbar" role="toolbar" aria-label="Drawing tools" hidden>' in template
+    assert ".drawdock { position: absolute; left: 8px; bottom: 8px;" in template
+    for tool in ("select", "free", "line", "arrow", "rect", "circle"):
         assert f'data-tool="{tool}"' in template
     assert 'data-color="#ffffff"' in template and 'data-color="#000000"' in template
     for width in ("2", "4", "8"):
@@ -208,6 +211,12 @@ def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():
     assert 'drawLayer.setAttribute("pointer-events", "none")' in template
     assert "drawings = [];" in template
     assert "event.stopImmediatePropagation();" in template
+    assert "var drawPanelOpen = false;" in template
+    assert 'drawBar.hidden = !drawPanelOpen;' in template
+    assert "if (!drawPanelOpen) drawTool = null;" in template
+    assert "function drawPointsAttr(points)" in template
+    assert 'shape.tool === "free"' in template
+    assert 'document.createElementNS(NS, "polyline")' in template
 
 
 def test_live_pages_copy_reflects_current_hourly_full_map_site():

@@ -213,3 +213,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] X2: all updated pages pushed/deployed by Repository map workflow and live copy verified across the site
   EVIDENCE: pushed 38081e2; Repository map run 50842687159 succeeded (map + deploy) and committed bot maps fa0287b (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): liveCopy archUpdated=true, fileMapUpdated=true (44 file cards, tools/repo-map, balanced layout copy), projectMapUpdated=true, repoMapUpdated=true; dashboard, prices, debug/search/drawing, geometry and live layoutRows [5,5,5,5,4,4] pass. Local X1 automatic evidence exit=0: 104 pytest tests pass; repo-map 28 nodes/51 edges; maps regenerated.
+
+- [x] Y1: Draw dock is bottom-left matching zoom, a single Draw button opens tools to its right, Free tool draws freehand polyline, reset clears drawings; local checks pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo DRAW_DOCK_FREEHAND_PASSED
+  EXPECT: DRAW_DOCK_FREEHAND_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=f6e7cf0198ac92788d56f90fe7e098cffe824169e12b12d3eadc68619d23748c; exit=0; EXPECT=matched; output-sha256=931091e10bb918b641d5dcc156134fbb2803cb3cf514b6e4385842d2df2098aa; output-bytes=5119; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] Y2: Draw dock + freehand drawing pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pending

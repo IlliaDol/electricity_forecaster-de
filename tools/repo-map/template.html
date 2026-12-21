@@ -72,17 +72,29 @@
   .toggles { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
   .toggles label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); cursor: pointer; }
   .toggles input { accent-color: var(--chart-1); }
-  .drawbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
-  .draw-label { font: 650 10.5px var(--font-sans, ui-sans-serif, sans-serif); text-transform: uppercase; letter-spacing: .07em; color: var(--muted-foreground); margin-right: 2px; }
+  .drawdock { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: flex-end; gap: 4px; max-width: calc(100% - 16px); z-index: 2; }
+  .drawdock > button {
+    height: 26px; padding: 0 9px; border-radius: 6px; cursor: pointer;
+    background: var(--card); color: var(--foreground); border: 1px solid var(--border);
+    font: 650 11.5px/1 var(--font-sans, ui-sans-serif, sans-serif);
+  }
+  .drawdock > button:hover, .drawdock > button.on { border-color: var(--chart-1); }
+  .drawdock > button.on { background: var(--secondary); }
+  .drawbar {
+    display: flex; flex-wrap: wrap; gap: 3px; align-items: center; padding: 2px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .25);
+  }
+  .drawbar[hidden] { display: none; }
   .drawbar button {
     appearance: none; display: inline-flex; align-items: center; gap: 5px;
-    background: var(--card); color: var(--muted-foreground); border: 1px solid var(--border);
-    border-radius: 6px; padding: 4px 8px; font: 600 11.5px/1.2 var(--font-sans, ui-sans-serif, sans-serif); cursor: pointer;
+    height: 22px; background: transparent; color: var(--muted-foreground); border: 1px solid transparent;
+    border-radius: 5px; padding: 0 6px; font: 600 11px/1 var(--font-sans, ui-sans-serif, sans-serif); cursor: pointer;
   }
   .drawbar button:hover { border-color: var(--chart-1); color: var(--foreground); }
   .drawbar button.on { border-color: var(--chart-1); color: var(--foreground); background: var(--secondary); }
-  .drawbar .draw-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
-  .draw-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--border); }
+  .drawbar .draw-sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
+  .draw-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; border: 1px solid var(--border); }
   .draw-swatch.white { background: #fff; }
   .draw-swatch.black { background: #000; }
   .stage.draw-mode svg, .stage.draw-mode .node { cursor: crosshair; }
@@ -230,26 +242,29 @@
     <section id="tab-graph">
       <div class="card">
         <h2>How the code connects</h2>
-        <p class="note" id="graph-note">Boxes are files. Arrows are parsed imports, test imports, file writes, file reads and CI steps. Click a box or search for a file to isolate it with its direct connections, drag a box to move it, drag the background to pan, scroll to zoom. Choose a drawing tool to sketch lines, arrows, rectangles and circles; ↺ clears drawings and resets moved boxes.</p>
+        <p class="note" id="graph-note">Boxes are files. Arrows are parsed imports, test imports, file writes, file reads and CI steps. Click a box or search for a file to isolate it with its direct connections, drag a box to move it, drag the background to pan, scroll to zoom. Choose Draw (bottom-left) for freehand, lines, arrows, rectangles and circles; ↺ clears drawings and resets moved boxes.</p>
         <div class="toggles" id="toggles"></div>
-        <div class="drawbar" id="drawbar" role="toolbar" aria-label="Drawing tools">
-          <span class="draw-label">Draw</span>
-          <button type="button" data-tool="select" class="on" aria-pressed="true">Select</button>
-          <button type="button" data-tool="line" aria-pressed="false">Line</button>
-          <button type="button" data-tool="arrow" aria-pressed="false">Arrow</button>
-          <button type="button" data-tool="rect" aria-pressed="false" title="Rectangle">Rect</button>
-          <button type="button" data-tool="circle" aria-pressed="false">Circle</button>
-          <span class="draw-sep"></span>
-          <button type="button" data-color="#ffffff" class="on" aria-pressed="true"><i class="draw-swatch white"></i>White</button>
-          <button type="button" data-color="#000000" aria-pressed="false"><i class="draw-swatch black"></i>Black</button>
-          <span class="draw-sep"></span>
-          <button type="button" data-width="2" aria-pressed="false">Thin</button>
-          <button type="button" data-width="4" class="on" aria-pressed="true">Medium</button>
-          <button type="button" data-width="8" aria-pressed="false">Thick</button>
-        </div>
         <div class="graph-wrap">
           <div class="stage" id="stage">
             <svg id="svg" role="img" aria-label="Dependency graph of repository files"></svg>
+            <div class="drawdock" id="drawdock">
+              <button id="drawToggle" type="button" aria-expanded="false" aria-controls="drawbar" title="Open drawing tools">Draw</button>
+              <div class="drawbar" id="drawbar" role="toolbar" aria-label="Drawing tools" hidden>
+                <button type="button" data-tool="select" class="on" aria-pressed="true">Select</button>
+                <button type="button" data-tool="free" aria-pressed="false" title="Freehand">Free</button>
+                <button type="button" data-tool="line" aria-pressed="false">Line</button>
+                <button type="button" data-tool="arrow" aria-pressed="false">Arrow</button>
+                <button type="button" data-tool="rect" aria-pressed="false" title="Rectangle">Rect</button>
+                <button type="button" data-tool="circle" aria-pressed="false">Circle</button>
+                <span class="draw-sep"></span>
+                <button type="button" data-color="#ffffff" class="on" aria-pressed="true"><i class="draw-swatch white"></i>White</button>
+                <button type="button" data-color="#000000" aria-pressed="false"><i class="draw-swatch black"></i>Black</button>
+                <span class="draw-sep"></span>
+                <button type="button" data-width="2" aria-pressed="false">Thin</button>
+                <button type="button" data-width="4" class="on" aria-pressed="true">Medium</button>
+                <button type="button" data-width="8" aria-pressed="false">Thick</button>
+              </div>
+            </div>
             <div class="zoom">
               <button id="zin" title="Zoom in">+</button>
               <button id="zout" title="Zoom out">−</button>
@@ -475,6 +490,7 @@
   var view = { x: 0, y: 0, w: 900, h: 600 };
   var layout = null;
   var drawTool = null;
+  var drawPanelOpen = false;
   var drawColor = "#ffffff";
   var drawWidth = 4;
   var drawings = [];
@@ -942,17 +958,25 @@
 
   /* drawing over the graph */
   var drawBar = document.getElementById("drawbar");
+  var drawToggle = document.getElementById("drawToggle");
 
   function syncDrawBar() {
-    if (!drawBar) return;
-    Array.prototype.forEach.call(drawBar.querySelectorAll("button"), function (button) {
-      var active = false;
-      if (button.dataset.tool) active = button.dataset.tool === "select" ? drawTool === null : button.dataset.tool === drawTool;
-      else if (button.dataset.color) active = button.dataset.color === drawColor;
-      else if (button.dataset.width) active = Number(button.dataset.width) === drawWidth;
-      button.classList.toggle("on", active);
-      button.setAttribute("aria-pressed", active ? "true" : "false");
-    });
+    if (drawBar) {
+      drawBar.hidden = !drawPanelOpen;
+      Array.prototype.forEach.call(drawBar.querySelectorAll("button"), function (button) {
+        var active = false;
+        if (button.dataset.tool) active = button.dataset.tool === "select" ? drawTool === null : button.dataset.tool === drawTool;
+        else if (button.dataset.color) active = button.dataset.color === drawColor;
+        else if (button.dataset.width) active = Number(button.dataset.width) === drawWidth;
+        button.classList.toggle("on", active);
+        button.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    }
+    if (drawToggle) {
+      drawToggle.classList.toggle("on", drawPanelOpen);
+      drawToggle.setAttribute("aria-expanded", drawPanelOpen ? "true" : "false");
+      drawToggle.title = drawPanelOpen ? "Close drawing tools" : "Open drawing tools";
+    }
     stage.classList.toggle("draw-mode", drawTool !== null);
   }
 
@@ -962,6 +986,10 @@
       x: view.x + (event.clientX - rect.left) / rect.width * view.w,
       y: view.y + (event.clientY - rect.top) / rect.height * view.h
     };
+  }
+
+  function drawPointsAttr(points) {
+    return points.map(function (p) { return p.x.toFixed(1) + "," + p.y.toFixed(1); }).join(" ");
   }
 
   function shapeElement(shape) {
@@ -978,6 +1006,12 @@
       el.setAttribute("stroke-linecap", "round");
       el.setAttribute("stroke-linejoin", "round");
       return el;
+    }
+    if (shape.tool === "free") {
+      var poly = document.createElementNS(NS, "polyline");
+      poly.setAttribute("points", drawPointsAttr(shape.points));
+      g.appendChild(stroke(poly));
+      return g;
     }
     var x1 = shape.x1, y1 = shape.y1, x2 = shape.x2, y2 = shape.y2;
     if (shape.tool === "line" || shape.tool === "arrow") {
@@ -1045,9 +1079,15 @@
     event.stopImmediatePropagation();
     event.preventDefault();
     var point = svgPoint(event);
+    var shape;
+    if (drawTool === "free") {
+      shape = { tool: "free", color: drawColor, width: drawWidth, points: [point] };
+    } else {
+      shape = { tool: drawTool, color: drawColor, width: drawWidth, x1: point.x, y1: point.y, x2: point.x, y2: point.y };
+    }
     drawing = {
       startX: event.clientX, startY: event.clientY,
-      shape: { tool: drawTool, color: drawColor, width: drawWidth, x1: point.x, y1: point.y, x2: point.x, y2: point.y },
+      shape: shape,
       preview: null
     };
     updateDrawPreview();
@@ -1058,6 +1098,15 @@
     if (!drawing) return;
     event.stopImmediatePropagation();
     var point = svgPoint(event);
+    if (drawing.shape.tool === "free") {
+      var pts = drawing.shape.points;
+      var last = pts[pts.length - 1];
+      if (Math.abs(last.x - point.x) + Math.abs(last.y - point.y) > 0.5) pts.push(point);
+      var poly = drawing.preview && drawing.preview.querySelector("polyline");
+      if (poly) poly.setAttribute("points", drawPointsAttr(pts));
+      else updateDrawPreview();
+      return;
+    }
     drawing.shape.x2 = point.x;
     drawing.shape.y2 = point.y;
     updateDrawPreview();
@@ -1087,6 +1136,13 @@
     event.stopImmediatePropagation();
     finishDraw(event, false);
   }, true);
+  if (drawToggle) {
+    drawToggle.addEventListener("click", function () {
+      drawPanelOpen = !drawPanelOpen;
+      if (!drawPanelOpen) drawTool = null;
+      syncDrawBar();
+    });
+  }
   if (drawBar) {
     Array.prototype.forEach.call(drawBar.querySelectorAll("button"), function (button) {
       button.addEventListener("click", function () {
@@ -1096,8 +1152,8 @@
         syncDrawBar();
       });
     });
-    syncDrawBar();
   }
+  syncDrawBar();
 
   /* ------------------------------------------------------------ sidebars */
   function renderSidePanels() {
