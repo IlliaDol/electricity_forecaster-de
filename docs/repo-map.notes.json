@@ -27,7 +27,8 @@
     "tests/test_repo_map_workflow.py": "Pins the Repository map workflow: all-branch triggers, vendored tools and the commit-back step.",
     ".github/workflows/repo-map.yml": "On every push, regenerates the repo maps and commits changed HTML back to the branch.",
     "GATES.md": "Completion-gate ledger for the v1.1 follow-up: 6 runnable checks (pytest, live run) and 2 manual evidence gates, all met.",
-    "GATES-repo-map.md": "Completion-gate ledger for the multi-branch views and the map workflow."
+    "GATES-repo-map.md": "Completion-gate ledger for the multi-branch views and the map workflow.",
+    "docs/index.html": "Live dashboard for readers: parses README.md and shows forecast.png, auto-refreshing every 60 s and on focus."
   },
   "sections": [
     {
@@ -40,7 +41,7 @@
     },
     {
       "heading": "Maps stay current",
-      "body": "The Repository map workflow (.github/workflows/repo-map.yml) runs on every push and manual dispatch: it fetches all branches, runs the vendored tools/repo-map/repo_map.py with --branches and tools/repo-map/build_project_map.py, and commits changed docs/repo-map*.html and docs/project-map.html back to the branch. Commits made with the workflow token do not re-trigger the workflow, and pushes that touch only those generated pages are ignored. On main the same workflow then deploys docs/ to GitHub Pages when the repository variable ENABLE_PAGES is 'true' (needs Pages enabled for the repo: public repo or a paid plan), so the site (docs/index.html redirects to project-map.html) refreshes after every change."
+      "body": "The Repository map workflow (.github/workflows/repo-map.yml) runs on every push and manual dispatch: it fetches all branches, runs the vendored tools/repo-map/repo_map.py with --branches and tools/repo-map/build_project_map.py, and commits changed docs/repo-map*.html and docs/project-map.html back to the branch. On main it also deploys docs/ to GitHub Pages. The site root (docs/index.html) is a small live dashboard for readers: it fetches the generated README.md and forecast.png from the public repository, renders the cheapest 3-hour window, the chart and the backtest, and re-checks every 60 seconds (and on focus) so a new daily forecast appears without reloading."
     },
     {
       "heading": "Keep it honest",

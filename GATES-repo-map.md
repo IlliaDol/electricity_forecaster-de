@@ -42,3 +42,16 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] I2: changes committed and pushed; Repository map workflow runs on main; Pages state known
   EVIDENCE: pushed a59c22f (workflow deploy job gated on vars.ENABLE_PAGES); Repository map run 50798219666 succeeded - map job regenerated and committed maps a8bc91f, deploy job skipped (ENABLE_PAGES unset); gh api POST pages returned 422 "current plan does not support GitHub Pages for this repository" (private repo, free plan; Pages 404). Deploy activates after the repo is made public or the plan supports Pages, Pages Source is set to GitHub Actions, and the repository variable ENABLE_PAGES=true is added.
+
+- [x] J1: live dashboard markup and workflow pins pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest tests/test_repo_map_workflow.py -q && echo LIVE_DASHBOARD_TESTS_PASSED
+  EXPECT: LIVE_DASHBOARD_TESTS_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=d7f9d6dd0497af7f5d9ed8c3eb2b27657294c9175caef776ef4bcbf5c0e9c140; exit=0; EXPECT=matched; output-sha256=63ca26155acc95b8e1de0afb6b0cbb6aee2adc941c801ccc03e21d412d359558; output-bytes=129; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] J2: dashboard renders README data, auto-updates on change, handles offline and chart zoom
+  CHECK: "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\dashboard_cdp.mjs" && echo DASHBOARD_CDP_PASSED
+  EXPECT: DASHBOARD_CDP_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=aaf11287c4046784b0920d9f2d26ce1affeb054cf7db9b6afbd0dabb660bd47a; exit=0; EXPECT=matched; output-sha256=b88b5c95b27aa3cb443faf0696bb96b46ddd3d9ff83c7b77feb7865a1d97805d; output-bytes=578; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] J3: dashboard pushed and live at the Pages root reading the current README/forecast
+  EVIDENCE: pending

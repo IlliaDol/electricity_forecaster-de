@@ -3,14 +3,267 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="0; url=project-map.html">
-<title>DE-LU electricity price forecaster — project map</title>
+<title>Cheapest electricity window — DE-LU</title>
+<meta name="description" content="The cheapest 3-hour day-ahead electricity window for the forecast day, updated automatically from the daily forecast.">
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0a0f18; color: #e6edf6; font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
-  a { color: #5b9bff; }
+  :root {
+    color-scheme: dark;
+    --bg: #0a0f18;
+    --card: #101827;
+    --btn: #182235;
+    --code: #0d1524;
+    --line: #243149;
+    --ink: #e6edf6;
+    --muted: #93a4bc;
+    --blue: #5b9bff;
+    --amber: #f0b35e;
+    --green: #4ade80;
+    --red: #ff6b6b;
+    --sans: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); }
+  body { color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  main { max-width: 880px; margin: 0 auto; padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 16px; }
+  header.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .eyebrow { font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em; font-weight: 650; color: var(--muted); }
+  h1 { margin: 6px 0 4px; font-size: clamp(26px, 4.4vw, 36px); line-height: 1.1; letter-spacing: -.025em; font-weight: 690; }
+  .sub { margin: 0; color: var(--muted); max-width: 52ch; font-size: 13px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font: 600 11.5px/1 var(--sans); color: var(--muted); background: var(--btn); border: 1px solid var(--line); border-radius: 999px; padding: 6px 11px; cursor: pointer; white-space: nowrap; }
+  .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .status[data-state="ok"]::before { background: var(--green); }
+  .status[data-state="error"]::before { background: var(--red); }
+  .status:hover { border-color: var(--blue); color: var(--ink); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .hero { display: flex; flex-direction: column; gap: 16px; }
+  .hero-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .day { font: 600 13px var(--mono); color: var(--muted); letter-spacing: .02em; }
+  .badge { font: 650 11px var(--sans); text-transform: uppercase; letter-spacing: .06em; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .badge[data-kind="forecast"] { color: var(--amber); border-color: #59441f; background: #1d170d; }
+  .badge[data-kind="published"] { color: var(--green); border-color: #1f4d33; background: #0f2018; }
+  .hero-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .metric { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; font-weight: 650; color: var(--muted); }
+  .value { font: 640 clamp(30px, 6vw, 54px)/1.05 var(--mono); letter-spacing: -.03em; color: var(--ink); }
+  .value small { font: 500 14px var(--sans); letter-spacing: 0; color: var(--muted); margin-left: 4px; }
+  .fine { margin: 0; color: var(--muted); font-size: 12px; }
+  .hero .fine { font-size: 12.5px; }
+  .chart-card { display: flex; flex-direction: column; gap: 12px; }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+  figure { margin: 0; }
+  .chart-wrap { min-height: 220px; display: grid; place-items: center; border-radius: 9px; background: var(--code); }
+  .chart-wrap img { display: block; width: 100%; height: auto; border-radius: 9px; cursor: zoom-in; }
+  .chart-wrap img:not([src]) { display: none; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .stat strong { font: 640 22px/1.1 var(--mono); letter-spacing: -.02em; }
+  .stat small { color: var(--muted); font-size: 11px; }
+  footer.foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; padding-top: 4px; }
+  nav { display: flex; gap: 14px; flex-wrap: wrap; }
+  a { color: var(--blue); text-decoration: none; font-size: 12.5px; }
+  a:hover { text-decoration: underline; }
+  dialog { border: 0; padding: 0; background: transparent; max-width: none; max-height: none; }
+  dialog::backdrop { background: rgba(4, 8, 14, .82); }
+  #zoomImg { display: block; max-width: 94vw; max-height: 92vh; border-radius: 10px; cursor: zoom-out; }
+  @media (max-width: 600px) {
+    .hero-grid { grid-template-columns: 1fr; gap: 14px; }
+    .stats { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
-<p>Opening the <a href="project-map.html">project map</a>…</p>
+<main>
+  <header class="top">
+    <div>
+      <div class="eyebrow">DE-LU day-ahead · live</div>
+      <h1>Cheapest electricity window</h1>
+      <p class="sub">The lowest-priced 3-hour stretch for the forecast day, from the latest daily run.</p>
+    </div>
+    <button id="status" class="status" type="button" title="Refresh now">loading</button>
+  </header>
+
+  <section class="card hero" aria-live="polite">
+    <div class="hero-head">
+      <span id="day" class="day">—</span>
+      <span id="sourceBadge" class="badge">—</span>
+    </div>
+    <div class="hero-grid">
+      <div class="metric">
+        <span class="label">Cheapest 3-hour window</span>
+        <span id="window" class="value">—</span>
+      </div>
+      <div class="metric">
+        <span class="label">Average price</span>
+        <span class="value"><span id="avg">—</span><small>ct/kWh</small></span>
+      </div>
+    </div>
+    <p id="sourceLine" class="fine">Waiting for the latest README…</p>
+  </section>
+
+  <section class="card chart-card">
+    <div class="card-head">
+      <h2>Forecast chart</h2>
+      <span class="fine">click to enlarge</span>
+    </div>
+    <figure class="chart-wrap">
+      <img id="chart" alt="SARIMA forecast with 95% band and recommended 3-hour window" tabindex="0" role="button" aria-label="Enlarge forecast chart">
+    </figure>
+  </section>
+
+  <section class="stats" aria-label="Backtest">
+    <div class="stat"><span class="label">SARIMA RMSE</span><strong id="sarima">—</strong><small>ct/kWh · lower is better</small></div>
+    <div class="stat"><span class="label">Naive baseline</span><strong id="naive">—</strong><small>ct/kWh · repeat yesterday</small></div>
+    <div class="stat"><span class="label">Backtest</span><strong id="folds">—</strong><small>folds · evaluated hours</small></div>
+  </section>
+
+  <footer class="foot">
+    <span id="stamp" class="fine">—</span>
+    <nav>
+      <a href="project-map.html">Project map</a>
+      <a href="repo-map.html">Repository map</a>
+      <a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>
+    </nav>
+  </footer>
+</main>
+
+<dialog id="zoom" aria-label="Forecast chart">
+  <img id="zoomImg" alt="">
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+
+  var REPO = "IlliaDol/electricity_forecaster-de";
+  var RAW = "https://raw.githubusercontent.com/" + REPO + "/main/";
+  var params = new URLSearchParams(location.search);
+  var README_URL = params.get("readme") || RAW + "README.md";
+  var CHART_URL = params.get("chart") || RAW + "forecast.png";
+  var POLL_MS = 60000;
+
+  function $(id) { return document.getElementById(id); }
+  var lastHash = null;
+  var chart = $("chart");
+  var zoom = $("zoom");
+  var zoomImg = $("zoomImg");
+  var status = $("status");
+
+  function stampNow() {
+    return new Date().toLocaleTimeString("en-GB", { hour12: false });
+  }
+
+  function parseReadme(text) {
+    var rec = text.match(/(\d{4}-\d{2}-\d{2}): cheapest (\d+)-hour window (\d{2}:\d{2})\s*[–-]\s*(\d{2}:\d{2}), average ([\d.]+) ct\/kWh \(([^)]+)\)/);
+    if (!rec) return null;
+    var updated = text.match(/\*\*Updated:\*\*\s*([^\n]+)/);
+    var forecastDay = text.match(/## Forecast day:\s*(\d{4}-\d{2}-\d{2})/);
+    var backtest = text.match(/Backtest over (\d+) folds \((\d+) evaluated hours\)/);
+    var scores = {};
+    var match;
+    var re = /\|\s*(naive|SARIMA)\s*\|\s*([\d.]+)\s*\|/g;
+    while ((match = re.exec(text))) scores[match[1]] = match[2];
+    return {
+      day: rec[1],
+      hours: rec[2],
+      start: rec[3],
+      end: rec[4],
+      avg: rec[5],
+      source: rec[6].trim(),
+      updated: updated ? updated[1].trim() : null,
+      forecastDay: forecastDay ? forecastDay[1] : null,
+      folds: backtest ? backtest[1] : null,
+      evalHours: backtest ? backtest[2] : null,
+      naive: scores.naive || null,
+      sarima: scores.SARIMA || null
+    };
+  }
+
+  function hash(text) {
+    var h = 0;
+    for (var i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+    return h.toString(16);
+  }
+
+  function isPublished(source) {
+    return /published/i.test(source);
+  }
+
+  function render(data, hashValue) {
+    var published = isPublished(data.source);
+    $("day").textContent = data.day;
+    $("window").textContent = data.start + "–" + data.end;
+    $("avg").textContent = data.avg;
+    $("sourceBadge").textContent = published ? "published prices" : "forecast";
+    $("sourceBadge").dataset.kind = published ? "published" : "forecast";
+    $("sourceLine").textContent =
+      "For " + data.day +
+      (data.forecastDay && data.forecastDay !== data.day ? " · forecast day " + data.forecastDay : "") +
+      " · " + (published ? "published day-ahead prices" : "SARIMA forecast");
+    $("sarima").textContent = data.sarima || "—";
+    $("naive").textContent = data.naive || "—";
+    $("folds").textContent = data.folds ? data.folds + " · " + data.evalHours + " h" : "—";
+    $("stamp").textContent = "Updated " + (data.updated || "—") + " · checked " + stampNow();
+    chart.src = CHART_URL + (CHART_URL.indexOf("?") >= 0 ? "&" : "?") + "v=" + hashValue;
+    if (zoom.open) zoomImg.src = chart.src;
+  }
+
+  function refresh() {
+    var url = README_URL + (README_URL.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
+    return fetch(url, { cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.text();
+      })
+      .then(function (text) {
+        var data = parseReadme(text);
+        if (!data) throw new Error("README format not recognised");
+        var h = hash(text);
+        if (h !== lastHash) {
+          lastHash = h;
+          render(data, h);
+        } else {
+          $("stamp").textContent = "Updated " + (data.updated || "—") + " · checked " + stampNow();
+        }
+        status.textContent = "live";
+        status.dataset.state = "ok";
+      })
+      .catch(function (err) {
+        status.textContent = "offline";
+        status.dataset.state = "error";
+        if (!lastHash) $("sourceLine").textContent = "Could not load the latest README — retrying…";
+        console.warn("refresh failed:", err);
+      });
+  }
+
+  status.addEventListener("click", refresh);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) refresh();
+  });
+  window.addEventListener("focus", refresh);
+  setInterval(refresh, POLL_MS);
+
+  function openZoom() {
+    if (!chart.getAttribute("src")) return;
+    zoomImg.src = chart.src;
+    zoomImg.alt = chart.alt;
+    if (typeof zoom.showModal === "function") zoom.showModal();
+    else zoom.setAttribute("open", "");
+  }
+  chart.addEventListener("click", openZoom);
+  chart.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openZoom();
+    }
+  });
+  zoom.addEventListener("click", function (event) {
+    if (event.target === zoom || event.target === zoomImg) zoom.close();
+  });
+
+  refresh();
+})();
+</script>
 </body>
 </html>
