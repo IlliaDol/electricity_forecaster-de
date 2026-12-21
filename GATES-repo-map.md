@@ -285,3 +285,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] AG2: full-width intro paragraph pushed/deployed by Repository map workflow and verified live on architecture + project map
   EVIDENCE: pushed d2a542d; Repository map run 50857322451 succeeded (map + deploy) and committed bot maps 1f88188 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): liveFooters.architecture.html lede width=1367px parentWidth=1367px maxWidth="none"; liveFooters.project-map.html lede width=1220px parentWidth=1220px maxWidth="none"; all footer/font/graph/drawing/search/double-click/drag checks still pass. Local AG1 automatic evidence exit=0: pm_cdp_final asserts full-width .pm-lede, verify_repo_pages/verify_local_footers/verify_graph_boxes and 107 pytest tests pass.
+
+- [x] AH1: six architecture/project-map hero chips (Energy-Charts API, 15-min, GBDT primary, hourly cron, ct/kWh, source line) removed; local checks pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_local_footers.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo HERO_CHIPS_REMOVED_PASSED
+  EXPECT: HERO_CHIPS_REMOVED_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=792b2f09e9e993a4fcf4d7d27b6ec62f8ec9ddf5ddc0884f6d1b1faae94c20a8; exit=0; EXPECT=matched; output-sha256=2670e060a5db66e8465639e114f711b43e74cad7251ab55c8fd46c6b06929e0b; output-bytes=7595; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] AH2: hero chips removal pushed/deployed by Repository map workflow and verified gone live on architecture + project map
+  EVIDENCE: pending

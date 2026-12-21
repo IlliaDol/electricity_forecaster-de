@@ -77,16 +77,6 @@
     font-weight: 680;
   }
   .lede { font-size: 13.5px; color: var(--ink-muted); max-width: none; line-height: 1.55; }
-  .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
-  .chip {
-    font-size: 11px;
-    color: var(--ink-muted);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 3px 10px;
-    background: var(--tint);
-    white-space: nowrap;
-  }
 
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 9px; }
   .stat {
@@ -475,14 +465,6 @@
     <div class="eyebrow">Architecture visual · dark mode · v1.2 + round-2 + live maps implemented</div>
     <h1>DE-LU electricity price forecaster</h1>
     <p class="lede">On an hourly schedule, unattended, free live day-ahead prices and wind/solar/load forecasts become the cheapest 3-hour window for tomorrow, a GBDT forecast with a conformal-calibrated 95&nbsp;% band (SARIMAX fallback), a lower-confidence speculative 3-day outlook, and a 14-fold backtest against naive and SARIMAX baselines — committed back to GitHub as <code>README.md</code>, <code>forecast.png</code> and <code>forecast.json</code>. The same artifacts feed the live GitHub Pages dashboard, interactive price graph, architecture/file maps and generated repository/project maps. No manual data, no API key, no notebook required to run.</p>
-    <div class="chips">
-      <span class="chip">Energy-Charts API · no key</span>
-      <span class="chip">15-min → hourly · Europe/Berlin</span>
-      <span class="chip">GBDT primary · SARIMAX (0,1,1)(0,1,1,24) fallback</span>
-      <span class="chip">hourly cron <span class="mono">0 * * * *</span> UTC · workflow_run maps</span>
-      <span class="chip">ct/kWh · 3-year history · 14-fold backtest · 3-day outlook</span>
-      <span class="chip">source: <span class="mono">docs/architecture.md</span> · v1.2 + round-2 + live maps implemented</span>
-    </div>
   </header>
 
   <div class="stats">

@@ -302,6 +302,17 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
     assert "Every hour, unattended" in arch_md
     assert "<h2>The hourly run</h2>" in arch_html
     assert "v1.2 + round-2 + live maps implemented" in arch_html
+    project_map = (ROOT / "docs" / "project-map.html").read_text(encoding="utf-8")
+    for text in (arch_html, project_map):
+        for gone in (
+            "Energy-Charts API · no key",
+            "15-min → hourly · Europe/Berlin",
+            "GBDT primary · SARIMAX (0,1,1)(0,1,1,24) fallback",
+            'hourly cron <span class="mono">0 * * * *</span> UTC · workflow_run maps',
+            "ct/kWh · 3-year history · 14-fold backtest · 3-day outlook",
+            'source: <span class="mono">docs/architecture.md</span> · v1.2 + round-2 + live maps implemented',
+        ):
+            assert gone not in text, gone
 
     cards = re.findall(r'<div class="file-name">(.*?)</div>', file_map)
     assert len(cards) == 44 and len(set(cards)) == 44
