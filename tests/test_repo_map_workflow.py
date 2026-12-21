@@ -234,6 +234,10 @@ def test_graph_layout_uses_three_zone_columns_badges_and_shortcuts():
     assert "b.minY -= 64;" in template
     assert r'var titles = { test: "Tests", code: "Code \u00b7 read top to bottom", file: "Files \u00b7 read and written" };' in template
     assert "function addColumnTitles()" in template
+    assert "var spans = {};" in template
+    assert "spans[zone].min = Math.min(spans[zone].min, p.x); spans[zone].max = Math.max(spans[zone].max, p.x + p.w);" in template
+    assert 'svgEl("text", { "class": "zone-label", x: (span.min + span.max) / 2, y: layout.bounds.minY + 30 }, svg).textContent = titles[zone];' in template
+    assert ".zone-label { fill: #8fa8c2; font-family: var(--font-mono, ui-monospace, monospace); font-size: 17px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; pointer-events: none; text-anchor: middle; }" in template
     assert "function addTestBadge(group, position, id)" in template
     assert 'svgEl("rect", { "class": "badge", x: position.w - 84, y: position.h - 9, width: 76, height: 18, rx: 9 }, group);' in template
     assert "if (!count) return;" in template

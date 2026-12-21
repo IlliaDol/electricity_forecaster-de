@@ -166,7 +166,7 @@
   .node.hit rect { stroke-width: 2.5; }
   .node.sel rect { stroke-width: 3; }
   .node.sel .label { fill: #fff; }
-  .zone-label { fill: #5c728a; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; pointer-events: none; }
+  .zone-label { fill: #8fa8c2; font-family: var(--font-mono, ui-monospace, monospace); font-size: 17px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; pointer-events: none; text-anchor: middle; }
   .zone-tick { stroke: #2b3d54; stroke-width: 1; pointer-events: none; }
   .edge { fill: none; stroke-width: 1.4; opacity: .78; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: opacity .13s ease; }
   .edge-test { stroke-dasharray: 4 3; stroke-width: 1.2; opacity: .56; }
@@ -1224,13 +1224,15 @@
 
   function addColumnTitles() {
     var titles = { test: "Tests", code: "Code \u00b7 read top to bottom", file: "Files \u00b7 read and written" };
-    var left = {};
+    var spans = {};
     layout.positions.forEach(function (p, id) {
       var zone = layout.zone.get(id) === "ci" ? "code" : layout.zone.get(id);
-      left[zone] = zone in left ? Math.min(left[zone], p.x) : p.x;
+      if (!spans[zone]) spans[zone] = { min: p.x, max: p.x + p.w };
+      else { spans[zone].min = Math.min(spans[zone].min, p.x); spans[zone].max = Math.max(spans[zone].max, p.x + p.w); }
     });
-    Object.keys(left).forEach(function (zone) {
-      svgEl("text", { "class": "zone-label", x: left[zone], y: layout.bounds.minY + 30 }, svg).textContent = titles[zone];
+    Object.keys(spans).forEach(function (zone) {
+      var span = spans[zone];
+      svgEl("text", { "class": "zone-label", x: (span.min + span.max) / 2, y: layout.bounds.minY + 30 }, svg).textContent = titles[zone];
     });
   }
 
