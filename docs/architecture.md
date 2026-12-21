@@ -288,7 +288,8 @@ change.
 - **Maps and graph UI are generated/client-side.** `tools/repo-map/repo_map.py --branches` and
   `tools/repo-map/build_project_map.py` regenerate `docs/repo-map*.html` and
   `docs/project-map.html`; the shared template lays the graph out in stage-aware balanced rows,
-  routes same-row edges straight, isolates a box and its direct connections on click/search, and
+  routes same-row edges straight, isolates a box and its direct connections on click, double-click or
+  search, fits the view on a background double-click, and
   keeps drawings in a browser overlay cleared by Reset. None of these tools touch forecast data.
 - **No leakage.** Every evaluation trains only on data strictly before its target day; the live
   forecast trains only through the day before the forecast day. Wind/solar/load features are
@@ -519,7 +520,7 @@ Remaining risks:
 ## Implementation status and next step
 
 V1.2 plus round-2 model/outlook/calibration, the hourly workflow, live page cleanup, balanced graph
-layout, graph drawing/search and generated maps are implemented and deployed: **106 offline tests
+layout, graph drawing/search and generated maps are implemented and deployed: **107 offline tests
 pass** with `python -m pytest -q`, a live `python forecast.py` run generates `README.md`,
 `forecast.png` and `forecast.json` from live Energy-Charts data, and the Repository map workflow
 publishes `docs/` to GitHub Pages on `main`.

@@ -257,11 +257,12 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
     assert "Refreshes from forecast.json automatically." in prices
 
     for text in (arch_md, arch_html):
-        assert "106 offline tests" in text
+        assert "107 offline tests" in text
         assert "tools/repo-map/" in text
         assert "project-map.html" in text
+        assert "double-click" in text
         assert "99 tests" not in text and "99 offline tests" not in text
-        assert "103 offline tests" not in text
+        assert "103 offline tests" not in text and "106 offline tests" not in text
         assert "drafted in review-first" not in text.lower() and "owner review pending" not in text.lower()
     assert "Every hour, unattended" in arch_md
     assert "<h2>The hourly run</h2>" in arch_html
@@ -278,7 +279,7 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
     for text in (readme_template, readme):
         assert "refreshed every hour" in text
         assert "tools/repo-map/" in text and "docs/project-map.html" in text
-        assert "click/search isolation" in text
+        assert "click/double-click/search isolation" in text
 
 
 def test_graph_drag_suppresses_text_selection():
@@ -289,6 +290,18 @@ def test_graph_drag_suppresses_text_selection():
     assert 'group.addEventListener("pointerdown"' in template
     assert 'svg.addEventListener("pointerdown"' in template
     assert "event.preventDefault();" in template
+
+
+def test_graph_double_click_isolates_box_and_fits_background():
+    template = (TOOLS / "template.html").read_text(encoding="utf-8")
+
+    assert 'group.addEventListener("dblclick"' in template
+    assert 'svg.addEventListener("dblclick"' in template
+    assert "if (event.detail > 1) return;" in template
+    assert "if (!nodeDrag.moved && Math.abs(event.clientX - nodeDrag.startX) + Math.abs(event.clientY - nodeDrag.startY) > 3) {" in template
+    assert "nodeDrag.moved = true;\n        try { svg.setPointerCapture(event.pointerId); } catch (err) {}" in template
+    assert "if (drawTool !== null || drawing) return;" in template
+    assert "double-click the background to fit" in template
 
 
 def test_vendored_tools_are_self_contained():

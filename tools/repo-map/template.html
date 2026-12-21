@@ -249,7 +249,7 @@
     <section id="tab-graph">
       <div class="card">
         <h2>How the code connects</h2>
-        <p class="note" id="graph-note">Boxes are files. Arrows are parsed imports, test imports, file writes, file reads and CI steps. Click a box or search for a file to isolate it with its direct connections, drag a box to move it, drag the background to pan, scroll to zoom. Choose Draw (bottom-left) for freehand, lines, arrows, rectangles, circles and a Rubber eraser in white, black or red; Rubber only erases strokes already on the canvas; ↺ clears drawings and resets moved boxes.</p>
+        <p class="note" id="graph-note">Boxes are files. Arrows are parsed imports, test imports, file writes, file reads and CI steps. Click or double-click a box, or search for a file, to isolate it with its direct connections; drag a box to move it, drag the background to pan, scroll to zoom, double-click the background to fit. Choose Draw (bottom-left) for freehand, lines, arrows, rectangles, circles and a Rubber eraser in white, black or red; Rubber only erases strokes already on the canvas; ↺ clears drawings and resets moved boxes.</p>
         <div class="toggles" id="toggles"></div>
         <div class="graph-wrap">
           <div class="stage" id="stage">
@@ -810,12 +810,17 @@
           startX: event.clientX, startY: event.clientY,
           origX: origin.x, origY: origin.y, moved: false
         };
-        try { svg.setPointerCapture(event.pointerId); } catch (err) {}
       });
       group.addEventListener("click", function (event) {
         event.stopPropagation();
         if (suppressClick) { suppressClick = false; return; }
+        if (event.detail > 1) return;
         select(selected === id ? null : id);
+      });
+      group.addEventListener("dblclick", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        select(id);
       });
       nodeGroup.appendChild(group);
     });
@@ -926,8 +931,9 @@
       var nrect = svg.getBoundingClientRect();
       var ddx = (event.clientX - nodeDrag.startX) * (view.w / nrect.width);
       var ddy = (event.clientY - nodeDrag.startY) * (view.h / nrect.height);
-      if (Math.abs(event.clientX - nodeDrag.startX) + Math.abs(event.clientY - nodeDrag.startY) > 3) {
+      if (!nodeDrag.moved && Math.abs(event.clientX - nodeDrag.startX) + Math.abs(event.clientY - nodeDrag.startY) > 3) {
         nodeDrag.moved = true;
+        try { svg.setPointerCapture(event.pointerId); } catch (err) {}
       }
       var npos = layout.positions.get(nodeDrag.id);
       npos.x = nodeDrag.origX + ddx;
@@ -970,6 +976,12 @@
   svg.addEventListener("click", function () {
     if (suppressClick) { suppressClick = false; return; }
     select(null);
+  });
+  svg.addEventListener("dblclick", function (event) {
+    if (drawTool !== null || drawing) return;
+    if (suppressClick) { suppressClick = false; return; }
+    event.preventDefault();
+    fit();
   });
 
   document.getElementById("zin").addEventListener("click", function () { zoom(0.85); });
