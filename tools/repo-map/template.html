@@ -73,8 +73,7 @@
   .toggles label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); cursor: pointer; }
   .toggles input { accent-color: var(--chart-1); }
   .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-  .graph-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 12px; }
-  @media (max-width: 820px) { .graph-wrap { grid-template-columns: 1fr; } }
+  .graph-wrap { display: block; }
   .stage {
     position: relative; background: var(--secondary); border: 1px solid var(--border);
     border-radius: var(--radius, 10px); overflow: hidden; height: 560px; touch-action: none;
@@ -229,21 +228,6 @@
               <button id="zreset" title="Reset moved boxes">↺</button>
             </div>
           </div>
-          <aside class="side">
-            <div class="panel" id="detail"><h3>Selection</h3><div class="muted">Click any box to see its imports, importers and notes.</div></div>
-            <div class="panel">
-              <h3>Entry points</h3>
-              <ul class="plain" id="entries"></ul>
-            </div>
-            <div class="panel">
-              <h3>External services</h3>
-              <ul class="plain" id="hosts"></ul>
-            </div>
-            <div class="panel">
-              <h3>Environment</h3>
-              <ul class="plain" id="env"></ul>
-            </div>
-          </aside>
         </div>
       </div>
     </section>
@@ -748,6 +732,7 @@
 
   function renderDetail() {
     var host = document.getElementById("detail");
+    if (!host) return;
     if (!selected) {
       host.innerHTML = '<h3>Selection</h3><div class="muted">Click any box to see its imports, importers and notes.</div>';
       return;
@@ -868,23 +853,32 @@
 
   /* ------------------------------------------------------------ sidebars */
   function renderSidePanels() {
-    document.getElementById("entries").innerHTML = DATA.entrypoints.length
-      ? DATA.entrypoints.slice(0, 10).map(function (entry) {
-          return "<li><code>" + esc(entry.path) + "</code><br>" + esc(entry.how) + "</li>";
-        }).join("")
-      : "<li>none detected</li>";
+    var entries = document.getElementById("entries");
+    if (entries) {
+      entries.innerHTML = DATA.entrypoints.length
+        ? DATA.entrypoints.slice(0, 10).map(function (entry) {
+            return "<li><code>" + esc(entry.path) + "</code><br>" + esc(entry.how) + "</li>";
+          }).join("")
+        : "<li>none detected</li>";
+    }
 
-    document.getElementById("hosts").innerHTML = DATA.external.hosts.length
-      ? DATA.external.hosts.slice(0, 10).map(function (host) {
-          return "<li><code>" + esc(host.host) + "</code> · " + host.count + " file(s)</li>";
-        }).join("")
-      : "<li>no outbound hosts found</li>";
+    var hosts = document.getElementById("hosts");
+    if (hosts) {
+      hosts.innerHTML = DATA.external.hosts.length
+        ? DATA.external.hosts.slice(0, 10).map(function (host) {
+            return "<li><code>" + esc(host.host) + "</code> · " + host.count + " file(s)</li>";
+          }).join("")
+        : "<li>no outbound hosts found</li>";
+    }
 
-    document.getElementById("env").innerHTML = DATA.external.env.length
-      ? DATA.external.env.slice(0, 12).map(function (variable) {
-          return "<li><code>" + esc(variable.name) + "</code> · " + variable.from.length + " file(s)</li>";
-        }).join("")
-      : "<li>no environment reads found</li>";
+    var env = document.getElementById("env");
+    if (env) {
+      env.innerHTML = DATA.external.env.length
+        ? DATA.external.env.slice(0, 12).map(function (variable) {
+            return "<li><code>" + esc(variable.name) + "</code> · " + variable.from.length + " file(s)</li>";
+          }).join("")
+        : "<li>no environment reads found</li>";
+    }
   }
 
   /* ---------------------------------------------------------------- files */

@@ -51,7 +51,7 @@ jobs:
       - name: Commit updated outputs
         if: steps.guard.outputs.run == 'true'
         run: |
-          git add forecast.png README.md
+          git add forecast.png README.md forecast.json
           if git diff --cached --quiet; then
             echo "No output changes"
             exit 0

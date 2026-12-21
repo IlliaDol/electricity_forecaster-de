@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import json
 from pathlib import Path
 import sys
 from zoneinfo import ZoneInfo
@@ -20,28 +21,34 @@ from .prices import (
     fetch_renewables,
 )
 from .recommend import recommend_tomorrow
-from .report import format_recommendation, render_readme
+from .report import build_price_data, format_recommendation, render_readme
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_PATH = ROOT / "README.template.md"
 README_PATH = ROOT / "README.md"
 CHART_PATH = ROOT / "forecast.png"
+PRICE_DATA_PATH = ROOT / "forecast.json"
 
 
-def _write_outputs(figure, readme: str) -> None:
-    """Write both artifacts only after every computation has succeeded."""
+def _write_outputs(figure, readme: str, price_json: str) -> None:
+    """Write all artifacts only after every computation has succeeded."""
     chart_tmp = CHART_PATH.with_name(CHART_PATH.name + ".tmp")
     readme_tmp = README_PATH.with_name(README_PATH.name + ".tmp")
+    data_tmp = PRICE_DATA_PATH.with_name(PRICE_DATA_PATH.name + ".tmp")
     try:
         figure.savefig(chart_tmp, format="png", dpi=150, bbox_inches="tight")
         readme_tmp.write_text(readme, encoding="utf-8")
+        data_tmp.write_text(price_json, encoding="utf-8")
         chart_tmp.replace(CHART_PATH)
         readme_tmp.replace(README_PATH)
+        data_tmp.replace(PRICE_DATA_PATH)
     finally:
         if chart_tmp.exists():
             chart_tmp.unlink()
         if readme_tmp.exists():
             readme_tmp.unlink()
+        if data_tmp.exists():
+            data_tmp.unlink()
 
 
 def _load_features(
@@ -132,8 +139,17 @@ def main() -> int:
             recommendation,
             updated_at=now,
         )
+        price_data = build_price_data(
+            prices=prices,
+            forecast=forecast,
+            recommendation=recommendation,
+            backtest=backtest_result,
+            updated_at=now,
+            forecast_day=forecast_day,
+        )
+        price_json = json.dumps(price_data, separators=(",", ":"), ensure_ascii=False)
 
-        _write_outputs(figure, readme)
+        _write_outputs(figure, readme, price_json)
         print(format_recommendation(recommendation))
         return 0
     except (DataError, ValueError, OSError) as exc:

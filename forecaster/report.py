@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import date, datetime
 import re
 
-from .model import BacktestResult
+import pandas as pd
+
+from .model import BacktestResult, Forecast
 from .recommend import Recommendation
 
 PLACEHOLDERS = ("updated_at", "recommendation", "backtest_table", "forecast_day")
@@ -48,6 +50,57 @@ def _format_updated_at(updated_at: datetime) -> str:
     if updated_at.tzinfo is not None:
         return updated_at.strftime("%Y-%m-%d %H:%M %Z")
     return updated_at.strftime("%Y-%m-%d %H:%M")
+
+
+def _epoch_seconds(timestamp: pd.Timestamp) -> int:
+    return int(timestamp.timestamp())
+
+
+def build_price_data(
+    *,
+    prices: pd.Series,
+    forecast: Forecast,
+    recommendation: Recommendation,
+    backtest: BacktestResult,
+    updated_at: datetime,
+    forecast_day: date,
+) -> dict:
+    """Machine-readable snapshot for the live price page (epoch seconds, ct/kWh)."""
+    window = recommendation.window
+    hours = int(round((window.end - window.start).total_seconds() / 3600.0))
+    return {
+        "updated_at": updated_at.isoformat(timespec="minutes"),
+        "forecast_day": forecast_day.isoformat(),
+        "recommendation": {
+            "day": window.start.date().isoformat(),
+            "start": _epoch_seconds(window.start),
+            "end": _epoch_seconds(window.end),
+            "hours": hours,
+            "avg_ct_kwh": round(float(window.avg_ct_kwh), 2),
+            "source": recommendation.source,
+        },
+        "backtest": {
+            "folds": backtest.folds,
+            "hours": backtest.hours,
+            "scores": [
+                {"model": score.model, "rmse_ct_kwh": round(float(score.rmse_ct_kwh), 2)}
+                for score in backtest.scores
+            ],
+        },
+        "history": [
+            [_epoch_seconds(timestamp), round(float(value), 2)]
+            for timestamp, value in prices.items()
+        ],
+        "forecast": [
+            [
+                _epoch_seconds(timestamp),
+                round(float(mean), 2),
+                round(float(forecast.lower.loc[timestamp]), 2),
+                round(float(forecast.upper.loc[timestamp]), 2),
+            ]
+            for timestamp, mean in forecast.mean.items()
+        ],
+    }
 
 
 def render_readme(

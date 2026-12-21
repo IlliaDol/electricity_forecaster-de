@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price graph — DE-LU electricity</title>
+<meta name="description" content="Hourly DE-LU day-ahead electricity prices: published history and the SARIMA forecast with its 95% band, updated automatically.">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0a0f18;
+    --card: #101827;
+    --btn: #182235;
+    --code: #0d1524;
+    --line: #243149;
+    --ink: #e6edf6;
+    --muted: #93a4bc;
+    --blue: #5b9bff;
+    --amber: #f0b35e;
+    --green: #4ade80;
+    --red: #ff6b6b;
+    --sans: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); }
+  body { color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  [hidden] { display: none !important; }
+  main { max-width: 980px; margin: 0 auto; padding: 26px 20px 44px; display: flex; flex-direction: column; gap: 16px; }
+  header.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .eyebrow { font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em; font-weight: 650; color: var(--muted); }
+  h1 { margin: 6px 0 4px; font-size: clamp(26px, 4.4vw, 34px); line-height: 1.1; letter-spacing: -.025em; font-weight: 690; }
+  .sub { margin: 0; color: var(--muted); max-width: 62ch; font-size: 13px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font: 600 11.5px/1 var(--sans); color: var(--muted); background: var(--btn); border: 1px solid var(--line); border-radius: 999px; padding: 6px 11px; cursor: pointer; white-space: nowrap; }
+  .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .status[data-state="ok"]::before { background: var(--green); }
+  .status[data-state="error"]::before { background: var(--red); }
+  .status:hover { border-color: var(--blue); color: var(--ink); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .chart-card { display: flex; flex-direction: column; gap: 12px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
+  .ranges { display: inline-flex; gap: 2px; padding: 2px; background: var(--btn); border: 1px solid var(--line); border-radius: 9px; }
+  .ranges button { appearance: none; border: 0; background: none; color: var(--muted); font: 600 12px var(--sans); padding: 5px 11px; border-radius: 7px; cursor: pointer; }
+  .ranges button:hover { color: var(--ink); }
+  .ranges button.on { background: var(--card); color: var(--ink); }
+  .legend { display: flex; gap: 5px 13px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+  .sw.hist, .sw.fc { width: 14px; height: 3px; border-radius: 2px; }
+  .sw.hist { background: var(--blue); }
+  .sw.fc { background: var(--amber); }
+  .sw.band { background: rgba(240, 179, 94, .3); }
+  .sw.win { background: rgba(74, 222, 128, .35); }
+  .chart-wrap { position: relative; min-height: 220px; }
+  .empty { display: grid; place-items: center; min-height: 240px; color: var(--muted); font-size: 12.5px; }
+  #chart { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+  #chart.dragging { cursor: grabbing; }
+  #chart text { font: 10.5px var(--mono); fill: var(--muted); }
+  #chart .grid { stroke: var(--line); stroke-width: 1; }
+  #chart .zero { stroke: #3b4a63; stroke-width: 1; stroke-dasharray: 3 3; }
+  #chart .hist { fill: none; stroke: var(--blue); stroke-width: 1.8; stroke-linejoin: round; }
+  #chart .fcmean { fill: none; stroke: var(--amber); stroke-width: 2; stroke-dasharray: 5 4; stroke-linejoin: round; }
+  #chart .band { fill: rgba(240, 179, 94, .17); }
+  #chart .win { fill: rgba(74, 222, 128, .13); }
+  #chart .winlabel { font: 600 10px var(--sans); fill: var(--green); letter-spacing: .06em; text-transform: uppercase; }
+  #chart .hoverline { stroke: #dbe7f6; stroke-width: 1; stroke-dasharray: 2 3; }
+  #chart .hoverdot { fill: var(--ink); stroke: var(--bg); stroke-width: 1.5; }
+  #tooltip { position: absolute; display: none; pointer-events: none; z-index: 2; background: #0b1220f2; border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; font-size: 11.5px; line-height: 1.45; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
+  #tooltip strong { display: block; font: 640 13px var(--mono); color: var(--ink); }
+  #tooltip span { display: block; color: var(--muted); }
+  .summary { display: flex; justify-content: space-between; gap: 6px 20px; flex-wrap: wrap; align-items: baseline; }
+  #rec { font-size: 13.5px; font-weight: 600; }
+  .fine { color: var(--muted); font-size: 12px; }
+  footer.foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
+  nav { display: flex; gap: 14px; flex-wrap: wrap; }
+  a { color: var(--blue); text-decoration: none; font-size: 12.5px; }
+  a:hover { text-decoration: underline; }
+  @media (max-width: 600px) {
+    .chart-card { padding: 14px; }
+    #rec { font-size: 12.5px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div>
+      <div class="eyebrow">DE-LU day-ahead · hourly</div>
+      <h1>Price graph</h1>
+      <p class="sub">Published prices and the next day's forecast with its 95% band. Drag to pan, scroll to zoom, double-click to fit.</p>
+    </div>
+    <button id="status" class="status" type="button" title="Refresh now">loading</button>
+  </header>
+
+  <section class="card chart-card">
+    <div class="chart-head">
+      <div class="ranges" role="group" aria-label="Time range">
+        <button type="button" data-days="2">2 d</button>
+        <button type="button" data-days="7" class="on">7 d</button>
+        <button type="button" data-days="30">30 d</button>
+        <button type="button" data-days="60">60 d</button>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><i class="sw hist"></i>published</span>
+        <span><i class="sw fc"></i>forecast</span>
+        <span><i class="sw band"></i>95% band</span>
+        <span><i class="sw win"></i>cheapest window</span>
+      </div>
+    </div>
+    <div class="chart-wrap" id="chartWrap">
+      <div id="empty" class="empty">Loading live forecast…</div>
+      <svg id="chart" viewBox="0 0 900 380" role="img" aria-label="Hourly DE-LU day-ahead electricity prices with the SARIMA forecast and 95 percent band"></svg>
+      <div id="tooltip"></div>
+    </div>
+    <div class="summary">
+      <span id="rec">—</span>
+      <span id="backtest" class="fine">—</span>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span id="stamp" class="fine">—</span>
+    <nav>
+      <a href="index.html">Summary</a>
+      <a href="project-map.html">Project map</a>
+      <a href="repo-map.html">Repository map</a>
+      <a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>
+    </nav>
+  </footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var REPO = "IlliaDol/electricity_forecaster-de";
+  var RAW = "https://raw.githubusercontent.com/" + REPO + "/main/";
+  var params = new URLSearchParams(location.search);
+  var DATA_URL = params.get("data") || RAW + "forecast.json";
+  var POLL_MS = 60000;
+  var TZ = "Europe/Berlin";
+  var W = 900, H = 380, L = 46, R = 14, T = 16, B = 28;
+  var PLOT_W = W - L - R, PLOT_H = H - T - B;
+
+  function $(id) { return document.getElementById(id); }
+  var svg = $("chart"), wrap = $("chartWrap"), tip = $("tooltip"), status = $("status");
+
+  var fmtTime = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
+  var fmtDate = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "2-digit", month: "short" });
+  var fmtDayTime = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+  function dateOf(epoch) { return new Date(epoch * 1000); }
+  function stampNow() { return new Date().toLocaleTimeString("en-GB", { hour12: false }); }
+  function isoLocal(iso) { return String(iso || "").slice(0, 16).replace("T", " "); }
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+  var DATA = null, POINTS = [], minT = 0, maxT = 0;
+  var rangeDays = 7, view = { start: 0, end: 0 }, viewLo = 0, viewHi = 1;
+  var lastHash = null, drag = null;
+
+  function hash(text) {
+    var h = 0;
+    for (var i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+    return h.toString(16);
+  }
+
+  function renderSummary() {
+    var rec = DATA.recommendation;
+    var source = rec.source === "day-ahead" ? "published prices" : "SARIMA forecast";
+    $("rec").textContent =
+      "Cheapest " + rec.hours + " h · " + rec.day + " " +
+      fmtTime.format(dateOf(rec.start)) + "–" + fmtTime.format(dateOf(rec.end)) + " · " +
+      Number(rec.avg_ct_kwh).toFixed(2) + " ct/kWh · " + source;
+    var by = {};
+    (DATA.backtest.scores || []).forEach(function (s) { by[s.model] = s.rmse_ct_kwh; });
+    $("backtest").textContent =
+      "Backtest RMSE · SARIMA " + Number(by.SARIMA).toFixed(2) +
+      " vs naive " + Number(by.naive).toFixed(2) + " ct/kWh · " +
+      DATA.backtest.folds + " folds, " + DATA.backtest.hours + " h";
+    $("stamp").textContent = "Updated " + isoLocal(DATA.updated_at) + " (Berlin) · checked " + stampNow();
+  }
+
+  function setData(data) {
+    DATA = data;
+    POINTS = [];
+    (data.history || []).forEach(function (row) {
+      POINTS.push({ t: row[0], p: row[1], kind: "published" });
+    });
+    (data.forecast || []).forEach(function (row) {
+      POINTS.push({ t: row[0], p: row[1], lo: row[2], hi: row[3], kind: "forecast" });
+    });
+    POINTS.sort(function (a, b) { return a.t - b.t; });
+    var ts = POINTS.map(function (d) { return d.t; });
+    minT = Math.min.apply(null, ts);
+    maxT = Math.max.apply(null, ts) + 3600;
+    renderSummary();
+    setRange(rangeDays);
+  }
+
+  function setRange(days) {
+    rangeDays = days;
+    Array.prototype.forEach.call(document.querySelectorAll(".ranges button"), function (b) {
+      b.classList.toggle("on", Number(b.dataset.days) === days);
+    });
+    var span = Math.min(days * 86400, maxT - minT);
+    view.end = maxT;
+    view.start = maxT - span;
+    draw();
+  }
+
+  function niceStep(raw) {
+    if (!(raw > 0)) return 1;
+    var mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    var norm = raw / mag;
+    var step = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+    return step * mag;
+  }
+
+  function timeStep(span) {
+    var target = span / 6;
+    var steps = [3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800, 1209600];
+    for (var i = 0; i < steps.length; i++) if (steps[i] >= target) return steps[i];
+    return 2592000;
+  }
+
+  function px(t) { return L + (t - view.start) / (view.end - view.start) * PLOT_W; }
+  function py(v) { return T + (viewHi - v) / (viewHi - viewLo) * PLOT_H; }
+
+  function draw() {
+    if (!DATA) return;
+    var t0 = view.start, t1 = view.end, span = t1 - t0;
+    var lo = Infinity, hi = -Infinity;
+    DATA.history.forEach(function (row) {
+      if (row[0] >= t0 - 3600 && row[0] <= t1 + 3600) {
+        if (row[1] < lo) lo = row[1];
+        if (row[1] > hi) hi = row[1];
+      }
+    });
+    DATA.forecast.forEach(function (row) {
+      if (row[0] >= t0 - 3600 && row[0] <= t1 + 3600) {
+        if (row[2] < lo) lo = row[2];
+        if (row[3] > hi) hi = row[3];
+      }
+    });
+    if (!isFinite(lo)) { lo = 0; hi = 1; }
+    var pad = (hi - lo) * 0.08 || 1;
+    viewLo = lo - pad;
+    viewHi = hi + pad;
+
+    var stepY = niceStep((viewHi - viewLo) / 4);
+    var ticksY = [];
+    for (var v = Math.ceil(viewLo / stepY) * stepY; v <= viewHi + 1e-9; v += stepY) {
+      ticksY.push(Math.round(v * 100) / 100);
+    }
+    var stepX = timeStep(span);
+    var ticksX = [];
+    for (var tx = Math.ceil(t0 / stepX) * stepX; tx <= t1; tx += stepX) ticksX.push(tx);
+
+    var out = [];
+    out.push('<defs><clipPath id="plotClip"><rect x="' + L + '" y="' + T + '" width="' + PLOT_W + '" height="' + PLOT_H + '"/></clipPath></defs>');
+
+    ticksY.forEach(function (val) {
+      var y = py(val).toFixed(1);
+      out.push('<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '"/>');
+      out.push('<text x="' + (L - 7) + '" y="' + (py(val) + 3.5).toFixed(1) + '" text-anchor="end">' + val + "</text>");
+    });
+    ticksX.forEach(function (t) {
+      var x = px(t).toFixed(1);
+      out.push('<line class="grid" x1="' + x + '" x2="' + x + '" y1="' + T + '" y2="' + (H - B) + '"/>');
+      var label = span > 2 * 86400 ? fmtDate.format(dateOf(t)) : fmtTime.format(dateOf(t));
+      out.push('<text x="' + x + '" y="' + (H - B + 16) + '" text-anchor="middle">' + label + "</text>");
+    });
+    if (viewLo < 0 && viewHi > 0) {
+      var zy = py(0).toFixed(1);
+      out.push('<line class="zero" x1="' + L + '" x2="' + (W - R) + '" y1="' + zy + '" y2="' + zy + '"/>');
+    }
+
+    out.push('<g clip-path="url(#plotClip)">');
+
+    var rec = DATA.recommendation;
+    var ws = Math.max(rec.start, t0), we = Math.min(rec.end, t1);
+    if (we > ws) {
+      var wx = px(ws), ww = px(we) - wx;
+      out.push('<rect class="win" x="' + wx.toFixed(1) + '" y="' + T + '" width="' + ww.toFixed(1) + '" height="' + PLOT_H + '"/>');
+      if (ww > 72) {
+        out.push('<text class="winlabel" x="' + (wx + ww / 2).toFixed(1) + '" y="' + (T + 15) + '" text-anchor="middle">cheapest ' + rec.hours + " h</text>");
+      }
+    }
+
+    var up = [], lowRev = [];
+    DATA.forecast.forEach(function (row) {
+      if (row[0] >= t0 - 86400 && row[0] <= t1 + 86400) {
+        up.push(px(row[0]).toFixed(1) + "," + py(row[3]).toFixed(1));
+        lowRev.push(px(row[0]).toFixed(1) + "," + py(row[2]).toFixed(1));
+      }
+    });
+    if (up.length > 1) {
+      out.push('<polygon class="band" points="' + up.join(" ") + " " + lowRev.reverse().join(" ") + '"/>');
+    }
+
+    var hp = [];
+    DATA.history.forEach(function (row) {
+      if (row[0] >= t0 - 2 * 86400 && row[0] <= t1 + 2 * 86400) {
+        hp.push(px(row[0]).toFixed(1) + "," + py(row[1]).toFixed(1));
+      }
+    });
+    if (hp.length) out.push('<polyline class="hist" points="' + hp.join(" ") + '"/>');
+
+    var fp = [];
+    DATA.forecast.forEach(function (row) {
+      if (row[0] >= t0 - 86400 && row[0] <= t1 + 86400) {
+        fp.push(px(row[0]).toFixed(1) + "," + py(row[1]).toFixed(1));
+      }
+    });
+    if (fp.length) out.push('<polyline class="fcmean" points="' + fp.join(" ") + '"/>');
+
+    out.push("</g>");
+    out.push('<g id="hoverG"></g>');
+    svg.innerHTML = out.join("");
+    tip.style.display = "none";
+  }
+
+  function nearestPoint(t) {
+    if (!POINTS.length) return null;
+    var lo = 0, hi = POINTS.length - 1;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (POINTS[mid].t < t) lo = mid + 1; else hi = mid;
+    }
+    var a = POINTS[Math.max(0, lo - 1)], b = POINTS[lo];
+    return t - a.t <= b.t - t ? a : b;
+  }
+
+  function hideHover() {
+    var hg = document.getElementById("hoverG");
+    if (hg) hg.innerHTML = "";
+    tip.style.display = "none";
+  }
+
+  function showHover(ev) {
+    if (!DATA || !POINTS.length) return;
+    var rect = svg.getBoundingClientRect();
+    var vx = (ev.clientX - rect.left) / rect.width * W;
+    var vy = (ev.clientY - rect.top) / rect.height * H;
+    if (vx < L || vx > W - R || vy < T || vy > H - B) { hideHover(); return; }
+    var t = view.start + (vx - L) / PLOT_W * (view.end - view.start);
+    var p = nearestPoint(t);
+    if (!p || p.t < view.start - 3600 || p.t > view.end + 3600) { hideHover(); return; }
+    var x = px(p.t), y = py(p.p);
+    var hg = document.getElementById("hoverG");
+    if (hg) {
+      hg.innerHTML =
+        '<line class="hoverline" x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '"/>' +
+        '<circle class="hoverdot" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.5"/>';
+    }
+    tip.innerHTML =
+      "<strong>" + p.p.toFixed(2) + " ct/kWh</strong>" +
+      "<span>" + fmtDayTime.format(dateOf(p.t)) + " · " + p.kind + "</span>" +
+      (p.kind === "forecast" ? "<span>95% band " + p.lo.toFixed(2) + "–" + p.hi.toFixed(2) + "</span>" : "");
+    tip.style.display = "block";
+    var wr = wrap.getBoundingClientRect();
+    var tx = ev.clientX - wr.left, ty = ev.clientY - wr.top;
+    var left = clamp(tx + 14, 6, Math.max(6, wr.width - tip.offsetWidth - 6));
+    var top = ty - tip.offsetHeight - 12;
+    if (top < 4) top = ty + 16;
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+  }
+
+  svg.addEventListener("pointerdown", function (ev) {
+    if (ev.button !== undefined && ev.button !== 0) return;
+    hideHover();
+    drag = { x: ev.clientX, start: view.start, end: view.end };
+    svg.classList.add("dragging");
+    try { svg.setPointerCapture(ev.pointerId); } catch (err) {}
+  });
+  svg.addEventListener("pointermove", function (ev) {
+    if (drag) {
+      var rect = svg.getBoundingClientRect();
+      var span = drag.end - drag.start;
+      var dt = -(ev.clientX - drag.x) * (W / rect.width) * (span / PLOT_W);
+      var ns = clamp(drag.start + dt, minT, maxT - span);
+      view.start = ns;
+      view.end = ns + span;
+      draw();
+      return;
+    }
+    showHover(ev);
+  });
+  function endDrag() {
+    drag = null;
+    svg.classList.remove("dragging");
+  }
+  svg.addEventListener("pointerup", endDrag);
+  svg.addEventListener("pointercancel", endDrag);
+  svg.addEventListener("pointerleave", function () { if (!drag) hideHover(); });
+  svg.addEventListener("wheel", function (ev) {
+    ev.preventDefault();
+    if (!DATA) return;
+    var rect = svg.getBoundingClientRect();
+    var vx = (ev.clientX - rect.left) / rect.width * W;
+    var frac = clamp((vx - L) / PLOT_W, 0, 1);
+    var span = view.end - view.start;
+    var anchor = view.start + frac * span;
+    var total = maxT - minT;
+    var factor = ev.deltaY > 0 ? 1.15 : 0.87;
+    var newSpan = clamp(span * factor, 6 * 3600, total);
+    var ns = clamp(anchor - frac * newSpan, minT, maxT - newSpan);
+    view.start = ns;
+    view.end = ns + newSpan;
+    draw();
+  }, { passive: false });
+  svg.addEventListener("dblclick", function () { setRange(rangeDays); });
+  Array.prototype.forEach.call(document.querySelectorAll(".ranges button"), function (b) {
+    b.addEventListener("click", function () { setRange(Number(b.dataset.days)); });
+  });
+
+  function refresh() {
+    var url = DATA_URL + (DATA_URL.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
+    return fetch(url, { cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.text();
+      })
+      .then(function (text) {
+        var h = hash(text);
+        if (h !== lastHash) {
+          var data = JSON.parse(text);
+          if (!data || !data.recommendation || !Array.isArray(data.history) || !Array.isArray(data.forecast)) {
+            throw new Error("unexpected forecast.json");
+          }
+          lastHash = h;
+          setData(data);
+          $("empty").hidden = true;
+        } else {
+          $("stamp").textContent = "Updated " + isoLocal(DATA.updated_at) + " (Berlin) · checked " + stampNow();
+        }
+        status.textContent = "live";
+        status.dataset.state = "ok";
+      })
+      .catch(function (err) {
+        status.textContent = "offline";
+        status.dataset.state = "error";
+        if (!DATA) $("empty").textContent = "Could not load forecast.json — retrying…";
+        console.warn("refresh failed:", err);
+      });
+  }
+
+  status.addEventListener("click", refresh);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) refresh();
+  });
+  window.addEventListener("focus", refresh);
+  setInterval(refresh, POLL_MS);
+  refresh();
+})();
+</script>
+</body>
+</html>

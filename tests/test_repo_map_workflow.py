@@ -75,6 +75,7 @@ def test_workflow_deploys_the_docs_folder_to_github_pages_from_main():
     assert (ROOT / "docs" / ".nojekyll").exists()
     index = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
     assert 'http-equiv="refresh"' not in index
+    assert 'href="prices.html"' in index
     assert 'href="project-map.html"' in index
     assert "raw.githubusercontent.com" in index
     assert "README.md" in index and "forecast.png" in index

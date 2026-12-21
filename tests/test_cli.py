@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+import json
 import subprocess
 import sys
 
@@ -78,6 +79,7 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     template = make_template(tmp_path)
     readme = tmp_path / "README.md"
     chart = tmp_path / "forecast.png"
+    price_data = tmp_path / "forecast.json"
     prices = make_prices()
     features = make_features(prices.index)
     seen = {}
@@ -108,6 +110,7 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
     monkeypatch.setattr(cli, "README_PATH", readme)
     monkeypatch.setattr(cli, "CHART_PATH", chart)
+    monkeypatch.setattr(cli, "PRICE_DATA_PATH", price_data)
 
     assert cli.main() == 0
 
@@ -118,6 +121,25 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     assert "Forecast day: 2026-12-21" in text
     assert "cheapest 3-hour window" in text
     assert "| SARIMA | 1.20 |" in text
+    assert price_data.exists()
+    data = json.loads(price_data.read_text(encoding="utf-8"))
+    assert data["forecast_day"] == "2026-12-21"
+    assert data["recommendation"]["day"] == "2026-12-21"
+    assert data["recommendation"]["hours"] == 3
+    assert data["recommendation"]["source"] == "day-ahead"
+    assert data["backtest"] == {
+        "folds": 5,
+        "hours": 120,
+        "scores": [
+            {"model": "naive", "rmse_ct_kwh": 1.5},
+            {"model": "SARIMA", "rmse_ct_kwh": 1.2},
+        ],
+    }
+    assert len(data["history"]) == len(prices)
+    assert data["history"][0] == [int(prices.index[0].timestamp()), 100.0]
+    assert len(data["forecast"]) == 24
+    assert all(len(row) == 4 for row in data["forecast"])
+    assert data["forecast"][0][1:] == [100.0, 99.0, 101.0]
     train_end = pd.Timestamp("2026-12-20 23:00", tz="Europe/Berlin")
     assert seen["train_end"] == train_end
     assert seen["steps"] == 24
@@ -144,6 +166,7 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(
     template = make_template(tmp_path)
     readme = tmp_path / "README.md"
     chart = tmp_path / "forecast.png"
+    price_data = tmp_path / "forecast.json"
     prices = make_prices(days=19)  # Dec 2 .. Dec 20; tomorrow is not published yet
     features = make_features(prices.index)
     seen = {}
@@ -173,11 +196,13 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(
     monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
     monkeypatch.setattr(cli, "README_PATH", readme)
     monkeypatch.setattr(cli, "CHART_PATH", chart)
+    monkeypatch.setattr(cli, "PRICE_DATA_PATH", price_data)
 
     assert cli.main() == 0
 
     assert chart.exists()
     assert "Forecast day: 2026-12-21" in readme.read_text(encoding="utf-8")
+    assert json.loads(price_data.read_text(encoding="utf-8"))["recommendation"]["source"] == "forecast"
     assert seen["steps"] == 24
     assert seen["exog"] is None
     assert seen["future_exog"] is None
@@ -192,6 +217,7 @@ def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, 
     template = make_template(tmp_path)
     readme = tmp_path / "README.md"
     chart = tmp_path / "forecast.png"
+    price_data = tmp_path / "forecast.json"
     prices = make_prices()
     cutoff = pd.Timestamp("2026-12-20 23:00", tz="Europe/Berlin")
     partial_features = make_features(prices.index[prices.index <= cutoff])
@@ -223,6 +249,7 @@ def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, 
     monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
     monkeypatch.setattr(cli, "README_PATH", readme)
     monkeypatch.setattr(cli, "CHART_PATH", chart)
+    monkeypatch.setattr(cli, "PRICE_DATA_PATH", price_data)
 
     assert cli.main() == 0
 
@@ -249,10 +276,12 @@ def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, cap
     monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
     monkeypatch.setattr(cli, "README_PATH", tmp_path / "README.md")
     monkeypatch.setattr(cli, "CHART_PATH", tmp_path / "forecast.png")
+    monkeypatch.setattr(cli, "PRICE_DATA_PATH", tmp_path / "forecast.json")
 
     assert cli.main() == 0
 
     assert "wind/solar features unavailable" in capsys.readouterr().err
+    assert (tmp_path / "forecast.json").exists()
 
 
 def test_cli_main_turns_expected_data_error_into_exit_code_one(monkeypatch, tmp_path, capsys):
@@ -263,6 +292,7 @@ def test_cli_main_turns_expected_data_error_into_exit_code_one(monkeypatch, tmp_
     monkeypatch.setattr(cli, "fetch_prices", boom)
     monkeypatch.setattr(cli, "README_PATH", tmp_path / "README.md")
     monkeypatch.setattr(cli, "CHART_PATH", tmp_path / "forecast.png")
+    monkeypatch.setattr(cli, "PRICE_DATA_PATH", tmp_path / "forecast.json")
 
     assert cli.main() == 1
 
@@ -270,6 +300,7 @@ def test_cli_main_turns_expected_data_error_into_exit_code_one(monkeypatch, tmp_
     assert "error: API is down" in captured.err
     assert not (tmp_path / "README.md").exists()
     assert not (tmp_path / "forecast.png").exists()
+    assert not (tmp_path / "forecast.json").exists()
 
 
 def test_forecast_entry_point_imports_cli_main():

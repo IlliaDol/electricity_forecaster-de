@@ -9,10 +9,11 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import pytest
 
-from forecaster.model import BacktestResult, ModelScore
+from forecaster.model import BacktestResult, Forecast, ModelScore
 from forecaster.recommend import Recommendation, Window
 from forecaster.report import (
     PLACEHOLDERS,
+    build_price_data,
     format_recommendation,
     format_scores,
     render_readme,
@@ -102,6 +103,54 @@ def test_render_readme_refuses_leftover_placeholder():
             updated_at=updated_at,
             forecast_day=date(2026, 12, 22),
         )
+
+
+def test_build_price_data_exports_history_forecast_and_recommendation():
+    index = pd.date_range("2026-12-20 00:00", periods=24, freq="1h", tz="Europe/Berlin")
+    prices = pd.Series([10.0 + (i % 5) for i in range(24)], index=index)
+    target = pd.date_range("2027-01-01 00:00", periods=3, freq="1h", tz="Europe/Berlin")
+    forecast = Forecast(
+        mean=pd.Series([12.0, 13.0, 14.0], index=target),
+        lower=pd.Series([11.0, 12.0, 13.0], index=target),
+        upper=pd.Series([13.0, 14.0, 15.0], index=target),
+    )
+
+    data = build_price_data(
+        prices=prices,
+        forecast=forecast,
+        recommendation=make_recommendation("forecast"),
+        backtest=make_backtest(),
+        updated_at=datetime(2026, 12, 20, 18, 0, tzinfo=ZoneInfo("Europe/Berlin")),
+        forecast_day=date(2027, 1, 1),
+    )
+
+    assert data["updated_at"] == "2026-12-20T18:00+01:00"
+    assert data["forecast_day"] == "2027-01-01"
+    assert data["recommendation"]["day"] == "2026-12-21"
+    assert data["recommendation"]["start"] == int(
+        pd.Timestamp("2026-12-21 13:00", tz="Europe/Berlin").timestamp()
+    )
+    assert data["recommendation"]["end"] == int(
+        pd.Timestamp("2026-12-21 16:00", tz="Europe/Berlin").timestamp()
+    )
+    assert data["recommendation"]["hours"] == 3
+    assert data["recommendation"]["avg_ct_kwh"] == 8.42
+    assert data["recommendation"]["source"] == "forecast"
+    assert data["backtest"] == {
+        "folds": 2,
+        "hours": 48,
+        "scores": [
+            {"model": "naive", "rmse_ct_kwh": 1.23},
+            {"model": "SARIMA", "rmse_ct_kwh": 0.99},
+        ],
+    }
+    assert len(data["history"]) == 24
+    assert data["history"][0] == [int(index[0].timestamp()), 10.0]
+    assert data["forecast"] == [
+        [int(target[0].timestamp()), 12.0, 11.0, 13.0],
+        [int(target[1].timestamp()), 13.0, 12.0, 14.0],
+        [int(target[2].timestamp()), 14.0, 13.0, 15.0],
+    ]
 
 
 def test_project_template_has_all_placeholders_and_renders():

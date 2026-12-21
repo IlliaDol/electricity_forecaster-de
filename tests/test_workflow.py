@@ -43,3 +43,9 @@ def test_every_step_after_the_guard_is_conditional_on_it():
     assert len(later_steps) >= 6
     for block in later_steps:
         assert "if: steps.guard.outputs.run == 'true'" in block, block.splitlines()[0]
+
+
+def test_workflow_commits_machine_readable_forecast_with_the_other_outputs():
+    text = load_text()
+
+    assert "git add forecast.png README.md forecast.json" in text

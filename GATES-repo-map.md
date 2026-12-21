@@ -55,3 +55,16 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] J3: dashboard pushed and live at the Pages root reading the current README/forecast
   EVIDENCE: pushed 803bbec; Repository map run 50800409574 succeeded (map + deploy); headless check of https://illiadol.github.io/electricity_forecaster-de/ rendered the live dashboard from raw README/forecast.png (2026-12-22, 02:00–05:00, 14.44 ct/kWh forecast, RMSE 3.57 vs naive 3.51, 5 folds · 120 h, chart + zoom, no console errors); J2 proves focus refresh picks up changed README data, published-source badge, offline retention.
+
+- [x] K1: forecast.json export, CLI writes it atomically, daily workflow commits it
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest tests/test_report.py tests/test_cli.py tests/test_workflow.py -q && echo FORECAST_JSON_TESTS_PASSED
+  EXPECT: FORECAST_JSON_TESTS_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=aa503d6351335c68aaa9da05859ba971f690cd7ccd70d5b3a05dbe26936dc341; exit=0; EXPECT=matched; output-sha256=c95922fbe19733cd63153f8aa7a053823d7f3480991b20fc411881304157bbf5; output-bytes=130; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] K2: price graph page renders history, forecast band, window, hover, ranges, pan, zoom, refresh and offline
+  CHECK: "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\prices_cdp.mjs" && echo PRICES_CDP_PASSED
+  EXPECT: PRICES_CDP_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=c7c06b2b573dc6d9411b5daf0d08b11d84458123c72c342302fbcce574c561c2; exit=0; EXPECT=matched; output-sha256=68563a5bcc53eb2b2e0746a6e2780684b1302351c0235f78838be70deac1217b; output-bytes=875; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] K3: price page and trimmed graph pages deployed live; forecast.json readable from the public repo
+  EVIDENCE: pending
