@@ -203,5 +203,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: GRAPH_SEARCH_ISOLATION_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=51e961ff670b8dc4ae42d6007567de9e63b64ec6216444e4fd76005fbcb8cdf9; exit=0; EXPECT=matched; output-sha256=4ef3899681e4850da52293fedc4b921847f499f8d63e6587126c424d0d31f6e3; output-bytes=5020; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] W2: graph search isolation pushed/deployed by Repository map workflow and verified live on Pages
-  EVIDENCE: pending
+- [x] W2: graph search isolation pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pushed fde05fc; Repository map run 50840209539 succeeded (map + deploy) and committed bot maps 64f305e (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): searching "forecaster/gbdt.py" keeps bright nodes [forecaster/cli.py, forecaster/gbdt.py, forecaster/model.py, forecaster/prices.py, tests/test_cli.py, tests/test_gbdt.py] and hot edges [cli->gbdt, gbdt->model, gbdt->prices, test_cli->gbdt, test_gbdt->gbdt], matching click isolation exactly; clearing search restores 0 dim/hit/hot nodes/edges; layoutRows [5,5,5,4,4,4]. Local W1 automatic evidence exit=0; 103 pytest tests pass.
