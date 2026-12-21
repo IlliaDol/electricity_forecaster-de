@@ -155,5 +155,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: BOX_TOOLCHAIN_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=29f7392fae8d8df855eb728d0c91043c505958c5343840dbe77d447d737978cf; exit=0; EXPECT=matched; output-sha256=62b23a18f110e7796e8235b96b606d36095602c64293f8aac59ff9360f3e06b0; output-bytes=1773; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] Q3: bigger-box maps pushed and deployed; live project-map graph boxes measured/enlarged
-  EVIDENCE: pending
+- [x] Q3: bigger-box maps pushed and deployed; live project-map graph boxes measured/enlarged
+  EVIDENCE: pushed 3897f19; Repository map run 50829094368 succeeded (map + deploy) and committed bot maps 8cd7055 (pulled). Local verify_graph_boxes.mjs passed for project-map (box 145.5×49.5 px in a 723.2 px stage, label 12.2px/sub 9.8px, no text overflow, 27 nodes) and repo-map (same enlarged geometry thresholds). Live final_live_check.mjs passed (LIVE_ALL_PASSED) and measured project-map graphBox: stageH 723.19, w 145.48, h 49.52, labelFont 12.2px. Live project-map is byte-identical to raw main and local (235,170 bytes, payload head 3897f19) with markers "var W = 188, H = 64, GX = 24, GY = 38", "clamp(620px, 80vh, 860px)" and "font-size: 12.2px". Before: 85.7×26.3 px in a 560 px stage.
