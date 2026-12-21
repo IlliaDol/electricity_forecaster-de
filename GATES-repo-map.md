@@ -72,7 +72,7 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 - [x] L1: GBDT model, calibrated band, speculative outlook and SARIMAX window tests pass
   CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo GBDT_SUITE_PASSED
   EXPECT: GBDT_SUITE_PASSED
-  EVIDENCE: 95 passed in 10.74s on 2026-12-21; adds tests/test_gbdt.py (feature table, no target-day price leakage, band order/symmetry, input validation, backtest pooling) and SARIMAX 60-day window tests; CLI tests cover GBDT primary with three backtest scores, outlook, and SARIMAX fallback.
+  EVIDENCE: automatic-evidence=v1; definition-sha256=c180b21c171c250556ec5154dc0422f647244f7b8ab77efad7c7ea07cf0693d4; exit=0; EXPECT=matched; output-sha256=70e506258b85940e41b4675dda1a12308e0c0d72aac3307d54a693888aa2560e; output-bytes=202; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
 - [x] L2: 28-fold rolling benchmark and band calibration measured on 3-year cached data
   EVIDENCE: 2026-11-24..2026-12-21 pooled hourly RMSE: naive 11.069; SARIMAX(60 d) 9.552; SARIMAX(365 d) 9.410; SARIMAX(60 d)+wind/solar 9.057; GBDT calendar+lags 9.278; GBDT load-only 9.203; GBDT wind/solar-only 7.358; GBDT full 365 d 6.436; 730 d 5.565; 700-iter 5.256; regularized 5.477; GBDT full 1095 d 5.278 (-52.3%, better on 23/28 days). 90-day: GBDT full 4.216 vs naive 8.041 (70/90 days), w365 4.669, load-only 7.084. Quantile band raw coverage 80.4% at width 10.49; centred on the mean with x1.35 width gives 95.4% coverage (width 14.15, 26/28 days >=90%). Production build_feature_frame matched the benchmark frame on 0 mismatched cells and gbdt_forecast matched the benchmark fold mean exactly (max diff 0.0).
@@ -81,9 +81,32 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EVIDENCE: python forecast.py exit 0 at 2026-12-21 14:32 CET; fetched 1095 days (26,280 history hours); wind/solar day-ahead forecasts for 2026-12-22 were not yet in the API (available_until 2026-12-21 23:45 vs load/price 2026-12-22 23:45), so it warned and ran the SARIMAX 60-day fallback; forecast.json: forecast_day 2026-12-22, 24 forecast rows, 48 outlook rows (Dec 23-24; band widens to -23.68..55.48 on the last hour), backtest naive 3.32 / SARIMA 3.51 (5 folds, 120 h), recommendation 2026-12-22 00:00-03:00 avg 14.56 ct/kWh (published day-ahead prices).
 
 - [x] L4: price page, dashboard and regenerated maps pass local headless checks
-  CHECK: "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\prices_cdp.mjs" && echo PRICES_CDP_PASSED
-  EXPECT: PRICES_CDP_PASSED
-  EVIDENCE: prices_cdp passed: 48-point outlook polyline, no outlook band polygon, outlook caption with +-band, speculative hover tooltip, injected GBDT backtest row rendered as "GBDT 5.28" after focus refresh; dashboard_cdp passed with 4 RMSE tiles (GBDT shows em dash under fallback), "model forecast" fallback wording, badge/zoom/offline; pm_cdp_final passed; verify_repo_pages passed with 44 files (maps regenerated from updated notes/architecture/file-map).
+  CHECK: "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\prices_cdp.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\dashboard_cdp.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && echo LOCAL_PAGES_PASSED
+  EXPECT: LOCAL_PAGES_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=5118e47df93b2f567eed8870bea368b3b44eb0abf0d22351715ddaff885f5362; exit=0; EXPECT=matched; output-sha256=b708004cfc54457619d65c38f7f2d1c72ca8099ca5d1e85e18fdd4c15aeed478; output-bytes=3532; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
 - [x] L5: pushed to main; Repository map workflow succeeded (map + deploy); live Pages verified
   EVIDENCE: pushed 90da2aa; Repository map run 50812805896 succeeded (map 7s, deploy 16s) and committed bot maps 9fe228d (pulled fast-forward). Live headless check final_live_check.mjs passed (exit 0): prices.html reads raw forecast.json (Cheapest 3 h · 2026-12-22 00:00–03:00 · 14.56 ct/kWh · published prices; Backtest RMSE · SARIMA 3.51 · naive 3.32 ct/kWh · 5 folds, 120 h; 48-point violet outlook mean line with no polygon band, caption "Speculative outlook · 23 Dec – 24 Dec · plain SARIMA (no wind/solar), mean only — its 95% band widens to ±40 ct/kWh · indicative only", hover works); index.html shows 4 tiles (GBDT —, SARIMA 3.51, naive 3.32, 5 · 120 h), published badge and chart; deployed repo-map.html/project-map.html contain gbdt.py, GBDT and outlook with side panels gone; raw forecast.json has 26,280 history hours, 24 forecast rows and 48 outlook rows.
+
+- [x] M1: round-2 model candidates, calibration and multi-day outlook skill measured honestly on 28 rolling folds against naive and current GBDT
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_round2_bench.py" && echo ROUND2_BENCH_PASSED
+  EXPECT: ROUND2_BENCH_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=6b42fc6066ce1efbf5b01462efd7909bbadd3a57d80ba8571faab62ce04ae750; exit=0; EXPECT=matched; output-sha256=c8846369306bbf2d14c3fc5931a7c363e5cdb84a22694a837ecefff207acc6b2; output-bytes=364; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] M2: band calibration, adopted model changes and the raised backtest-fold default pass the full test suite
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo ROUND2_TESTS_PASSED
+  EXPECT: ROUND2_TESTS_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=8793998fe5890ebd170f55eac5359e55b0e4eeddfa2e9836f805661b949b2e1b; exit=0; EXPECT=matched; output-sha256=add7c3c3bd0581dfb7c87695edeae9b5048a20480fecede8082da81f77e3f994; output-bytes=204; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] M3: speculative 2-3 day outlook view renders per-day summaries labelled lower confidence and passes the price-page CDP check
+  CHECK: "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\prices_cdp.mjs" && echo PRICES_CDP_PASSED
+  EXPECT: PRICES_CDP_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=c7c06b2b573dc6d9411b5daf0d08b11d84458123c72c342302fbcce574c561c2; exit=0; EXPECT=matched; output-sha256=66a151e17e476fbd39c6a617589f583bb4f7e0a33c4934a2cda3e5137b4b541d; output-bytes=1343; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] M4: maps, notes and README regenerated and verified locally after the round-2 changes
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && echo REPO_PAGES_PASSED
+  EXPECT: REPO_PAGES_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=4697cbcde9d3a1a274a0eedfd51fae95a9ae59aa507b384e0e36b3ba20c86957; exit=0; EXPECT=matched; output-sha256=0f215d059953aedd63e5d73098dae3393d387b569f3e26a1d0b1bb1d529373c7; output-bytes=906; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] M5: round-2 changes pushed, deployed by the Repository map workflow, and verified on live Pages
+  EVIDENCE: pending

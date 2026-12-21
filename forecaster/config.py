@@ -13,8 +13,8 @@ class Settings:
     timezone: str = "Europe/Berlin"
     history_days: int = 1095
     window_hours: int = 3
-    backtest_folds: int = 5
-    outlook_days: int = 2
+    backtest_folds: int = 14
+    outlook_days: int = 3
     band: float = 0.95
     api_url: str = "https://api.energy-charts.info/price"
     renewables_url: str = "https://api.energy-charts.info/public_power_forecast"

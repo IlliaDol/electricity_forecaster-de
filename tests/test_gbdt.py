@@ -9,9 +9,11 @@ import pandas as pd
 import pytest
 
 from forecaster.gbdt import (
+    BAND_WIDEN,
     FEATURE_COLUMNS,
     GBDT_MODEL,
     build_feature_frame,
+    gbdt_backtest_report,
     gbdt_backtest_score,
     gbdt_forecast,
 )
@@ -78,6 +80,27 @@ def test_build_feature_frame_has_all_features_and_expected_lag_values():
     assert frame.loc[probe, "delta_1d_3d"] == pytest.approx(
         prior_daily[0] - np.mean(prior_daily[:3])
     )
+    prev_day = probe.date() - timedelta(days=1)
+    prev_vals = prices.loc[prices.index.date == prev_day]
+    assert frame.loc[probe, "std_1d"] == pytest.approx(float(prev_vals.std()))
+    assert frame.loc[probe, "max_1d"] == pytest.approx(float(prev_vals.max()))
+    assert frame.loc[probe, "min_1d"] == pytest.approx(float(prev_vals.min()))
+    assert frame.loc[probe, "range_1d"] == pytest.approx(float(prev_vals.max() - prev_vals.min()))
+    assert frame.loc[probe, "neg_1d"] == pytest.approx(float((prev_vals < 0).sum()))
+    prior_stds7 = [
+        float(prices.loc[prices.index.date == probe.date() - timedelta(days=k)].std())
+        for k in range(1, 8)
+    ]
+    prior_stds14 = [
+        float(prices.loc[prices.index.date == probe.date() - timedelta(days=k)].std())
+        for k in range(1, 15)
+    ]
+    assert frame.loc[probe, "std_7d_mean"] == pytest.approx(float(np.mean(prior_stds7)))
+    assert frame.loc[probe, "std_14d_mean"] == pytest.approx(float(np.mean(prior_stds14)))
+    rolling28 = daily.rolling(28, min_periods=14).mean()
+    prior_key = pd.Timestamp(prev_day.isoformat(), tz="Europe/Berlin")
+    expected_mean28 = float(rolling28.loc[prior_key]) if prior_key in rolling28.index else float(frame.loc[probe, "mean_14d"])
+    assert frame.loc[probe, "mean_28d"] == pytest.approx(expected_mean28)
     expected_total = (
         fundamentals.loc[probe, "wind_onshore_gw"] + fundamentals.loc[probe, "wind_offshore_gw"]
     )
@@ -198,6 +221,56 @@ def test_gbdt_forecast_validates_inputs_and_feature_coverage():
             berlin_day_hours(short_target),
             params=FAST_PARAMS,
         )
+
+
+def test_gbdt_forecast_applies_additive_conformal_band_calibration():
+    prices, fundamentals, target_day = make_world(history_days=45, extra_days=1)
+    target_hours = berlin_day_hours(target_day)
+
+    base = gbdt_forecast(prices, fundamentals, target_hours, params=FAST_PARAMS)
+    raw_half = (base.upper - base.lower) / 2.0 / BAND_WIDEN
+    calibrated = gbdt_forecast(
+        prices, fundamentals, target_hours, params=FAST_PARAMS, band_calibration=(1.0, 2.0)
+    )
+
+    assert np.allclose(calibrated.mean, base.mean)
+    assert np.allclose(
+        (calibrated.upper - calibrated.lower) / 2.0,
+        np.maximum(raw_half, 1.0) + 2.0,
+    )
+    assert np.allclose(calibrated.lower + calibrated.upper, 2.0 * calibrated.mean)
+    with pytest.raises(ValueError, match="non-negative"):
+        gbdt_forecast(
+            prices,
+            fundamentals,
+            target_hours,
+            params=FAST_PARAMS,
+            band_calibration=(-1.0, 2.0),
+        )
+
+
+def test_gbdt_backtest_report_returns_score_and_conformal_calibration():
+    prices, fundamentals, _ = make_world(history_days=45, extra_days=1)
+
+    report = gbdt_backtest_report(prices, fundamentals, folds=2, params=FAST_PARAMS)
+
+    assert isinstance(report.score, ModelScore)
+    assert report.score.model == GBDT_MODEL
+    assert report.calibration_hours == 48
+    assert report.calibration is not None
+    floor, offset = report.calibration
+    assert floor >= 0.5 and offset >= 0.0
+    last_day = max(prices.index.date)
+    skipped = gbdt_backtest_report(
+        prices,
+        fundamentals,
+        folds=2,
+        params=FAST_PARAMS,
+        calibration_skip_day=last_day,
+    )
+    assert skipped.score == report.score
+    assert skipped.calibration_hours == 24
+    assert skipped.calibration is not None
 
 
 def test_gbdt_backtest_score_reports_pooled_rmse_and_validates_folds():

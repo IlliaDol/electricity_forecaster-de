@@ -4,10 +4,10 @@ An automated daily forecast for German/Luxembourg (DE-LU) day-ahead electricity 
 
 - a cheapest 3-hour window recommendation for tomorrow;
 - a gradient-boosted tree (GBDT) forecast chart for the forecast day, with its 95% band;
-- a speculative 2-day outlook after the forecast day (plain SARIMAX, mean only, dotted on the live price graph);
-- a rolling-origin backtest against naive and SARIMAX baselines.
+- a lower-confidence speculative 3-day outlook after the forecast day (plain SARIMAX, mean only, dotted on the price graph and summarised in a separate per-day table);
+- a 14-fold rolling-origin backtest against naive and SARIMAX baselines (plus the GBDT when features cover every fold).
 
-**Updated:** 2026-12-21 14:32 CET
+**Updated:** 2026-12-21 15:06 CET
 
 ## Tomorrow at a glance
 
@@ -19,20 +19,20 @@ An automated daily forecast for German/Luxembourg (DE-LU) day-ahead electricity 
 
 ## Backtest
 
-Backtest over 5 folds (120 evaluated hours):
+Backtest over 14 folds (336 evaluated hours):
 
 | Model | RMSE (ct/kWh) |
 |---|---:|
-| naive | 3.32 |
-| SARIMA | 3.51 |
+| naive | 4.28 |
+| SARIMA | 5.36 |
 
 ## How it works
 
 `python forecast.py` runs the complete pipeline. It reads the clock once in Europe/Berlin, fetches the last 1095 Berlin calendar days (three years) ending tomorrow of hourly prices and day-ahead load, wind and solar forecasts, derives which days are fully published from the data itself, and picks the forecast day: when tomorrow is already fully published (the 18:00 Berlin run after the day-ahead auction), it forecasts tomorrow — the last published day — using the day-ahead load, wind and solar forecasts as model inputs; otherwise it forecasts the next unpublished day (tomorrow). If tomorrow is already fully published, the recommendation comes from those real day-ahead prices; otherwise it comes from the forecast.
 
-The primary model is a gradient-boosted tree (`HistGradientBoostingRegressor` from scikit-learn) on calendar terms, lagged prices and rolling daily price statistics, and day-ahead load, wind and solar fundamentals (including wind total and residual load); two quantile-loss models give the width of its 95% band, centred on the mean and widened ×1.35 to calibrate coverage (80.4% raw → 95.4% over the 28-fold benchmark). Over a 28-day rolling benchmark it scored 5.28 ct/kWh RMSE, versus 9.06 for SARIMAX(60 d) with wind/solar features, 9.55 for plain SARIMAX(60 d) and 11.07 for the naive baseline; over the last 90 days it scored 4.22 vs 8.04 naive (better on 70/90 days). When the day-ahead features do not cover every needed hour, the run prints a warning and falls back to SARIMAX(0,1,1)(0,1,1,24) on hourly ct/kWh prices (trained on the last 60 complete days). After the forecast day, a speculative 2-day outlook is produced with plain SARIMAX (no wind/solar features exist for those days) and drawn mean-only as a dotted violet line on the price graph.
+The primary model is a gradient-boosted tree (`HistGradientBoostingRegressor` from scikit-learn) on calendar terms, lagged prices and rolling daily price statistics, prior-day volatility and range context, and day-ahead load, wind and solar fundamentals (including wind total and residual load). Two quantile-loss models supply the raw width of its 95% band; the 14-fold backtest's out-of-sample residuals calibrate an additive conformal offset (rolling conformalized quantile regression), which reached 95.8% coverage at 14.06 ct/kWh mean width on the 28-fold benchmark (raw 88.8%, fixed ×1.35 fallback 96.1% at 14.43). Over 28 rolling days it scored 5.17 ct/kWh RMSE, versus 5.28 without the prior-day context features, 9.06 for SARIMAX(60 d) with wind/solar features, 9.55 for plain SARIMAX(60 d) and 11.07 for the naive baseline; on the 62 earlier held-out days it scored 3.40 vs 3.64 for the previous GBDT and 6.21 naive, and over all 90 days 4.03 vs 4.22 and 8.04. Ensembles, peak/off-peak splits, absolute-loss models and SARIMAX blends were tested on the same folds and rejected (no meaningful or broad gain). When the day-ahead features do not cover every needed hour, the run prints a warning and falls back to SARIMAX(0,1,1)(0,1,1,24) on hourly ct/kWh prices (trained on the last 60 complete days). After the forecast day, a lower-confidence speculative 3-day outlook is produced with plain SARIMAX (no wind/solar features exist for those days), drawn mean-only as a dotted violet line and summarised in a separate per-day table (mean, range, cheapest 3-hour window, widest 95% band); over a 22-day check plain SARIMAX beat the naive baseline at all three horizons (day +1/+2/+3 RMSE 10.5/12.6/12.9 vs 12.1/16.1/14.9 ct/kWh).
 
-Transient network failures (timeouts, connection errors, HTTP 429 and 5xx) are retried with exponential backoff, and short gaps in the 15-minute source data are repaired by interpolation. The backtest retrains strictly before each target day and compares the naive baseline and plain SARIMAX on the same published hours (plus the GBDT when the day-ahead features cover every fold).
+Transient network failures (timeouts, connection errors, HTTP 429 and 5xx) are retried with exponential backoff, and short gaps in the 15-minute source data are repaired by interpolation. The 14-fold backtest retrains strictly before each target day and compares the naive baseline and plain SARIMAX on the same published hours (plus the GBDT when the day-ahead features cover every fold).
 
 The scheduled workflow runs at 18:00 Berlin time every day: two UTC crons (16:00 in summer, 17:00 in winter) and a first-step guard that keeps only the one that lands on local hour 18.
 
@@ -56,7 +56,7 @@ Prices and day-ahead solar, wind and load forecasts come from the Energy-Charts 
 
 - `forecaster/prices.py` — payload validation, unit conversion, Europe/Berlin hourly time axis, complete-day derivation, retry and short-gap repair, price and solar/wind/load forecast fetch
 - `forecaster/model.py` — naive baseline, SARIMAX forecast with band and optional wind/solar features, rolling-origin backtest
-- `forecaster/gbdt.py` — gradient-boosted tree forecast from calendar, lagged prices and day-ahead fundamentals, with quantile band and backtest RMSE
+- `forecaster/gbdt.py` — gradient-boosted tree forecast from calendar, lagged prices, prior-day price context and day-ahead fundamentals, with conformal-calibrated quantile band and backtest report
 - `forecaster/recommend.py` — cheapest-window search and day-ahead-vs-forecast rule
 - `forecaster/chart.py`, `forecaster/report.py` — figure, README formatting and `forecast.json` snapshot
 - `forecaster/cli.py`, `forecast.py` — wiring and entry point

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Price graph — DE-LU electricity</title>
-<meta name="description" content="Hourly DE-LU day-ahead electricity prices: published history, the GBDT forecast with its 95% band and a speculative 2-day outlook, updated automatically.">
+<meta name="description" content="Hourly DE-LU day-ahead electricity prices: published history, the GBDT forecast with its 95% band and a lower-confidence speculative 3-day outlook, updated automatically.">
 <style>
   :root {
     color-scheme: dark;
@@ -74,6 +74,17 @@
   .summary { display: flex; justify-content: space-between; gap: 6px 20px; flex-wrap: wrap; align-items: baseline; }
   #rec { font-size: 13.5px; font-weight: 600; }
   .fine { color: var(--muted); font-size: 12px; }
+  .outlook-card { display: flex; flex-direction: column; gap: 12px; }
+  .outlook-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px 16px; flex-wrap: wrap; }
+  .outlook-head h2 { margin: 0 0 4px; font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+  .confidence { font: 650 10.5px var(--sans); text-transform: uppercase; letter-spacing: .07em; color: var(--violet); border: 1px solid #4c3d80; background: #19142c; border-radius: 999px; padding: 4px 9px; white-space: nowrap; }
+  .table-wrap { overflow-x: auto; }
+  .outlook-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .outlook-table th, .outlook-table td { text-align: right; padding: 7px 8px; border-top: 1px solid var(--line); white-space: nowrap; }
+  .outlook-table thead th { color: var(--muted); font-weight: 600; font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; border-top: 0; }
+  .outlook-table th:first-child, .outlook-table td:first-child { text-align: left; }
+  .outlook-table tbody th { font-weight: 600; color: var(--ink); }
+  .outlook-table tbody td { font-family: var(--mono); color: var(--ink); }
   footer.foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
   nav { display: flex; gap: 14px; flex-wrap: wrap; }
   a { color: var(--blue); text-decoration: none; font-size: 12.5px; }
@@ -90,7 +101,7 @@
     <div>
       <div class="eyebrow">DE-LU day-ahead · hourly</div>
       <h1>Price graph</h1>
-      <p class="sub">Published prices and the next day's GBDT forecast with its 95% band, plus a speculative 2-day outlook (violet dots, plain SARIMA mean only). Drag to pan, scroll to zoom, double-click to fit.</p>
+      <p class="sub">Published prices and the next day's GBDT forecast with its 95% band, plus a lower-confidence speculative 3-day outlook (violet dots, plain SARIMA mean only, separate per-day table). Drag to pan, scroll to zoom, double-click to fit.</p>
     </div>
     <button id="status" class="status" type="button" title="Refresh now">loading</button>
   </header>
@@ -120,7 +131,31 @@
       <span id="rec">—</span>
       <span id="backtest" class="fine">—</span>
     </div>
-    <p id="outlookNote" class="fine">—</p>
+  </section>
+
+  <section class="card outlook-card" aria-labelledby="outlookTitle">
+    <div class="outlook-head">
+      <div>
+        <h2 id="outlookTitle">Speculative outlook</h2>
+        <p id="outlookNote" class="fine">—</p>
+      </div>
+      <span class="confidence">lower confidence</span>
+    </div>
+    <div class="table-wrap" id="outlookWrap" hidden>
+      <table class="outlook-table">
+        <thead>
+          <tr>
+            <th scope="col">Day</th>
+            <th scope="col">Avg ct/kWh</th>
+            <th scope="col">Range</th>
+            <th scope="col">Cheapest 3 h</th>
+            <th scope="col">Widest 95% band</th>
+          </tr>
+        </thead>
+        <tbody id="outlookRows"></tbody>
+      </table>
+    </div>
+    <p id="outlookEmpty" class="fine">No speculative outlook for this run.</p>
   </section>
 
   <footer class="foot">
@@ -152,6 +187,8 @@
 
   var fmtTime = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
   var fmtDate = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "2-digit", month: "short" });
+  var fmtDay = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "2-digit", month: "short" });
+  var fmtKey = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
   var fmtDayTime = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
   function dateOf(epoch) { return new Date(epoch * 1000); }
   function stampNow() { return new Date().toLocaleTimeString("en-GB", { hour12: false }); }
@@ -186,14 +223,54 @@
       " ct/kWh · " + DATA.backtest.folds + " folds, " + DATA.backtest.hours + " h";
     var out = DATA.outlook || [];
     if (out.length) {
+      var dayMap = {}, dayKeys = [];
+      out.forEach(function (row) {
+        var key = fmtKey.format(dateOf(row[0]));
+        if (!dayMap[key]) { dayMap[key] = []; dayKeys.push(key); }
+        dayMap[key].push(row);
+      });
       var maxHalf = 0;
-      out.forEach(function (row) { maxHalf = Math.max(maxHalf, (row[3] - row[2]) / 2); });
+      var rowsHtml = [];
+      dayKeys.forEach(function (key) {
+        var rows = dayMap[key].sort(function (a, b) { return a[0] - b[0]; });
+        var sum = 0, lo = Infinity, hi = -Infinity, dayHalf = 0;
+        rows.forEach(function (row) {
+          sum += row[1];
+          if (row[1] < lo) lo = row[1];
+          if (row[1] > hi) hi = row[1];
+          var h = (row[3] - row[2]) / 2;
+          if (h > dayHalf) dayHalf = h;
+        });
+        if (dayHalf > maxHalf) maxHalf = dayHalf;
+        var best = null;
+        for (var i = 0; i + 3 <= rows.length; i++) {
+          var s = rows[i][1] + rows[i + 1][1] + rows[i + 2][1];
+          if (!best || s < best.sum) best = { sum: s, start: rows[i][0], end: rows[i + 2][0] + 3600 };
+        }
+        var cheap = best
+          ? fmtTime.format(dateOf(best.start)) + "–" + fmtTime.format(dateOf(best.end)) + " · " + (best.sum / 3).toFixed(2)
+          : "—";
+        rowsHtml.push(
+          "<tr><th scope=\"row\">" + fmtDay.format(dateOf(rows[0][0])) + "</th>" +
+          "<td>" + (sum / rows.length).toFixed(2) + "</td>" +
+          "<td>" + lo.toFixed(1) + "–" + hi.toFixed(1) + "</td>" +
+          "<td>" + cheap + "</td>" +
+          "<td>±" + Math.round(dayHalf) + "</td></tr>"
+        );
+      });
+      $("outlookRows").innerHTML = rowsHtml.join("");
+      $("outlookWrap").hidden = false;
+      $("outlookEmpty").hidden = true;
       $("outlookNote").textContent =
-        "Speculative outlook · " + fmtDate.format(dateOf(out[0][0])) + " – " +
+        "Speculative outlook (" + dayKeys.length + " days) · " +
+        fmtDate.format(dateOf(out[0][0])) + " – " +
         fmtDate.format(dateOf(out[out.length - 1][0])) +
-        " · plain SARIMA (no wind/solar), mean only — its 95% band widens to ±" +
+        " · lower confidence — plain SARIMA (no wind/solar), mean only; its 95% band widens to ±" +
         Math.round(maxHalf) + " ct/kWh · indicative only";
     } else {
+      $("outlookRows").innerHTML = "";
+      $("outlookWrap").hidden = true;
+      $("outlookEmpty").hidden = false;
       $("outlookNote").textContent = "No speculative outlook for this run.";
     }
     $("stamp").textContent = "Updated " + isoLocal(DATA.updated_at) + " (Berlin) · checked " + stampNow();

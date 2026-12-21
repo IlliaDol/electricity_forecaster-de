@@ -8,10 +8,11 @@ agent-drafted, owner-reviewed before acceptance). Visual overview: `docs/archite
 
 Once a day, unattended (GitHub Actions), turn free DE-LU day-ahead electricity prices and day-ahead
 wind/solar/load forecasts into outputs committed back to the repo: (a) a "cheapest 3-hour window
-tomorrow" recommendation, (b) a 24 h model forecast chart (gradient-boosted trees, 95% band) —
-compared against the published prices of the forecast day — plus a speculative 2-day outlook
-(plain SARIMAX, mean only) and a backtest against naive and SARIMAX baselines, for the README,
-`forecast.json` and the live Pages price graph.
+tomorrow" recommendation, (b) a 24 h model forecast chart (gradient-boosted trees, conformal-
+calibrated 95% band) — compared against the published prices of the forecast day — plus a
+lower-confidence speculative 3-day outlook (plain SARIMAX, mean only, separate per-day table) and a
+14-fold rolling backtest against naive and SARIMAX baselines, for the README, `forecast.json` and
+the live Pages price graph.
 
 What makes the shape non-obvious is the data source, verified live on 2026-12-20 and 2026-12-21:
 
@@ -56,8 +57,9 @@ and whether it rests on published prices or the model forecast), the backtest ta
 and GBDT RMSE), and `forecast.png`: the last 48 h of published prices, the 24 h model forecast
 with its 95 % band (and the published prices of the forecast day overlaid when they exist), with
 the recommended window shaded. The live Pages pages show the same run: `index.html` summarises the
-README and chart, and `prices.html` draws the history, forecast band and speculative 2-day outlook
-from `forecast.json`, refreshing every 60 s.
+README and chart, and `prices.html` draws the history, forecast band, speculative 3-day outlook line
+and a separate lower-confidence per-day outlook table (mean, range, cheapest 3 hours, widest 95%
+band) from `forecast.json`, refreshing every 60 s.
 
 What a later explorer (REPL or notebook) can do without touching files: import the package, fetch
 one price series and/or the day-ahead features, ask the same pieces for a forecast, a cheapest
@@ -88,16 +90,16 @@ The build order is also the ARIMA learning path; each step adds one visible part
 
 | Concept | Meaning | Invariant |
 |---|---|---|
-| Settings | The tunables: bidding zone DE-LU, timezone Europe/Berlin, 1095 days of history, 3-hour window, 5 backtest folds, 2 outlook days, 95 % band, Energy-Charts price and forecast URLs, retry attempts/backoff, features toggle. Immutable, one owner of every constant. | Created once with defaults; nothing else hard-codes these numbers; retry attempts >= 1 and backoff >= 0; outlook days >= 0. |
+| Settings | The tunables: bidding zone DE-LU, timezone Europe/Berlin, 1095 days of history, 3-hour window, 14 backtest folds, 3 outlook days, 95 % band, Energy-Charts price and forecast URLs, retry attempts/backoff, features toggle. Immutable, one owner of every constant. | Created once with defaults; nothing else hard-codes these numbers; retry attempts >= 1 and backoff >= 0; outlook days >= 0. |
 | Price series | Hourly prices in **ct/kWh**, indexed by Europe/Berlin hour-start timestamps. | Float, sorted, unique hours, no gaps, no NaNs. Only the parsing step creates one; gaps up to 3 h in the source are interpolated, longer gaps fail. |
 | Renewable features | Day-ahead solar, wind and load forecasts in **GW**, hourly, same Europe/Berlin index: `solar_gw`, `wind_onshore_gw`, `wind_offshore_gw`, `load_gw`. | Day-ahead features for the GBDT (calendar/lags/fundamentals) and SARIMAX exogenous regressors; used only when they cover every needed hour, otherwise the run warns and falls back to plain SARIMAX. |
 | Model spec | The ARIMA and seasonal ARIMA orders as an explicit value. | Default is `(0,1,1)(0,1,1,24)`; tests and experiments can use other orders. |
-| GBDT forecast | Gradient-boosted trees on calendar terms, price lags/day statistics and day-ahead fundamentals, plus a calibrated 95% quantile band. | Features for an hour only use prices strictly before its day and day-ahead forecasts for its own day; band is centred on the mean with widened quantile width. |
+| GBDT forecast | Gradient-boosted trees on calendar terms, price lags/day statistics, prior-day volatility/range context and day-ahead fundamentals, plus a conformal-calibrated 95% quantile band. | Features for an hour only use prices strictly before its day and day-ahead forecasts for its own day; the band half-width is `max(raw_half, floor) + offset`, with floor and additive offset calibrated from the 14-fold out-of-sample backtest residuals (fixed ×1.35 fallback). |
 | Forecast | Mean plus lower and upper band on the future hourly index. | Three aligned series on one index starting the hour after training data ends; lower ≤ mean ≤ upper, checked when the value is created. |
 | Window | Start (inclusive), end (exclusive), average ct/kWh. | End is exclusive so a 13:00–16:00 window reads naturally. |
 | Recommendation | A Window plus its source: published day-ahead prices, or the forecast. | Source is part of the value, never inferred later from timestamps. |
 | Backtest result | One score per model: model label and pooled RMSE in ct/kWh, plus folds and hours evaluated. | Naive, SARIMA and GBDT scored on the same target hours; every fold trains strictly before its target day. |
-| Speculative outlook | Plain SARIMAX forecast for the 2 days after the forecast day, mean and band stored. | Mean-only on the price page, clearly captioned as speculative with its widening 95% band. |
+| Speculative outlook | Plain SARIMAX forecast for the 3 days after the forecast day, mean and band stored. | Mean-only dotted line plus a separate per-day table labelled lower confidence, with the widest 95% band stated. |
 
 ### Repo layout
 
@@ -176,19 +178,23 @@ electricity_forecaster-de/
    solar, wind_onshore, wind_offshore, load; same retry/gap policy; hourly GW). Use them only if
    they cover every hour of training and the forecast day; otherwise print a warning and run plain
    SARIMAX. Before the auction the forecast day is unpublished, so features are absent.
-6. If features cover the forecast day, fit the GBDT (calendar, price lags/day stats, day-ahead
-   fundamentals) and predict the target hours with its calibrated 95% quantile band; otherwise fit
-   SARIMAX(0,1,1)(0,1,1,24) with the aligned wind/solar features when usable (plain otherwise).
-7. Backtest over the last 5 complete days: for each target day, train strictly on data before it,
+6. If features cover the forecast day, fit the GBDT (calendar, price lags/day stats, prior-day
+   price context, day-ahead fundamentals) and predict the target hours with its calibrated 95%
+   quantile band; otherwise fit SARIMAX(0,1,1)(0,1,1,24) with the aligned wind/solar features when
+   usable (plain otherwise).
+7. Backtest over the last 14 complete days: for each target day, train strictly on data before it,
    score the naive baseline, plain SARIMAX and (when features cover every fold) the GBDT on the
-   same published hours, pool the squared errors into one RMSE per model. Fewer than folds + 14
-   complete days is an error.
+   same published hours, pool the squared errors into one RMSE per model. The GBDT backtest also
+   turns its out-of-sample residuals into the additive conformal offset (+ floor) applied to the
+   primary GBDT band, skipping the forecast day itself when it is already published (the 18:00
+   run). Fewer than folds + 14 complete days is an error.
 8. Recommendation for tomorrow: if every hour of tomorrow is published, find the cheapest 3-hour
    window in those prices (source: day-ahead); otherwise use the forecast for tomorrow (source:
    forecast). If neither covers tomorrow's hours, fail.
-9. Build the speculative outlook for the `outlook_days` (2) Berlin days after the forecast day by
-   fitting plain SARIMAX on prices before the first outlook hour and slicing those days; it is
-   shown mean-only on the price graph with its widening band stated in the caption.
+9. Build the lower-confidence speculative outlook for the `outlook_days` (3) Berlin days after the
+   forecast day by fitting plain SARIMAX on prices before the first outlook hour and slicing those
+   days; it is shown mean-only as a dotted line and as a separate per-day table (mean, range,
+   cheapest 3-hour window, widest 95% band) labelled lower confidence.
 10. Only after all of the above succeeded: build the figure and save it; render the README from
     the template and write it; write `forecast.json`; print the recommendation; exit 0.
 
@@ -231,12 +237,13 @@ repo contents, checkout, Python 3.12 with pip cache, install `requirements.txt`,
   recommendation's forecast fallback still works before the auction).
 - **Features are optional and aligned.** Wind/solar forecasts are used only when they cover every
   needed hour; otherwise the run warns and falls back to plain SARIMA. GBDT features (calendar,
-  lags and day statistics from prices strictly before the target day, plus day-ahead fundamentals
-  for the target hours) are built without target-day price leakage, and quantile models supply a
-  band calibrated to ~95% coverage.
-- **Speculative outlook is clearly marked.** The 2 days after the forecast day have no day-ahead
-  wind/solar features, so the outlook is plain SARIMAX, plotted mean-only (dotted violet) with a
-  caption stating that its 95% band widens to ±N ct/kWh.
+  lags/day statistics and prior-day volatility/range context from prices strictly before the target
+  day, plus day-ahead fundamentals for the target hours) are built without target-day price
+  leakage; quantile models supply the raw band width and the rolling 14-fold out-of-sample
+  residuals calibrate an additive conformal offset (with a centred ×1.35 fallback).
+- **Speculative outlook is clearly marked.** The 3 days after the forecast day have no day-ahead
+  wind/solar features, so the outlook is plain SARIMAX, plotted mean-only (dotted violet) and
+  listed in a separate per-day table labelled lower confidence with its widening 95% band.
 - **No leakage.** Every evaluation trains only on data strictly before its target day; the live
   forecast trains only through the day before the forecast day. Wind/solar/load features are
   day-ahead forecasts known at the same auction as the prices, not realized production.
@@ -246,15 +253,20 @@ repo contents, checkout, Python 3.12 with pip cache, install `requirements.txt`,
   recommendation and figure all succeed, so a failed run leaves the previous README and chart intact.
 - **README prose lives in the template.** The renderer fills four named placeholders and refuses to
   emit a document with an unfilled one.
-- **Defaults come from a live benchmark.** Over a 28-day rolling benchmark (2026-11-24 to
+- **Defaults come from rolling benchmarks.** On the 28-fold selection window (2026-11-24 to
   2026-12-21, strictly no-leakage folds over 3 years of cached history), the GBDT with calendar,
-  lags and day-ahead load/wind/solar fundamentals scored 5.278 ct/kWh pooled RMSE vs 9.057 for
-  SARIMAX(60 d)+wind/solar, 9.552 plain SARIMAX(60 d) and 11.069 naive; over the last 90 days it
-  scored 4.216 vs 8.041 naive (better on 70/90 days). Full history (1095 days) beat 365/730-day
-  windows (6.436/5.565); load-only GBDT reached 9.203 (7.084 on 90 d), wind/solar-only without
-  load 7.358. Defaults: 1095 days of history, GBDT params max_iter 350 / lr 0.06 / 31 leaves /
-  min leaf 20 / l2 1.0, band widening ×1.35 (raw 28-fold coverage 80.4% → 95.4%), 5 backtest
-  folds, 2 outlook days. Full table below.
+  lags, prior-day price context and day-ahead fundamentals scored 5.170 ct/kWh pooled RMSE vs
+  5.278 without the price-context features, 9.057 for SARIMAX(60 d)+wind/solar, 9.552 plain
+  SARIMAX(60 d) and 11.069 naive. On the 62 earlier held-out days (2026-09-23 to 2026-11-23) the
+  same model scored 3.399 vs 3.636 for the previous GBDT and 6.208 naive (better than the previous
+  GBDT on 40/62 days); over all 90 days it scored 4.035 vs 4.216 and 8.042. Ensembles (5.275,
+  negligible for 3× cost), peak/off-peak splits (5.853), absolute loss (6.166), extra fundamental
+  features (6.008/5.765) and SARIMAX blends (5.354+) were rejected. The rolling additive conformal
+  calibration (previous 14 out-of-sample days) reached 95.8% coverage at 14.06 ct/kWh mean width
+  vs 96.1%/14.43 for the fixed ×1.35 fallback and 88.8% raw; plain SARIMAX's 3-day outlook beat
+  naive at days +1/+2/+3 (10.5/12.6/12.9 vs 12.1/16.1/14.9 ct/kWh RMSE). Defaults: 1095 days of
+  history, GBDT params max_iter 350 / lr 0.06 / 31 leaves / min leaf 20 / l2 1.0, 14 backtest
+  folds, 3 outlook days. Full tables below.
 
 ## Synthesis decision
 
@@ -312,8 +324,8 @@ coding agent drafts code, tests, prose, and automation for the owner to review.
 - We accept fetching day-ahead features as four extra HTTP requests and falling back to plain
   SARIMA (with a warning) when they are unavailable, in exchange for never failing the forecast over
   a secondary data source.
-- We accept that SARIMAX with a 24-h seasonal cycle is fitted up to 7 times per run on a
-  60-day training window (5 backtest folds, a fallback primary forecast and the outlook), in
+- We accept that SARIMAX with a 24-h seasonal cycle is fitted up to 16 times per run on a
+  60-day training window (14 backtest folds, a fallback primary forecast and the outlook), in
   exchange for a pooled multi-day backtest instead of one noisy holdout; the GBDT uses the full
   1095-day history when features cover the forecast day.
 - We accept failing the whole daily run on any data-contract violation (red X, no commit) in
@@ -390,8 +402,32 @@ All five open questions from the first review were answered by the owner and imp
   off-centre; centring the average half-width on the mean and widening by ×1.35 gives 95.4%
   coverage (mean width 14.2 ct/kWh, 26/28 days ≥ 90%). Chosen defaults: GBDT primary when the
   features cover every needed hour (else SARIMAX(0,1,1)(0,1,1,24) fallback), 1095 days of history,
-  GBDT params max_iter 350 / learning rate 0.06 / 31 leaves / min leaf 20 / l2 1.0, 5 folds,
-  2 speculative outlook days (plain SARIMAX, mean only).
+  GBDT params max_iter 350 / learning rate 0.06 / 31 leaves / min leaf 20 / l2 1.0.
+- **Round-2 model, calibration and outlook benchmark (resolved).** On the same 28 folds, then the
+  62 earlier held-out days:
+
+  | Model | 28-day RMSE | Held-out 62-day RMSE | Verdict |
+  |---|---|---|---|
+  | naive | 11.069 | 6.208 | baseline |
+  | GBDT (first round) | 5.278 | 3.636 | previous primary |
+  | **GBDT + prior-day price context** | **5.170** | **3.399** | **adopted** (same fit count; 40/62 days better) |
+  | GBDT slow (700 iters) | 5.256 | — | rejected (0.4% gain, 2× fit time) |
+  | GBDT ensemble of 3 | 5.275 | — | rejected (negligible gain, 3× fits) |
+  | GBDT peak/off-peak split | 5.853 | — | rejected |
+  | GBDT absolute-error loss | 6.166 | — | rejected |
+  | GBDT + fundamental aggregates | 6.008 | — | rejected |
+  | GBDT + all extra features | 5.765 | — | rejected |
+  | GBDT + peak residual correction | 17.848 | — | rejected (in-sample residual overfit) |
+  | GBDT + SARIMAX blend (best w=0.95) | 5.354 | — | rejected |
+
+  Combined 90 days: GBDT+price context 4.035, previous GBDT 4.216, naive 8.042 (better than naive
+  on 68/90 days, better than previous GBDT on 54/90). Final band validation on the 28 folds with
+  the adopted model: raw centred quantile band 88.8% coverage at 10.69 ct/kWh mean width; fixed
+  ×1.35 96.1% at 14.43; **rolling additive CQR (previous 14 out-of-sample days) 95.8% at 14.06
+  (25/28 days ≥ 90%)**. Outlook skill (22 days, plain SARIMAX 60 d vs naive): day +1 10.529 vs
+  12.091 (−12.9%), day +2 12.624 vs 16.061 (−21.4%), day +3 12.884 vs 14.929 (−13.7%). Chosen
+  defaults: 14 backtest folds (was 5), 14-fold rolling CQR calibration, 3 speculative outlook
+  days (was 2), GBDT + prior-day price context.
 - **Cron is UTC (resolved).** Two crons — `0 16 * * *` for 18:00 CEST and `0 17 * * *` for 18:00
   CET — with a first-step guard that runs only when the Europe/Berlin local hour is 18 (or on
   manual dispatch). Each day exactly one cron passes the guard. Residual risk: a GitHub Actions
@@ -403,13 +439,14 @@ All five open questions from the first review were answered by the owner and imp
   remain ignored by `complete_days`.
 - **Wind/solar features (resolved).** Four day-ahead forecast series (solar, wind onshore, wind
   offshore, load) are fetched as hourly GW columns. When they cover every needed hour the GBDT
-  uses them (with calendar and lag features) as the primary forecast and in every backtest fold;
-  SARIMAX(0,1,1)(0,1,1,24) remains the baseline and the fallback (with the wind/solar columns as
-  regressors when available, plain otherwise). If the forecast day is uncovered the run warns and
-  falls back to plain SARIMAX.
-- **Speculative outlook (resolved).** The 2 days after the forecast day are forecast with plain
+  uses them (with calendar, lag/day-stat and prior-day price-context features) as the primary
+  forecast and in every backtest fold; SARIMAX(0,1,1)(0,1,1,24) remains the baseline and the
+  fallback (with the wind/solar columns as regressors when available, plain otherwise). If the
+  forecast day is uncovered the run warns and falls back to plain SARIMAX.
+- **Speculative outlook (resolved).** The 3 days after the forecast day are forecast with plain
   SARIMAX because no day-ahead wind/solar forecasts exist for them; the price page plots only the
-  mean (violet dotted line) and states in the caption how wide the underlying 95% band grows.
+  mean (violet dotted line) and shows a separate lower-confidence table with each day's mean,
+  range, cheapest 3-hour window and widest 95% band.
 
 Remaining risks:
 
@@ -419,15 +456,16 @@ Remaining risks:
 - **API contract drift.** Unexpected keys, units, production/forecast types or deprecated payloads
   fail the run with a clear `DataError` instead of being guessed at.
 - **Wind/solar forecast quality.** The day-ahead forecast is used as-is (no bias correction). On
-  the live 5-fold benchmark (2026-12-17 to 2026-12-21) the features improved some days and
-  overreacted on low-wind days, worsening pooled RMSE relative to no-feature SARIMAX; kept on by
-  owner decision, and the README backtest reports the measured numbers honestly.
+  the 28-fold benchmark, the GBDT with all fundamentals (5.17) clearly beat wind/solar-only
+  (7.36) and load-only (9.20) variants; recent-day jumps remain the main error source (Dec 3
+  fold ~22 ct/kWh naive, ~20 ct/kWh GBDT). Forecasts may also end at the current day rather than
+  the target day, in which case the run warns and falls back to plain SARIMAX.
 - **A forecast against published prices.** After the auction the chart compares the forecast with
   the actual auction outcome; it is an honest sanity check, not a claim about an unknown future day.
 
 ## Implementation status and next step
 
-V1 plus the owner-requested extensions is implemented and verified offline: 93 tests pass
+V1 plus the owner-requested extensions is implemented and verified offline: 97 tests pass
 with `python -m pytest -q`, and a live `python forecast.py` run generates `README.md`,
 `forecast.png` and `forecast.json` from live Energy-Charts data.
 

@@ -13,6 +13,7 @@ matplotlib.use("Agg")
 import pandas as pd
 
 from forecaster import cli
+from forecaster.gbdt import GBDTBacktest
 from forecaster.model import BacktestResult, Forecast, ModelScore
 from forecaster.prices import DataError, berlin_day_hours
 
@@ -56,7 +57,9 @@ def fake_sarimax_forecast(
     return Forecast(mean=mean, lower=mean - 1.0, upper=mean + 1.0)
 
 
-def fake_gbdt_forecast(prices, fundamentals, target_hours, *, confidence=0.95):
+def fake_gbdt_forecast(
+    prices, fundamentals, target_hours, *, confidence=0.95, band_calibration=None
+):
     index = pd.DatetimeIndex(target_hours)
     mean = pd.Series([100.0] * len(index), index=index)
     return Forecast(mean=mean, lower=mean - 1.0, upper=mean + 1.0)
@@ -107,25 +110,37 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
             confidence=confidence,
         )
 
-    def gbdt_spy(prices_arg, fundamentals, target_hours, *, confidence=0.95):
+    def gbdt_spy(prices_arg, fundamentals, target_hours, *, confidence=0.95, band_calibration=None):
         seen["gbdt"] = {
             "prices": prices_arg,
             "fundamentals": fundamentals,
             "target_hours": pd.DatetimeIndex(target_hours),
             "confidence": confidence,
+            "band_calibration": band_calibration,
         }
         return fake_gbdt_forecast(
-            prices_arg, fundamentals, target_hours, confidence=confidence
+            prices_arg,
+            fundamentals,
+            target_hours,
+            confidence=confidence,
+            band_calibration=band_calibration,
         )
 
-    def gbdt_score_spy(prices_arg, fundamentals, *, folds, confidence=0.95):
-        seen["gbdt_score"] = {
+    def gbdt_report_spy(
+        prices_arg, fundamentals, *, folds, confidence=0.95, calibration_skip_day=None
+    ):
+        seen["gbdt_report"] = {
             "prices": prices_arg,
             "fundamentals": fundamentals,
             "folds": folds,
             "confidence": confidence,
+            "calibration_skip_day": calibration_skip_day,
         }
-        return ModelScore("GBDT", 1.1)
+        return GBDTBacktest(
+            score=ModelScore("GBDT", 1.1),
+            calibration=(1.5, 2.5),
+            calibration_hours=(folds - 1) * 24,
+        )
 
     def backtest_spy(prices_arg, *, folds, spec=None, exog=None):
         seen["backtest_exog"] = exog
@@ -135,7 +150,7 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
     monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: features)
     monkeypatch.setattr(cli, "gbdt_forecast", gbdt_spy)
-    monkeypatch.setattr(cli, "gbdt_backtest_score", gbdt_score_spy)
+    monkeypatch.setattr(cli, "gbdt_backtest_report", gbdt_report_spy)
     monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
     monkeypatch.setattr(cli, "backtest", backtest_spy)
     monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
@@ -160,8 +175,8 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     assert data["recommendation"]["hours"] == 3
     assert data["recommendation"]["source"] == "day-ahead"
     assert data["backtest"] == {
-        "folds": 5,
-        "hours": 120,
+        "folds": 14,
+        "hours": 336,
         "scores": [
             {"model": "naive", "rmse_ct_kwh": 1.5},
             {"model": "SARIMA", "rmse_ct_kwh": 1.2},
@@ -173,7 +188,7 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     assert len(data["forecast"]) == 24
     assert all(len(row) == 4 for row in data["forecast"])
     assert data["forecast"][0][1:] == [100.0, 99.0, 101.0]
-    assert len(data["outlook"]) == 48
+    assert len(data["outlook"]) == 72
     assert all(len(row) == 4 for row in data["outlook"])
     assert data["outlook"][0][0] == int(berlin_day_hours(date(2026, 12, 22))[0].timestamp())
     assert data["outlook"][0][1:] == [100.0, 99.0, 101.0]
@@ -181,12 +196,14 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     assert seen["gbdt"]["fundamentals"].equals(features)
     assert seen["gbdt"]["target_hours"].equals(berlin_day_hours(date(2026, 12, 21)))
     assert seen["gbdt"]["confidence"] == 0.95
-    assert seen["gbdt_score"]["prices"].equals(prices)
-    assert seen["gbdt_score"]["fundamentals"].equals(features)
-    assert seen["gbdt_score"]["folds"] == 5
-    assert seen["gbdt_score"]["confidence"] == 0.95
+    assert seen["gbdt"]["band_calibration"] == (1.5, 2.5)
+    assert seen["gbdt_report"]["prices"].equals(prices)
+    assert seen["gbdt_report"]["fundamentals"].equals(features)
+    assert seen["gbdt_report"]["folds"] == 14
+    assert seen["gbdt_report"]["confidence"] == 0.95
+    assert seen["gbdt_report"]["calibration_skip_day"] == date(2026, 12, 21)
     (outlook_call,) = seen["calls"]
-    assert outlook_call["steps"] == 48
+    assert outlook_call["steps"] == 72
     assert outlook_call["exog"] is None
     assert outlook_call["future_exog"] is None
     assert outlook_call["train_end"] == pd.Timestamp("2026-12-21 23:00", tz="Europe/Berlin")
@@ -250,10 +267,10 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(
     assert "Forecast day: 2026-12-21" in readme.read_text(encoding="utf-8")
     data = json.loads(price_data.read_text(encoding="utf-8"))
     assert data["recommendation"]["source"] == "forecast"
-    assert len(data["forecast"]) == 24 and len(data["outlook"]) == 48
+    assert len(data["forecast"]) == 24 and len(data["outlook"]) == 72
     primary_call, outlook_call = seen["calls"]
     assert primary_call == {"steps": 24, "exog": None, "future_exog": None}
-    assert outlook_call["steps"] == 72
+    assert outlook_call["steps"] == 96
     assert outlook_call["exog"] is None and outlook_call["future_exog"] is None
     assert seen["backtest_exog"] is None
     captured = capsys.readouterr()

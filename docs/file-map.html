@@ -305,7 +305,7 @@
         <path class="edge config" d="M548,92 L548,74 L535,74 L535,64"/>
 
         <!-- model -->
-        <g class="node core"><rect x="275" y="184" width="210" height="66" rx="10"/><text x="285" y="206" class="title">model.py</text><text x="285" y="221" class="sub">naive/SARIMAX · GBDT</text><text x="285" y="235" class="sub">quantile band · backtest</text></g>
+        <g class="node core"><rect x="275" y="184" width="210" height="66" rx="10"/><text x="285" y="206" class="title">model.py</text><text x="285" y="221" class="sub">naive/SARIMAX · GBDT</text><text x="285" y="235" class="sub">CQR band · backtest</text></g>
         <path class="edge data" d="M380,158 L380,184"/>
         <text x="390" y="176" class="edge-label">clean Series</text>
 
@@ -451,7 +451,7 @@
         </div>
         <div class="file">
           <div class="file-name">gbdt.py</div>
-          <p>Gradient-boosted tree forecast: calendar, price lags/day stats, day-ahead load/wind/solar fundamentals, calibrated quantile band, rolling backtest RMSE. No I/O.</p>
+          <p>Gradient-boosted tree forecast: calendar, price lags/day stats, prior-day volatility context, day-ahead load/wind/solar fundamentals, rolling CQR 95% band (conformalized from the 14-fold backtest) and backtest report. No I/O.</p>
           <div class="chips"><span class="chip conn">imports → model, prices</span><span class="chip">used by → cli</span><span class="chip conn test">tested by → test_gbdt.py</span></div>
         </div>
         <div class="file">
@@ -495,7 +495,7 @@
         </div>
         <div class="file">
           <div class="file-name">test_gbdt.py</div>
-          <p>GBDT features and lags, no target-day price leakage, band invariants, validation, backtest score and RMSE pooling.</p>
+          <p>GBDT features incl. prior-day price context, no target-day leakage, conformal band calibration, invariants, backtest report and RMSE pooling.</p>
           <div class="chips"><span class="chip conn test">tests → gbdt, model, prices</span></div>
         </div>
         <div class="file">

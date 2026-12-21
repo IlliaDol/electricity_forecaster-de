@@ -13,7 +13,7 @@ import pandas as pd
 
 from .chart import build_chart
 from .config import Settings
-from .gbdt import gbdt_backtest_score, gbdt_forecast
+from .gbdt import gbdt_backtest_report, gbdt_forecast
 from .model import DEFAULT_SPEC, Forecast, backtest, sarimax_forecast, sarimax_window
 from .prices import (
     DataError,
@@ -132,12 +132,21 @@ def main() -> int:
 
         features = _load_features(settings, now, prices, future_hours)
 
+        gbdt_backtest = None
         if features is not None:
+            gbdt_backtest = gbdt_backtest_report(
+                prices,
+                features,
+                folds=settings.backtest_folds,
+                confidence=settings.band,
+                calibration_skip_day=forecast_day,
+            )
             forecast = gbdt_forecast(
                 prices,
                 features,
                 future_hours,
                 confidence=settings.band,
+                band_calibration=gbdt_backtest.calibration,
             )
         else:
             forecast = sarimax_forecast(
@@ -158,15 +167,10 @@ def main() -> int:
             spec=DEFAULT_SPEC,
             exog=backtest_exog,
         )
-        if features is not None:
-            gbdt_score = gbdt_backtest_score(
-                prices,
-                features,
-                folds=settings.backtest_folds,
-                confidence=settings.band,
-            )
+        if gbdt_backtest is not None:
             backtest_result = replace(
-                backtest_result, scores=backtest_result.scores + (gbdt_score,)
+                backtest_result,
+                scores=backtest_result.scores + (gbdt_backtest.score,),
             )
         recommendation = recommend_tomorrow(
             prices,

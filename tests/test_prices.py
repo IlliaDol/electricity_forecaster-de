@@ -552,5 +552,6 @@ def test_settings_reject_invalid_retry_values():
         Settings(request_backoff_seconds=-1.0)
     with pytest.raises(ValueError):
         Settings(outlook_days=-1)
-    assert Settings().outlook_days == 2
+    assert Settings().outlook_days == 3
     assert Settings().history_days == 1095
+    assert Settings().backtest_folds == 14
