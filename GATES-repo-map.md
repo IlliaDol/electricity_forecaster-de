@@ -121,5 +121,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: DEBUG_LOCAL_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=7cb028146f31186db6068c8b0a821581ceea24713d0967fff1f966a42b40fa45; exit=0; EXPECT=matched; output-sha256=b9d2e39abcc02ddea846d72d4900ba88d195f8b5f3c73b9b817c88cf20bc310b; output-bytes=1090; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] N3: debug panel pushed, deployed by the Repository map workflow and verified on live Pages
-  EVIDENCE: pending
+- [x] N3: debug panel pushed, deployed by the Repository map workflow and verified on live Pages
+  EVIDENCE: pushed 4bce5f2; Repository map run 50821710908 succeeded (map + deploy) and committed bot maps 64f0323 (pulled fast-forward). Live final_live_check.mjs passed (exit 0): debug panel opened on https://illiadol.github.io/electricity_forecaster-de/ with ground 00:00–03:00 · 14.56 ct/kWh and custom identical at defaults, forecast-day mean 19.18 · avg 95% band ±17.89 ct/kWh, 3 outlook rows and all chart layers; bias +5 changed only the custom mean to 24.18 while ground stayed 19.18; Reset restored the ground values and cleared localStorage (`resetStorage: null`). dashboard_cdp additionally proved staged README.md and forecast.json are byte-identical after all tweaks, reload and reset.
