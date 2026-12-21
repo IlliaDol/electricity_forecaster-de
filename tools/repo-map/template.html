@@ -230,7 +230,7 @@
     <section id="tab-graph">
       <div class="card">
         <h2>How the code connects</h2>
-        <p class="note" id="graph-note">Boxes are files. Arrows are parsed imports, test imports, file writes, file reads and CI steps. Drag a box to move it, click a box to isolate its neighbourhood, drag the background to pan, scroll to zoom. Choose a drawing tool to sketch lines, arrows, rectangles and circles; ↺ clears drawings and resets moved boxes.</p>
+        <p class="note" id="graph-note">Boxes are files. Arrows are parsed imports, test imports, file writes, file reads and CI steps. Click a box or search for a file to isolate it with its direct connections, drag a box to move it, drag the background to pan, scroll to zoom. Choose a drawing tool to sketch lines, arrows, rectangles and circles; ↺ clears drawings and resets moved boxes.</p>
         <div class="toggles" id="toggles"></div>
         <div class="drawbar" id="drawbar" role="toolbar" aria-label="Drawing tools">
           <span class="draw-label">Draw</span>
@@ -776,6 +776,14 @@
 
   function paint() {
     var hits = new Set(NODES.filter(matches).map(function (n) { return n.id; }));
+    var visibleByQuery = new Set();
+    if (query) {
+      hits.forEach(function (id) { visibleByQuery.add(id); });
+      layout.edges.forEach(function (edge) {
+        if (hits.has(edge.from)) visibleByQuery.add(edge.to);
+        if (hits.has(edge.to)) visibleByQuery.add(edge.from);
+      });
+    }
     var neighbours = new Set();
     if (selected) {
       neighbours.add(selected);
@@ -787,15 +795,16 @@
 
     Array.prototype.forEach.call(svg.querySelectorAll(".node"), function (group) {
       var id = group.dataset.id;
-      var dim = (query && !hits.has(id)) || (selected && !neighbours.has(id));
+      var dim = (query && !visibleByQuery.has(id)) || (selected && !neighbours.has(id));
       group.classList.toggle("dim", !!dim);
       group.classList.toggle("sel", id === selected);
       group.classList.toggle("hit", !!(query && hits.has(id)));
     });
     Array.prototype.forEach.call(svg.querySelectorAll(".edge"), function (path) {
-      var hot = selected && (path.dataset.from === selected || path.dataset.to === selected);
-      path.classList.toggle("hot", !!hot);
-      path.classList.toggle("dim", !!(selected && !hot) || !!(query && !hits.has(path.dataset.from) && !hits.has(path.dataset.to)));
+      var selHot = selected && (path.dataset.from === selected || path.dataset.to === selected);
+      var queryEdge = query && (hits.has(path.dataset.from) || hits.has(path.dataset.to));
+      path.classList.toggle("hot", !!(selHot || queryEdge));
+      path.classList.toggle("dim", !!((selected && !selHot) || (query && !queryEdge)));
     });
   }
 

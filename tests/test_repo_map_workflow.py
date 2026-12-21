@@ -180,6 +180,19 @@ def test_graph_layout_uses_stage_aware_balanced_rows_and_straight_same_row_edges
     assert "if (Math.abs(a.y - b.y) < 1) {" in template
 
 
+def test_graph_search_isolates_hit_with_direct_neighbours_and_edges():
+    template = (TOOLS / "template.html").read_text(encoding="utf-8")
+
+    assert "var visibleByQuery = new Set();" in template
+    assert "hits.forEach(function (id) { visibleByQuery.add(id); });" in template
+    assert "if (hits.has(edge.from)) visibleByQuery.add(edge.to);" in template
+    assert "if (hits.has(edge.to)) visibleByQuery.add(edge.from);" in template
+    assert "(query && !visibleByQuery.has(id))" in template
+    assert "var queryEdge = query && (hits.has(path.dataset.from) || hits.has(path.dataset.to));" in template
+    assert 'path.classList.toggle("hot", !!(selHot || queryEdge));' in template
+    assert 'path.classList.toggle("dim", !!((selected && !selHot) || (query && !queryEdge)));' in template
+
+
 def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():
     template = (TOOLS / "template.html").read_text(encoding="utf-8")
 

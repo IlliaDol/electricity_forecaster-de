@@ -197,3 +197,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] V2: balanced graph layout pushed/deployed by Repository map workflow and verified live on Pages
   EVIDENCE: pushed 90e73d4; Repository map run 50839149745 succeeded (map + deploy) and committed bot maps f9f2658 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): live project-map layoutRows [5,5,5,4,4,4], graph boxes 214.70×81.98 px, label 17px CSS / 16.64px rendered, sub 13.4px CSS / 13.11px rendered, drawing toolbar + reset still pass. Local V1 automatic evidence exit=0: synthetic long-chain (20 nodes) wraps into 5 rows [4,4,4,4,4] and wide-star (18 nodes) into 5 rows [4,4,4,3,3], no overlaps, straight same-row edges; current graph rows [5,5,5,4,4,4]; 102 pytest tests pass; maps regenerated.
+
+- [x] W1: graph search isolates matching box with directly connected boxes and incident lines identically to box selection; clearing restores the graph
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo GRAPH_SEARCH_ISOLATION_PASSED
+  EXPECT: GRAPH_SEARCH_ISOLATION_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=51e961ff670b8dc4ae42d6007567de9e63b64ec6216444e4fd76005fbcb8cdf9; exit=0; EXPECT=matched; output-sha256=4ef3899681e4850da52293fedc4b921847f499f8d63e6587126c424d0d31f6e3; output-bytes=5020; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] W2: graph search isolation pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pending
