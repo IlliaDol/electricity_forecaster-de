@@ -264,7 +264,7 @@ PAGE_CSS = """  #project-map { display: flex; flex-direction: column; gap: 16px;
   .pm-head { display: flex; flex-direction: column; gap: 8px; }
   .pm-eyebrow { font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; font-weight: 650; color: var(--ink-muted); }
   .pm-head h1 { margin: 0; font-size: 28px; line-height: 1.12; letter-spacing: -.02em; font-weight: 690; }
-  .pm-lede { margin: 0; font-size: 13.5px; color: var(--ink-muted); max-width: 78ch; line-height: 1.55; }
+  .pm-lede { margin: 0; font-size: 13.5px; color: var(--ink-muted); max-width: none; line-height: 1.55; }
   .pm-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 2px; }
   .pm-chips .chip { font-size: 11px; color: var(--ink-muted); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; background: var(--tint); white-space: nowrap; }
   .pm-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted-foreground); font-size: 12px; }

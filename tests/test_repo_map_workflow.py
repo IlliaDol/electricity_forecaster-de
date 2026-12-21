@@ -178,6 +178,10 @@ def test_runtime_flow_overview_tracks_current_workflow_and_outputs():
     ):
         assert needle in file_map, needle
     assert file_map.count('<section class="card runtime-flow">') == 2
+    architecture = (ROOT / "docs" / "architecture.html").read_text(encoding="utf-8")
+    assert ".lede { font-size: 13.5px; color: var(--ink-muted); max-width: none; line-height: 1.55; }" in architecture
+    project_map = (ROOT / "docs" / "project-map.html").read_text(encoding="utf-8")
+    assert ".pm-lede { margin: 0; font-size: 13.5px; color: var(--ink-muted); max-width: none; line-height: 1.55; }" in project_map
 
 
 def test_graph_template_uses_bigger_boxes_stage_and_typography():

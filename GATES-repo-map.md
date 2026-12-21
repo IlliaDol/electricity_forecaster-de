@@ -277,3 +277,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] AF2: runtime-flow font reduction pushed/deployed by Repository map workflow and verified live on Pages
   EVIDENCE: pushed 279895e; Repository map run 50856472031 succeeded (map + deploy) and committed bot maps 062cfd5 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): live projectMapRuntimeFonts measured h2=14.5px, note=11.5px, panel h3=12px, row=11px, code=10.23px, SVG title=12px, sub=9.6px, edge-label=9px (down from 16/12.5/13/12/11.16/13.2/10.4/9.8px); liveCopy all true, 6 footer pages and graph/drawing/search/double-click/drag checks still pass. Local AF1 automatic evidence exit=0: pm_cdp_final validates exact runtime font sizes, verify_repo_pages, verify_local_footers, verify_graph_boxes and 107 pytest tests pass.
+
+- [x] AG1: intro/lede paragraph spans full content width on architecture.html and project-map.html (max-width none; width matches parent); local checks pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_local_footers.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo LEDE_FULL_WIDTH_PASSED
+  EXPECT: LEDE_FULL_WIDTH_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=0cb0b07465d9470c0579392a8f1f6c7c25d934de18948fc7df35a639333baefa; exit=0; EXPECT=matched; output-sha256=38ea32b0d6ffab2fed58b79b4caa227eafa77328bb53b60970f98ccb31c5678e; output-bytes=7592; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] AG2: full-width intro paragraph pushed/deployed by Repository map workflow and verified live on architecture + project map
+  EVIDENCE: pending
