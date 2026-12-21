@@ -195,6 +195,7 @@ def test_graph_template_uses_bigger_boxes_stage_and_typography():
     assert 'sub.setAttribute("y", 46);' in template
     assert 'extra.setAttribute("y", 66);' in template
     assert "cut(node.label, 20)" in template
+    assert 'if (meta.git.remote) bits.push' not in template
     assert "repo-map-layout:v4:" in template
     assert "repo-map-layout:v3:" not in template
     assert "repo-map-layout:v2:" not in template

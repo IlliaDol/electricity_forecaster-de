@@ -411,7 +411,6 @@
         bits.push("<span>branch <b>" + esc(meta.git.branch || "detached") + "</b></span>");
       }
       bits.push("<span>HEAD <b>" + esc(meta.git.head) + "</b>" + (meta.git.dirty ? " · dirty" : "") + "</span>");
-      if (meta.git.remote) bits.push("<span>" + esc(meta.git.remote.replace(/^.*[\\/:]/, "")) + "</span>");
     } else {
       bits.push("<span>not a git repository</span>");
     }

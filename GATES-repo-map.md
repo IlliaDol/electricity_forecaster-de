@@ -293,3 +293,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] AH2: hero chips removal pushed/deployed by Repository map workflow and verified gone live on architecture + project map
   EVIDENCE: pushed 804e9ba; Repository map run 50858205971 succeeded (map + deploy) and committed bot maps afd711c (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): liveCopy.chipsRemoved=true (architecture and project-map HTML no longer contain Energy-Charts/15-min/GBDT primary/hourly cron/ct-kWh/source chips) and live projectMap.chipsGone=true (no .pm-chips element or chip text in browser DOM); all footer/font/graph/drawing/search/double-click/drag checks still pass. Local AH1 automatic evidence exit=0: 107 pytest tests pass, verify_repo_pages, pm_cdp_final, verify_local_footers and verify_graph_boxes pass.
+
+- [x] AI1: remote repository name removed from map metadata line (branches/HEAD/counts/generated kept); local checks pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_local_footers.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo META_REMOTE_REMOVED_PASSED
+  EXPECT: META_REMOTE_REMOVED_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=82c6a97821a4d4460bd454f6406fc18d2f810c861435825b8f7acd024bfa0b61; exit=0; EXPECT=matched; output-sha256=27eba7bc42986040a8bb91ca3be5acc4d2e798b1b62cc11f14464d120195db3f; output-bytes=7547; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] AI2: metadata remote-name removal pushed/deployed by Repository map workflow and verified live on project-map/repo-map*
+  EVIDENCE: pending
