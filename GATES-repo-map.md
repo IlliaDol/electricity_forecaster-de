@@ -40,5 +40,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: REPO_MAP_PAGES_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=3a7b5e835a7532162a8d510bfcd0fe163b96dd3d4cf68b245c8761f99a4baa8f; exit=0; EXPECT=matched; output-sha256=fcb83c8d7eb835e39ceee363500a17f08012825114a96e64f74a73860c6303b2; output-bytes=123; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] I2: changes committed and pushed; Repository map workflow runs on main; Pages state known
-  EVIDENCE: pending
+- [x] I2: changes committed and pushed; Repository map workflow runs on main; Pages state known
+  EVIDENCE: pushed a59c22f (workflow deploy job gated on vars.ENABLE_PAGES); Repository map run 50798219666 succeeded - map job regenerated and committed maps a8bc91f, deploy job skipped (ENABLE_PAGES unset); gh api POST pages returned 422 "current plan does not support GitHub Pages for this repository" (private repo, free plan; Pages 404). Deploy activates after the repo is made public or the plan supports Pages, Pages Source is set to GitHub Actions, and the repository variable ENABLE_PAGES=true is added.
