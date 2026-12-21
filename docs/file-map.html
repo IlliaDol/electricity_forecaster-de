@@ -581,7 +581,7 @@
         </div>
         <div class="file">
           <div class="file-name">template.html</div>
-          <p>Shared page shell and client script: dependency-order graph layout with zones (forecast run, tests under covered modules, map tooling), Manhattan orthogonal routed arrows with hover edge details, click/double-click/search direct-neighbour isolation (double-click background to fit), bottom-left Draw button that opens drawing tools (select/freehand/line/arrow/rect/circle/rubber; white/black/red; 1-20 numeric radius for drawing and rubber; rubber only erases existing strokes), Reset and branch selector.</p>
+          <p>Shared page shell and client script: three-column graph layout (code flow in the middle, written/read files on the right, tests hidden on the left until toggled), test-count badges, faint shortcut imports, dashed read arrows, Manhattan orthogonal routed arrows with hover edge details, A* arrow re-routing while dragging, click/double-click/search direct-neighbour isolation (double-click background to fit), bottom-left Draw button that opens drawing tools (select/freehand/line/arrow/rect/circle/rubber; white/black/red; 1-20 numeric radius for drawing and rubber; rubber only erases existing strokes), Reset and branch selector.</p>
           <div class="chips"><span class="chip conn">read by → repo_map.py, build_project_map.py</span><span class="chip">kept in sync with → repo-map skill asset</span></div>
         </div>
       </div>
@@ -615,12 +615,12 @@
         </div>
         <div class="file">
           <div class="file-name">project-map.html</div>
-          <p>Generated combined visual: dependency-order code-connection graph with zones, Manhattan arrows and hover edge details, runtime flow, architecture, folders/files, health flags and notes.</p>
+          <p>Generated combined visual: three-column code/file/test graph with test-count badges, faint shortcut imports, dashed read arrows, Manhattan arrows and hover edge details, runtime flow, architecture, folders/files, health flags and notes.</p>
           <div class="chips"><span class="chip conn out">built by → build_project_map.py</span><span class="chip">deployed by → repo-map.yml</span></div>
         </div>
         <div class="file">
           <div class="file-name">repo-map.html</div>
-          <p>Generated multi-branch repository map: dependency-order graph layout with zones and Manhattan arrows, hover edge details, click/double-click/search direct-neighbour isolation (double-click background to fit), drawing toolbar, Reset and embedded notes.</p>
+          <p>Generated multi-branch repository map: three-column graph layout (code in the middle, files on the right, tests hidden until toggled), test-count badges, faint shortcut imports, dashed read arrows, Manhattan arrows, hover edge details, click/double-click/search direct-neighbour isolation (double-click background to fit), drawing toolbar, Reset and embedded notes.</p>
           <div class="chips"><span class="chip conn out">generated from → repo-map.notes.json</span><span class="chip">deployed by → repo-map.yml</span></div>
         </div>
         <div class="file">

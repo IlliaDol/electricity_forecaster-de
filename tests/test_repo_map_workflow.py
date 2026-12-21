@@ -189,61 +189,97 @@ def test_runtime_flow_overview_tracks_current_workflow_and_outputs():
 def test_graph_template_uses_bigger_boxes_stage_and_typography():
     template = (TOOLS / "template.html").read_text(encoding="utf-8")
 
-    assert "var W = 220, H = 84, GX = 16, GY = 20;" in template
-    assert "height: clamp(650px, 64vh, 740px);" in template
+    assert "var W = 220, H = 84, GX = 24, GY = 56, SIDE = 130;" in template
+    assert "height: clamp(620px, 80vh, 860px);" in template
     assert "font-size: 17px; font-weight: 640;" in template
     assert "font-size: 13.4px;" in template
-    assert 'label.setAttribute("y", 25);' in template
-    assert 'dir.setAttribute("y", 43);' in template
-    assert 'sub.setAttribute("y", 66);' in template
-    assert "cut(node.label, position.labelCut || 20)" in template
-    assert "function depDirLabel(node)" in template
-    assert "function depNodeSubtitle(node)" in template
+    assert 'svgEl("text", { "class": "label", x: 11, y: 25 }, group)' in template
+    assert 'svgEl("text", { "class": "dir", x: 11, y: 43 }, group)' in template
+    assert 'svgEl("text", { "class": "sub", x: 11, y: 66 }, group)' in template
+    assert "cut(node.label, 20)" in template
+    assert "cut(nodeDir(node), 31)" in template
+    assert "cut(nodeSubtitle(node), 29)" in template
+    assert "function nodeDir(node)" in template
+    assert "function nodeSubtitle(node)" in template
     assert "var NODES = [], EDGES = [], BY_ID = new Map(), NOTE = {}, GRAPH_META = {};" in template
     assert "GRAPH_META = (DATA.notes && DATA.notes.graph) || {};" in template
     assert 'if (meta.git.remote) bits.push' not in template
-    assert "repo-map-layout:v5:" in template
+    assert "repo-map-layout:v6:" in template
+    assert "repo-map-layout:v5:" not in template
     assert "repo-map-layout:v4:" not in template
     assert "repo-map-layout:v3:" not in template
     assert "repo-map-layout:v2:" not in template
 
 
-def test_graph_layout_uses_dependency_order_zones_and_manhattan_routes():
+def test_graph_layout_uses_three_zone_columns_badges_and_shortcuts():
     template = (TOOLS / "template.html").read_text(encoding="utf-8")
 
-    assert "function computeDependencyLayout(ids, edges)" in template
-    assert "var DEP_ROW_Y = [14, 127, 317, 493, 593, 761];" in template
-    assert "function depSortModules(moduleIds, allEdges)" in template
-    assert "function planDependencyRoutes(positions, edges, bounds)" in template
-    assert "function depOrthoPath(points, radius)" in template
-    assert "function depArrowPoints(points)" in template
+    assert "var SHOW_TESTS_BY_DEFAULT = false;" in template
+    assert 'var activeKinds = new Set(["import", "write", "read", "ci"]);' in template
+    assert 'if (SHOW_TESTS_BY_DEFAULT) activeKinds.add("test");' in template
+    assert 'label.innerHTML = \'<input type="checkbox"\' + (activeKinds.has(kind) ? " checked" : "") + \' value="\' + kind + \'">\' +' in template
+    assert "function zoneOf(id)" in template
+    assert 'if (kind === "test") return "test";' in template
+    assert 'if (kind === "ci") return "ci";' in template
+    assert 'return kind === "module" || kind === "entry" ? "code" : "file";' in template
+    assert "function edgeKey(edge)" in template
+    assert "function primaryTargets()" in template
+    assert "function spread(items, gap)" in template
+    assert "pool-adjacent-violators" in template
+    assert "function computeLayout()" in template
+    assert "function boundsOf(positions)" in template
+    assert "b.minY -= 64;" in template
+    assert r'var titles = { test: "Tests", code: "Code \u00b7 read top to bottom", file: "Files \u00b7 read and written" };' in template
+    assert "function addColumnTitles()" in template
+    assert "function addTestBadge(group, position, id)" in template
+    assert 'svgEl("rect", { "class": "badge", x: position.w - 84, y: position.h - 9, width: 76, height: 18, rx: 9 }, group);' in template
+    assert "if (!count) return;" in template
+    assert ".node rect.badge, .node.k-module rect.badge, .node.k-entry rect.badge { fill: #10251c; stroke: #4ade80; stroke-width: 1.2; }" in template
+    assert ".node .badge-text { fill: #6fe39b; font: 650 11.5px var(--font-sans, ui-sans-serif, sans-serif); text-anchor: middle; }" in template
+    assert "function isShortcut(edge)" in template
+    assert 'if (edge.kind === "import" && isShortcut(edge)) path.classList.add("shortcut");' in template
+    assert 'if (layout.zone.get(edge.from) === "test" && layout.primary.get(edge.from) !== edge.to) {' in template
+    assert 'path.classList.add("secondary");' in template
+    assert 'hit.classList.add("secondary");' in template
+    assert ".edge-read { stroke-dasharray: 8 4; }" in template
+    assert ".edge.shortcut { opacity: .28; }" in template
+    assert ".edge.shortcut.dim { opacity: .06; }" in template
+    assert ".edge.secondary, .edge-hit.secondary { display: none; }" in template
+    assert ".edge.secondary.hot, .edge-hit.secondary.hot { display: inline; }" in template
+    assert 'svgEl("title", {}, group).textContent = node.id + (node.sub ? "\\n" + node.sub : "");' in template
+
+
+def test_graph_router_uses_astar_manhattan_ports_and_marker_arrows():
+    template = (TOOLS / "template.html").read_text(encoding="utf-8")
+
+    assert "function visibleEdges()" in template
+    assert "var MARGIN = 10, STUB = 14;" in template
+    assert "function sidesFor(edge, a, b)" in template
+    assert "function portsFor(edges)" in template
+    assert "function gridLines(values)" in template
+    assert "function nearest(lines, value)" in template
+    assert "function makeGrid(ports)" in template
+    assert "function heapPush(heap, item)" in template
+    assert "function heapPop(heap)" in template
+    assert "function search(grid, edge, port)" in template
+    assert "function routeOne(grid, edge, port)" in template
+    assert "function rounded(points)" in template
+    assert "function routeEdges(movedId)" in template
+    assert "function scheduleRoute(movedId)" in template
+    assert 'var d = rounded(edge.kind === "read" ? els.points.slice().reverse() : els.points);' in template
+    assert 'path.setAttribute("marker-end", "url(#arrow-" + edge.kind + ")");' in template
+    assert 'var marker = svgEl("marker", { id: "arrow-" + kind, viewBox: "0 0 10 10", refX: 9, refY: 5,' in template
     assert "function edgeTooltipHtml(edge)" in template
-    for zone in ("Forecast run", "Tests", "Map tooling"):
-        assert f'label: "{zone}"' in template
-    assert 'plan.mode = "downLane"; plan.gap = "above:" + b.row;' in template
-    assert 'plan.mode = "upLane"; plan.gap = "below:" + b.row;' in template
-    assert 'plan.mode = "gutterUp"; plan.gutterX = depColGutter(a);' in template
-    assert 'plan.mode = "perimeterL"' in template and 'plan.mode = "perimeterR"' in template
-    assert 'arrow.setAttribute("class", "edge-arrow edge-arrow-" + edge.kind);' in template
-    assert 'hit.setAttribute("class", "edge-hit");' in template
     assert 'edgeTooltip.classList.add("show");' in template
-    assert "data-row" not in template  # dataset.row assigned dynamically on node groups
-    assert 'group.dataset.row = String(position.row);' in template
-
-
-def test_graph_layout_uses_stage_aware_balanced_rows_and_straight_same_row_edges():
-    template = (TOOLS / "template.html").read_text(encoding="utf-8")
-
-    assert "function chooseColumns(count)" in template
-    assert "var sw = rect.width > 100 ? rect.width : 1200;" in template
-    assert "var sh = rect.height > 100 ? rect.height : 725;" in template
-    assert "ordered.push.apply(ordered, row);" in template
-    assert "var rowCount = Math.max(1, Math.ceil(ordered.length / cols));" in template
-    assert "var base = Math.floor(ordered.length / rowCount);" in template
-    assert "var extra = ordered.length % rowCount;" in template
-    assert "var size = base + (r < extra ? 1 : 0);" in template
-    assert "perRow" not in template
-    assert "if (Math.abs(a.y - b.y) < 1) {" in template
+    assert 'if (els) els.path.classList.add("hover");' in template
+    assert 'svg.querySelectorAll(".edge.hover")' in template
+    assert 'scheduleRoute(nodeDrag.id);' in template
+    assert 'hideEdgeTooltip();\n    if (hit) showEdgeTooltip(hit, event);' in template
+    assert "function computeDependencyLayout(ids, edges)" not in template
+    assert "var DEP_ROW_Y" not in template
+    assert "function depArrowPoints(points)" not in template
+    assert 'arrow.setAttribute("class", "edge-arrow edge-arrow-" + edge.kind);' not in template
+    assert "data-row" not in template
 
 
 def test_graph_search_isolates_hit_with_direct_neighbours_and_edges():
@@ -327,7 +363,11 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
         assert "tools/repo-map/" in text
         assert "project-map.html" in text
         assert "double-click" in text
-        assert "dependency-order" in text
+        assert "three-column layout" in text
+        assert "faint shortcut imports" in text
+        assert "dashed read arrows" in text
+        assert "Manhattan" in text
+        assert "dependency-order" not in text
         assert "99 tests" not in text and "99 offline tests" not in text
         assert "103 offline tests" not in text and "106 offline tests" not in text and "107 offline tests" not in text
         assert "drafted in review-first" not in text.lower() and "owner review pending" not in text.lower()
@@ -336,9 +376,17 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
     assert "v1.2 + round-2 + live maps implemented" in arch_html
     project_map = (ROOT / "docs" / "project-map.html").read_text(encoding="utf-8")
     notes = json.loads((docs / "repo-map.notes.json").read_text(encoding="utf-8"))
+    notes_text = (docs / "repo-map.notes.json").read_text(encoding="utf-8")
     assert notes["graph"]["forecaster/cli.py"] == "orchestrator · writes outputs"
     assert notes["graph"]["forecaster/gbdt.py"] == "GBDT · primary forecast"
     assert notes["graph"]["tools/repo-map/template.html"] == "shared map page shell"
+    assert "three-column layout" in notes["per_file"]["tools/repo-map/template.html"]
+    assert "test-count badges" in notes["per_file"]["tools/repo-map/template.html"]
+    assert "faint shortcut imports" in notes["per_file"]["tools/repo-map/template.html"]
+    assert "dashed read arrows" in notes["per_file"]["tools/repo-map/template.html"]
+    assert "three-column" in notes["per_file"]["docs/project-map.html"]
+    assert "three-column" in notes["per_file"]["docs/repo-map.html"]
+    assert "dependency-order" not in notes_text
     for text in (arch_html, project_map):
         for gone in (
             "Energy-Charts API · no key",
@@ -355,14 +403,22 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
     for name in ("project-map.html", "repo-map.main.html", "repo-map.origin-main.html", ".nojekyll",
                  "repo_map.py", "build_project_map.py", "template.html"):
         assert name in cards, name
-    assert "dependency-order graph layout with zones" in file_map
+    assert "three-column graph layout" in file_map
+    assert "test-count badges" in file_map
+    assert "faint shortcut imports" in file_map
+    assert "dashed read arrows" in file_map
     assert "Manhattan orthogonal routed arrows with hover edge details" in file_map
+    assert "dependency-order" not in file_map
     assert "published-hourly" not in file_map and "Every folder and file" in file_map
 
     for text in (readme_template, readme):
         assert "refreshed every hour" in text
         assert "tools/repo-map/" in text and "docs/project-map.html" in text
         assert "click/double-click/search isolation" in text
+        assert "three-column layout" in text
+        assert "test-count badges" in text
+        assert "faint shortcut imports" in text and "dashed read arrows" in text
+        assert "dependency-order" not in text
 
 
 def test_graph_drag_suppresses_text_selection():

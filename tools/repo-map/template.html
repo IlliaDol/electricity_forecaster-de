@@ -113,7 +113,7 @@
       radial-gradient(700px 280px at 55% 32%, rgba(91, 147, 240, .05), transparent 70%),
       linear-gradient(180deg, #0a121d, #080e17);
     border: 1px solid rgba(31, 48, 69, .75);
-    border-radius: var(--radius, 10px); overflow: hidden; height: clamp(650px, 64vh, 740px); touch-action: none;
+    border-radius: var(--radius, 10px); overflow: hidden; height: clamp(620px, 80vh, 860px); touch-action: none;
   }
   .stage svg { display: block; width: 100%; height: 100%; cursor: grab; }
   .stage svg, .stage svg * { -webkit-user-select: none; user-select: none; }
@@ -170,6 +170,14 @@
   .edge-arrow-test.dim { opacity: .045; }
   .edge-arrow.hot { opacity: 1; }
   .edge-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: help; }
+  .edge-read { stroke-dasharray: 8 4; }
+  .edge.shortcut { opacity: .28; }
+  .edge.shortcut.dim { opacity: .06; }
+  .edge.shortcut.hot, .edge.hover { opacity: 1; stroke-width: 2.6; }
+  .edge.secondary, .edge-hit.secondary { display: none; }
+  .edge.secondary.hot, .edge-hit.secondary.hot { display: inline; }
+  .node rect.badge, .node.k-module rect.badge, .node.k-entry rect.badge { fill: #10251c; stroke: #4ade80; stroke-width: 1.2; }
+  .node .badge-text { fill: #6fe39b; font: 650 11.5px var(--font-sans, ui-sans-serif, sans-serif); text-anchor: middle; }
   .gtooltip {
     position: fixed; z-index: 30; pointer-events: none; max-width: 360px; padding: 8px 10px;
     background: #0d1827; border: 1px solid #2f4764; border-radius: 8px;
@@ -297,7 +305,7 @@
     <section id="tab-graph">
       <div class="card">
         <h2>How the code connects</h2>
-        <p class="note" id="graph-note">Boxes are files placed in dependency order: the forecast run on top, tests under the modules they verify, and map tooling on its own shelf. Orthogonal arrows point from user to dependency for parsed imports, test imports, file writes, file reads and CI steps; hover a line for its type, line and imported symbols. Click or double-click a box, or search for a file, to isolate it with its direct connections; drag a box to move it, drag the background to pan, scroll to zoom, double-click the background to fit. Choose Draw (bottom-left) for freehand, lines, arrows, rectangles, circles and a Rubber eraser in white, black or red; Rubber only erases strokes already on the canvas; ↺ clears drawings and resets moved boxes.</p>
+        <p class="note" id="graph-note">Boxes are files. Read the middle column from top to bottom: a workflow runs an entry point, which imports modules, which import what they depend on. The right column holds files the code writes (solid arrow into the file) or reads (dashed arrow into the code). Faint arrows are direct imports a longer chain already implies. A green pill counts a file’s tests; tick “tests” to see the test files. Drag any box and the arrows re-route. Click or double-click a box to isolate it (double-click the background to fit); hover an arrow for details.</p>
         <div class="toggles" id="toggles"></div>
         <div class="graph-wrap">
           <div class="stage" id="stage">
@@ -522,13 +530,15 @@
   }
 
   /* ---------------------------------------------------------------- graph */
-  var activeKinds = new Set(["import", "test", "write", "read", "ci"]);
+  var SHOW_TESTS_BY_DEFAULT = false;
+  var activeKinds = new Set(["import", "write", "read", "ci"]);
+  if (SHOW_TESTS_BY_DEFAULT) activeKinds.add("test");
   var selected = null;
 
   var toggleHost = document.getElementById("toggles");
   Object.keys(EDGE_LABEL).forEach(function (kind) {
     var label = document.createElement("label");
-    label.innerHTML = '<input type="checkbox" checked value="' + kind + '">' +
+    label.innerHTML = '<input type="checkbox"' + (activeKinds.has(kind) ? " checked" : "") + ' value="' + kind + '">' +
       '<span class="swatch" style="background:' + EDGE_COLOR[kind] + '"></span>' +
       EDGE_LABEL[kind];
     label.querySelector("input").addEventListener("change", function (event) {
@@ -571,8 +581,8 @@
   function layoutKey() {
     var title = (DATA.meta && DATA.meta.title) || "repo";
     return BRANCHES
-      ? "repo-map-layout:v5:" + title + ":" + activeBranch
-      : "repo-map-layout:v5:" + title;
+      ? "repo-map-layout:v6:" + title + ":" + activeBranch
+      : "repo-map-layout:v6:" + title;
   }
   function loadSavedPositions() {
     try { savedPositions = JSON.parse(localStorage.getItem(layoutKey()) || "{}") || {}; }
@@ -598,584 +608,243 @@
     layout.bounds = { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
   }
 
-  function edgePath(a, b) {
-    if (Math.abs(a.y - b.y) < 1) {
-      var ay = a.y + a.h / 2;
-      var ax = b.x >= a.x ? a.x + a.w : a.x;
-      var bx = b.x >= a.x ? b.x : b.x + b.w;
-      return "M" + ax + "," + ay + " L" + bx + "," + ay;
-    }
-    var x1 = a.x + a.w / 2, y1 = a.y + a.h;
-    var x2 = b.x + b.w / 2, y2 = b.y;
-    var mid = (y1 + y2) / 2;
-    return y2 > y1
-      ? "M" + x1 + "," + y1 + " C" + x1 + "," + mid + " " + x2 + "," + mid + " " + x2 + "," + y2
-      : "M" + x1 + "," + y1 + " C" + (x1 + 60) + "," + (y1 + 40) + " " + (x2 - 60) + "," + (y2 - 40) + " " + x2 + "," + y2;
-  }
-
   function visibleEdges() {
     return EDGES.filter(function (edge) {
       return activeKinds.has(edge.kind) && BY_ID.has(edge.from) && BY_ID.has(edge.to);
     });
   }
 
-  var W = 220, H = 84, GX = 16, GY = 20;
-  var DEP_ROW_Y = [14, 127, 317, 493, 593, 761];
-  var DEP_PAD_X = 44;
-  var DEP_MAP_W = 312;
-  var DEP_MAP_GAP = 16;
-  var DEP_WIDE_W = 273;
-
-  function depKey(edge) { return edge.from + "|" + edge.to + "|" + edge.kind; }
-
-  function depGraphEdges(idsSet) {
-    return EDGES.filter(function (edge) { return idsSet.has(edge.from) && idsSet.has(edge.to); });
+  function zoneOf(id) {
+    var kind = BY_ID.get(id).kind;
+    if (kind === "test") return "test";
+    if (kind === "ci") return "ci";
+    return kind === "module" || kind === "entry" ? "code" : "file";
   }
 
-  function depDirLabel(node) {
-    var meta = GRAPH_META[node.id];
-    if (meta && typeof meta === "object" && meta.dir) return meta.dir;
-    if (node.dir) return node.dir;
-    if (/template/i.test(node.label || "")) return "template";
-    var map = { output: "output", doc: "doc", config: "config", entry: "entry", module: "module", test: "tests/", ci: "workflow" };
-    return map[node.kind] || "root";
+  function edgeKey(edge) { return edge.from + "|" + edge.to + "|" + edge.kind; }
+
+  /* The file a test is mainly about: tests/test_x.py -> x.py, else its first target. */
+  function primaryTargets() {
+    var targets = new Map();
+    EDGES.forEach(function (edge) {
+      if (edge.kind !== "test" || !BY_ID.has(edge.from) || !BY_ID.has(edge.to)) return;
+      if (!targets.has(edge.from)) targets.set(edge.from, []);
+      targets.get(edge.from).push(edge.to);
+    });
+    var primary = new Map();
+    targets.forEach(function (list, test) {
+      var stem = BY_ID.get(test).label.replace(/^test_|[._](test|spec)(?=\.)|\.[^.]*$/g, "");
+      var same = list.filter(function (id) { return BY_ID.get(id).label.replace(/\.[^.]*$/, "") === stem; });
+      primary.set(test, same[0] || list[0]);
+    });
+    return primary;
   }
 
-  function depNodeSubtitle(node) {
-    var meta = GRAPH_META[node.id];
-    if (typeof meta === "string" && meta) return meta;
-    if (meta && typeof meta === "object" && meta.sub) return meta.sub;
-    if (node.sub) return node.sub;
-    if (node.defs && node.defs.length) return node.defs.slice(0, 2).join(" · ");
-    if (node.lang && node.lang !== "Other") return node.lang + " source";
-    return node.kind || "file";
-  }
-
-  function depRoleRank(node) {
-    var name = String(node.label || "").toLowerCase();
-    var sub = String(node.sub || "").toLowerCase();
-    var text = name + " " + sub;
-    if (/config|settings/.test(name)) return 90;
-    if (/prices|fetch/.test(name)) return 70;
-    if (/model|baseline/.test(name)) return 60;
-    if (/gbdt|boost/.test(name)) return 50;
-    if (/recommend/.test(name)) return 40;
-    if (/chart|report/.test(name)) return 30;
-    if (/config|settings|tunable/.test(sub)) return 90;
-    if (/prices|fetch|data contract|network/.test(sub)) return 70;
-    if (/model|baseline|sarimax|statistical/.test(sub)) return 60;
-    if (/gbdt|boost|primary/.test(sub)) return 50;
-    if (/recommend|decision|window search/.test(sub)) return 40;
-    if (/chart|report|render|markdown|format/.test(sub)) return 30;
-    return 10;
-  }
-
-  function depSortModules(moduleIds, allEdges) {
-    var set = new Set(moduleIds);
-    var outgoing = new Map(), indeg = new Map();
-    moduleIds.forEach(function (id) { outgoing.set(id, []); indeg.set(id, 0); });
-    allEdges.forEach(function (edge) {
-      if (edge.kind === "import" && set.has(edge.from) && set.has(edge.to) && edge.from !== edge.to) {
-        outgoing.get(edge.from).push(edge.to);
-        indeg.set(edge.to, indeg.get(edge.to) + 1);
+  /* Keep the given order, stay as close as possible to the wanted centres, never overlap
+     (isotonic regression, pool-adjacent-violators). */
+  function spread(items, gap) {
+    var offset = 0, offsets = [], blocks = [];
+    items.forEach(function (item, i) {
+      if (i) offset += (items[i - 1].size + item.size) / 2 + gap;
+      offsets.push(offset);
+      var block = { sum: (item.want - offset) * item.weight, weight: item.weight, count: 1 };
+      while (blocks.length && blocks[blocks.length - 1].sum / blocks[blocks.length - 1].weight >= block.sum / block.weight) {
+        var last = blocks.pop();
+        block.sum += last.sum; block.weight += last.weight; block.count += last.count;
       }
+      blocks.push(block);
     });
-    var ready = moduleIds.filter(function (id) { return indeg.get(id) === 0; });
-    var order = [];
-    while (ready.length) {
-      ready.sort(function (a, b) {
-        var ra = depRoleRank(BY_ID.get(a) || {}), rb = depRoleRank(BY_ID.get(b) || {});
-        return ra !== rb ? ra - rb : a.localeCompare(b);
-      });
-      var id = ready.shift();
-      order.push(id);
-      outgoing.get(id).forEach(function (dst) {
-        indeg.set(dst, indeg.get(dst) - 1);
-        if (indeg.get(dst) === 0) ready.push(dst);
-      });
-    }
-    return order.length === moduleIds.length ? order : null;
+    var index = 0;
+    blocks.forEach(function (block) {
+      for (var k = 0; k < block.count; k++, index++) items[index].at = block.sum / block.weight + offsets[index];
+    });
   }
 
-  function depPos(positionMap, id, row, col, x, y, w, h, extra) {
-    var p = { x: x, y: y, w: w, h: h, row: row, col: col };
-    if (extra) Object.keys(extra).forEach(function (k) { p[k] = extra[k]; });
-    positionMap.set(id, p);
-    return p;
-  }
-
-  function depHasBetween(row, left, right, positions) {
-    var found = false;
-    positions.forEach(function (p) {
-      if (p.row !== row || p === left || p === right) return;
-      if (p.x < right.x && p.x + p.w > left.x + left.w) found = true;
-    });
-    return found;
-  }
-
-  function depOverlapX(a, b) {
-    var l = Math.max(a.x, b.x), r = Math.min(a.x + a.w, b.x + b.w);
-    return r - l >= 60 ? (l + r) / 2 : null;
-  }
-
-  function depColGutter(a) { return a.x - GX / 2; }
-
-  function depOrthoPath(points, radius) {
-    if (!points || !points.length) return "";
-    if (points.length === 1) return "M" + points[0][0].toFixed(1) + "," + points[0][1].toFixed(1);
-    var r = radius || 6;
-    var d = "M" + points[0][0].toFixed(1) + "," + points[0][1].toFixed(1);
-    for (var i = 1; i < points.length - 1; i++) {
-      var x0 = points[i - 1][0], y0 = points[i - 1][1];
-      var x1 = points[i][0], y1 = points[i][1];
-      var x2 = points[i + 1][0], y2 = points[i + 1][1];
-      var inLen = Math.hypot(x1 - x0, y1 - y0), outLen = Math.hypot(x2 - x1, y2 - y1);
-      if (!inLen || !outLen) continue;
-      var rr = Math.min(r, inLen / 2, outLen / 2);
-      var ax = x1 - (x1 - x0) / inLen * rr, ay = y1 - (y1 - y0) / inLen * rr;
-      var bx = x1 + (x2 - x1) / outLen * rr, by = y1 + (y2 - y1) / outLen * rr;
-      d += " L" + ax.toFixed(1) + "," + ay.toFixed(1) +
-        " Q" + x1.toFixed(1) + "," + y1.toFixed(1) + " " + bx.toFixed(1) + "," + by.toFixed(1);
-    }
-    var last = points[points.length - 1];
-    return d + " L" + last[0].toFixed(1) + "," + last[1].toFixed(1);
-  }
-
-  function depArrowPoints(points) {
-    if (!points || points.length < 2) return "";
-    var x1 = points[points.length - 2][0], y1 = points[points.length - 2][1];
-    var x2 = points[points.length - 1][0], y2 = points[points.length - 1][1];
-    var len = Math.hypot(x2 - x1, y2 - y1) || 1;
-    var ux = (x2 - x1) / len, uy = (y2 - y1) / len;
-    var al = 9.5, aw = 4.2;
-    var bx = x2 - ux * al, by = y2 - uy * al;
-    var px = -uy * aw, py = ux * aw;
-    return [[x2, y2], [bx + px, by + py], [bx - px, by - py]].map(function (p) {
-      return p[0].toFixed(1) + "," + p[1].toFixed(1);
-    }).join(" ");
-  }
-
-  function depRoutePoints(plan, positions) {
-    var edge = plan.edge;
-    var a = positions.get(edge.from), b = positions.get(edge.to);
-    if (!a || !b) return [];
-    var mode = plan.mode, aMidY = a.y + a.h / 2;
-    if (mode === "straightH") return [[a.x + a.w, aMidY], [b.x, b.y + b.h / 2]];
-    if (mode === "straightHL") return [[a.x, aMidY], [b.x + b.w, b.y + b.h / 2]];
-    if (mode === "straightV") {
-      var vx = depOverlapX(a, b);
-      if (vx == null) vx = ((a.x + a.w / 2) + (b.x + b.w / 2)) / 2;
-      if (b.y >= a.y + a.h) return [[vx, a.y + a.h], [vx, b.y]];
-      return [[vx, a.y], [vx, b.y + b.h]];
-    }
-    if (mode === "rowLane" || mode === "downLane" || mode === "upLane") {
-      var sx = a.x + a.w * (plan.sxFrac || 0.5);
-      var tx = b.x + b.w * (plan.txFrac || 0.5);
-      if (mode === "rowLane") return [[sx, a.y], [sx, plan.laneY], [tx, plan.laneY], [tx, b.y]];
-      if (mode === "downLane") return [[sx, a.y + a.h], [sx, plan.laneY], [tx, plan.laneY], [tx, b.y]];
-      return [[sx, a.y], [sx, plan.laneY], [tx, plan.laneY], [tx, b.y + b.h]];
-    }
-    if (mode === "gutterUp") {
-      var sy = a.y + a.h * (plan.syFrac || 0.5);
-      var txu = b.x + b.w * (plan.txFrac || 0.5);
-      if (plan.laneY != null) {
-        return [[a.x, sy], [plan.gutterX, sy], [plan.gutterX, plan.laneY], [txu, plan.laneY], [txu, b.y + b.h]];
-      }
-      var app = plan.approachY != null ? plan.approachY : b.y + b.h + 10;
-      return [[a.x, sy], [plan.gutterX, sy], [plan.gutterX, app], [txu, app], [txu, b.y + b.h]];
-    }
-    if (mode === "perimeterL") {
-      var txl = b.x + b.w * 0.5;
-      return [[a.x, aMidY], [plan.sideX, aMidY], [plan.sideX, plan.approachY], [txl, plan.approachY], [txl, b.y]];
-    }
-    if (mode === "perimeterR") {
-      var sxr = a.x + a.w * (plan.sxFrac || 0.42);
-      var txr = b.x + b.w * (plan.txFrac || 0.5);
-      return [[sxr, a.y], [sxr, plan.sourceLaneY], [plan.sideX, plan.sourceLaneY],
-        [plan.sideX, plan.approachY], [txr, plan.approachY], [txr, b.y]];
-    }
-    var sxm = a.x + a.w / 2, txm = b.x + b.w / 2;
-    if (b.y > a.y) {
-      var lane = a.y + a.h + Math.max(10, (b.y - a.y - a.h) / 2);
-      return [[sxm, a.y + a.h], [sxm, lane], [txm, lane], [txm, b.y]];
-    }
-    var lane2 = b.y + b.h + Math.max(10, (a.y - b.y - b.h) / 2);
-    return [[sxm, a.y], [sxm, lane2], [txm, lane2], [txm, b.y + b.h]];
-  }
-
-  function planDependencyRoutes(positions, edges, bounds) {
-    var plans = new Map();
-    function gapAbove(row) {
-      var top = -Infinity;
-      for (var k = 0; k < row; k++) top = Math.max(top, DEP_ROW_Y[k] + H);
-      if (top === -Infinity) top = DEP_ROW_Y[row];
-      return { top: top, bottom: DEP_ROW_Y[row] };
-    }
-    function gapBelow(row) {
-      var bottom = row + 1 < DEP_ROW_Y.length ? DEP_ROW_Y[row + 1] : DEP_ROW_Y[row] + H;
-      return { top: DEP_ROW_Y[row] + H, bottom: bottom };
-    }
-    var gapGroups = new Map();
-    function group(name, kind) {
-      if (!gapGroups.has(name)) gapGroups.set(name, { down: [], row: [], up: [] });
-      return gapGroups.get(name)[kind];
-    }
-    edges.forEach(function (edge) {
-      var a = positions.get(edge.from), b = positions.get(edge.to);
-      if (!a || !b) return;
-      var plan = { edge: edge };
-      if (a.row === b.row) {
-        if (a.x <= b.x) {
-          if (!depHasBetween(a.row, a, b, positions)) plan.mode = "straightH";
-          else { plan.mode = "rowLane"; plan.gap = "above:" + b.row; group(plan.gap, "row").push(edge); }
-        } else {
-          if (!depHasBetween(a.row, b, a, positions)) plan.mode = "straightHL";
-          else { plan.mode = "rowLane"; plan.gap = "above:" + b.row; group(plan.gap, "row").push(edge); }
-        }
-      } else if (b.row === a.row + 1) {
-        if (a.role === "orchestrator" && b.row === 2) {
-          plan.mode = "downLane"; plan.gap = "above:" + b.row; group(plan.gap, "down").push(edge);
-        } else if (depOverlapX(a, b) != null) {
-          plan.mode = "straightV";
-        } else {
-          plan.mode = "downLane"; plan.gap = "above:" + b.row; group(plan.gap, "down").push(edge);
-        }
-      } else if (b.row === a.row - 1) {
-        if (a.row === 4) {
-          plan.mode = "gutterUp"; plan.gutterX = depColGutter(a); plan.approachY = b.y + b.h + 10;
-        } else if (depOverlapX(a, b) != null) {
-          plan.mode = "straightV";
-        } else {
-          plan.mode = "upLane"; plan.gap = "below:" + b.row; group(plan.gap, "up").push(edge);
-        }
-      } else if (b.row < a.row - 1) {
-        if (a.row === 4 && (b.row === 2 || b.row === 1)) {
-          plan.mode = "gutterUp"; plan.gutterX = depColGutter(a);
-          if (b.row === 2) { plan.gap = "below:2"; group("below:2", "up").push(edge); }
-          else plan.approachY = b.y + b.h + 10;
-        } else {
-          var midX = ((a.x + a.w / 2) + (b.x + b.w / 2)) / 2;
-          var layoutMid = (bounds.minX + bounds.maxX) / 2;
-          plan.approachY = b.y - 12;
-          if (midX <= layoutMid) {
-            plan.mode = "perimeterL"; plan.sideX = bounds.minX - 36;
-          } else {
-            plan.mode = "perimeterR"; plan.sideX = bounds.maxX + 24;
-            var gapR = gapAbove(a.row);
-            plan.sourceLaneY = a.row === 5 ? gapR.top + 12 : a.y - 18;
-            plan.sxFrac = 0.42;
-          }
-        }
-      } else {
-        plan.mode = "downLane"; plan.gap = "above:" + b.row; group(plan.gap, "down").push(edge);
-      }
-      plans.set(depKey(edge), plan);
-    });
-    gapGroups.forEach(function (grp, name) {
-      var parts = name.split(":"), row = Number(parts[1]);
-      var gap = parts[0] === "above" ? gapAbove(row) : gapBelow(row);
-      var top = gap.top, bottom = gap.bottom;
-      var cmp = function (a, b) { return depKey(a).localeCompare(depKey(b)); };
-      var downs = grp.down.slice().sort(cmp);
-      if (downs.length) {
-        var stepD = Math.min(7, Math.max(4, (bottom - top - 30) / Math.max(1, downs.length - 1)));
-        downs.forEach(function (edge, i) { plans.get(depKey(edge)).laneY = top + 10 + i * stepD; });
-      }
-      var rowEdges = grp.row.slice().sort(cmp);
-      if (rowEdges.length) {
-        var stepR = Math.min(7, Math.max(4, (bottom - top - 30) / Math.max(1, rowEdges.length - 1)));
-        rowEdges.forEach(function (edge, i) { plans.get(depKey(edge)).laneY = bottom - 12 - i * stepR; });
-      }
-      var ups = grp.up.slice().sort(cmp);
-      if (ups.length) {
-        var stepU = Math.min(6, Math.max(4, (bottom - top - 20) / Math.max(1, ups.length - 1)));
-        ups.forEach(function (edge, i) { plans.get(depKey(edge)).laneY = top + 10 + i * stepU; });
-      }
-    });
-    var sourceGroups = new Map(), targetGroups = new Map();
-    plans.forEach(function (plan) {
-      var mode = plan.mode;
-      if (mode !== "rowLane" && mode !== "downLane" && mode !== "upLane" && mode !== "gutterUp") return;
-      var e = plan.edge;
-      var prefix = mode + "|" + (plan.gap || "");
-      var skey = (mode === "gutterUp" ? "sy|gutterUp|" : "sx|" + prefix + "|") + e.from;
-      var tkey = "tx|" + prefix + "|" + e.to;
-      if (!sourceGroups.has(skey)) sourceGroups.set(skey, []);
-      sourceGroups.get(skey).push(plan);
-      if (!targetGroups.has(tkey)) targetGroups.set(tkey, []);
-      targetGroups.get(tkey).push(plan);
-    });
-    function assignFractions(groups, fracName) {
-      groups.forEach(function (list) {
-        list.sort(function (a, b) { return depKey(a.edge).localeCompare(depKey(b.edge)); });
-        list.forEach(function (plan, i) { plan[fracName] = (i + 1) / (list.length + 1); });
-      });
-    }
-    assignFractions(sourceGroups, "sxFrac");
-    assignFractions(targetGroups, "txFrac");
-    plans.forEach(function (plan) {
-      if (plan.mode === "gutterUp") plan.syFrac = plan.sxFrac;
-    });
-    return plans;
-  }
-
-  function computeDependencyLayout(ids, edges) {
-    var idsSet = new Set(ids);
-    var allEdges = depGraphEdges(idsSet);
-    function kindOf(id) { var n = BY_ID.get(id); return n ? n.kind : ""; }
-    function outs(id, kind) {
-      return allEdges.filter(function (e) { return e.from === id && (!kind || e.kind === kind); });
-    }
-    var workflows = ids.filter(function (id) { return kindOf(id) === "ci"; });
-    if (workflows.length !== 2) return null;
-    var toolSet = new Set(ids.filter(function (id) { return id.indexOf("tools/") === 0; }));
-    var mapWf = null;
-    workflows.forEach(function (wf) {
-      if (outs(wf, "ci").some(function (e) { return toolSet.has(e.to); })) mapWf = mapWf || wf;
-    });
-    if (!mapWf) return null;
-    toolSet.add(mapWf);
-    outs(mapWf, "ci").forEach(function (e) {
-      if (toolSet.has(e.to) || e.to.indexOf("docs/") === 0) toolSet.add(e.to);
-    });
-    var mainWf = workflows.filter(function (id) { return id !== mapWf; })[0];
-    if (!mainWf) return null;
-    var mainTargets = outs(mainWf, "ci").map(function (e) { return e.to; }).filter(function (id) {
-      return idsSet.has(id) && !toolSet.has(id);
-    });
-    var mainEntry = mainTargets.filter(function (id) { return kindOf(id) === "entry"; })[0];
-    if (!mainEntry) return null;
-    var supports = mainTargets.filter(function (id) { return id !== mainEntry; });
-    var orchestrator = null, bestFan = -1;
-    ids.forEach(function (id) {
-      if (toolSet.has(id) || kindOf(id) !== "module") return;
-      var fan = outs(id, "import").filter(function (e) {
-        return !toolSet.has(e.to) && kindOf(e.to) === "module";
-      }).length;
-      if (fan > bestFan || (fan === bestFan && orchestrator && id.localeCompare(orchestrator) < 0)) {
-        bestFan = fan; orchestrator = id;
-      }
-    });
-    if (!orchestrator || bestFan < 2) return null;
-    var moduleSet = new Set(outs(orchestrator, "import").map(function (e) { return e.to; }).filter(function (id) {
-      return !toolSet.has(id) && kindOf(id) === "module";
-    }));
-    if (!moduleSet.size || moduleSet.size > 7) return null;
-    var modulesOrdered = depSortModules(Array.from(moduleSet), allEdges);
-    if (!modulesOrdered) return null;
-    var opEdges = outs(orchestrator).filter(function (e) { return e.kind === "read" || e.kind === "write"; });
-    var outputSet = new Set(opEdges.map(function (e) { return e.to; }));
-    var templateNode = opEdges.filter(function (e) { return e.kind === "read" && idsSet.has(e.to); })
-      .map(function (e) { return e.to; })[0] || null;
-    if (!templateNode || kindOf(templateNode) === "output") return null;
-    var writeTargets = opEdges.filter(function (e) {
-      return e.kind === "write" && idsSet.has(e.to) && e.to !== templateNode;
-    }).map(function (e) { return e.to; }).filter(function (id, i, arr) { return arr.indexOf(id) === i; });
-    var positions = new Map(), used = new Set();
-    function colX(col) { return DEP_PAD_X + col * (W + GX); }
-    function place(id, row, col, x, y, w, h, extra) {
-      if (!idsSet.has(id) || used.has(id)) return false;
-      depPos(positions, id, row, col, x, y, w, h, extra);
-      used.add(id);
-      return true;
-    }
-    place(mainWf, 0, 0, colX(0), DEP_ROW_Y[0], W, H, { role: "main-workflow" });
-    if (supports.length > 2) return null;
-    supports.forEach(function (id, i) {
-      place(id, 0, 1 + i, colX(1 + i), DEP_ROW_Y[0], W, H, { role: "support" });
-    });
-    place(templateNode, 0, 4, colX(4), DEP_ROW_Y[0], W, H, { role: "template" });
-    var envOutputs = writeTargets.filter(function (id) { return /\.json$/i.test(id); });
-    var plainOutputs = writeTargets.filter(function (id) { return envOutputs.indexOf(id) < 0; })
-      .sort(function (a, b) {
-        return (BY_ID.get(a).label || a).toLowerCase().localeCompare((BY_ID.get(b).label || b).toLowerCase());
-      });
-    if (plainOutputs.length > 2 || envOutputs.length > 1) return null;
-    plainOutputs.forEach(function (id, i) {
-      place(id, 0, 5 + i, colX(5 + i), DEP_ROW_Y[0], W, H, { role: "output" });
-    });
-    place(mainEntry, 1, 0, colX(0), DEP_ROW_Y[1], W, H, { role: "entry" });
-    place(orchestrator, 1, 3, colX(3), DEP_ROW_Y[1], W, H, { role: "orchestrator" });
-    var envOutput = envOutputs[0] || null;
-    if (envOutput) place(envOutput, 1, 4, colX(4), DEP_ROW_Y[1], W, H, { role: "output" });
-    var moduleCols = new Map();
-    modulesOrdered.forEach(function (id, i) {
-      moduleCols.set(id, i);
-      place(id, 2, i, colX(i), DEP_ROW_Y[2], W, H, { role: "module" });
-    });
-    var tests = ids.filter(function (id) { return kindOf(id) === "test"; });
-    var primarySlots = new Map(), row3UsedCols = new Set(), row4Used = false, outputTest = null;
-    tests.forEach(function (id) {
-      var stem = (BY_ID.get(id).label || id).replace(/^test_/, "").replace(/\.[^.]+$/, "");
-      var primary = null;
-      modulesOrdered.concat([orchestrator]).forEach(function (target) {
-        var tstem = (BY_ID.get(target).label || target).replace(/\.[^.]+$/, "");
-        if (stem === tstem) primary = target;
-      });
-      if (!primary) {
-        var reads = allEdges.filter(function (e) { return e.from === id && e.kind === "read"; });
-        if (reads.length && reads.every(function (e) { return outputSet.has(e.to); }) && !outputTest) outputTest = id;
-      } else if (primary === orchestrator) {
-        if (!row4Used) { row4Used = true; primarySlots.set(id, { row: 4, col: 3 }); }
-      } else {
-        var c = moduleCols.get(primary);
-        if (c != null && !row3UsedCols.has(c)) {
-          row3UsedCols.add(c);
-          primarySlots.set(id, { row: 3, col: c });
-        }
-      }
-    });
-    primarySlots.forEach(function (slot, id) {
-      place(id, slot.row, slot.col, colX(slot.col), DEP_ROW_Y[slot.row], W, H, { role: "test" });
-    });
-    if (outputTest) place(outputTest, 1, 6, colX(6) + W - DEP_WIDE_W, DEP_ROW_Y[1], DEP_WIDE_W, H,
-      { role: "output-test", wide: true });
-    if (used.size !== ids.length - toolSet.size) return null;
-    var toolDocs = Array.from(toolSet).filter(function (id) {
-      return id !== mapWf && id.indexOf("tools/") !== 0;
-    }).sort();
-    var toolMods = Array.from(toolSet).filter(function (id) { return id.indexOf("tools/") === 0; })
-      .sort(function (a, b) {
-        var ea = kindOf(a) === "entry" ? 0 : 1, eb = kindOf(b) === "entry" ? 0 : 1;
-        return ea !== eb ? ea - eb : a.localeCompare(b);
-      });
-    var toolingOrder = [mapWf].concat(toolDocs, toolMods);
-    if (toolingOrder.length > 5) return null;
-    toolingOrder.forEach(function (id, i) {
-      place(id, 5, i, DEP_PAD_X + i * (DEP_MAP_W + DEP_MAP_GAP), DEP_ROW_Y[5], DEP_MAP_W, H, { role: "tooling" });
-    });
-    if (used.size !== ids.length) return null;
-    positions.forEach(function (p) {
-      var wide = !!p.wide;
-      p.labelCut = Math.max(8, Math.floor((p.w - 22) / (wide ? 8.3 : 10.4)));
-      p.dirCut = Math.max(8, Math.floor((p.w - 22) / (wide ? 5.4 : 6.2)));
-      p.subCut = Math.max(10, Math.floor((p.w - 22) / (wide ? 5.6 : 6.2)));
-      if (wide) p.subCut = Math.min(p.subCut, 34);
-    });
-    positions.forEach(function (p, id) {
-      var saved = savedPositions[id];
-      if (saved && typeof saved.x === "number" && typeof saved.y === "number") {
-        p.x = saved.x; p.y = saved.y;
-      }
-    });
-    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    positions.forEach(function (p) {
-      minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x + p.w); maxY = Math.max(maxY, p.y + p.h);
-    });
-    var bounds = { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
-    var plans = planDependencyRoutes(positions, edges, bounds);
-    var zones = [
-      { label: "Forecast run", top: DEP_ROW_Y[0], height: DEP_ROW_Y[2] + H - DEP_ROW_Y[0], x: DEP_PAD_X - 18 },
-      { label: "Tests", top: DEP_ROW_Y[3], height: DEP_ROW_Y[4] + H - DEP_ROW_Y[3], x: DEP_PAD_X - 18 },
-      { label: "Map tooling", top: DEP_ROW_Y[5], height: H, x: DEP_PAD_X - 18 }
-    ];
-    return { positions: positions, edges: edges, bounds: bounds, structured: true, edgePlans: plans, zones: zones, pad: 40 };
+  function mean(values, fallback) {
+    return values.length ? values.reduce(function (a, b) { return a + b; }, 0) / values.length : fallback;
   }
 
   function computeLayout() {
-    var ids = DATA.graph.ids.filter(function (id) { return BY_ID.has(id); });
-    var nodes = ids.map(function (id) { return BY_ID.get(id); });
-    var edges = visibleEdges().filter(function (edge) {
-      return ids.indexOf(edge.from) >= 0 && ids.indexOf(edge.to) >= 0;
+    var W = 220, H = 84, GX = 24, GY = 56, SIDE = 130;
+    var ids = DATA.graph.ids.filter(function (id) { return BY_ID.has(id); }).sort();
+    var known = new Set(ids);
+    /* Positions come from ALL edges, so ticking an edge type never reshuffles the boxes. */
+    var all = EDGES.filter(function (e) { return known.has(e.from) && known.has(e.to); });
+    var zone = new Map(ids.map(function (id) { return [id, zoneOf(id)]; }));
+    var inFlow = function (id) { return zone.get(id) === "ci" || zone.get(id) === "code"; };
+    var flow = all.filter(function (e) {
+      return (e.kind === "import" || e.kind === "ci") && inFlow(e.from) && inFlow(e.to);
     });
-    var dep = computeDependencyLayout(ids, edges);
-    if (dep) return dep;
+    var hasCi = ids.some(function (id) { return zone.get(id) === "ci"; });
 
-    var incoming = new Map(ids.map(function (id) { return [id, []]; }));
-    edges.forEach(function (edge) { incoming.get(edge.to).push(edge.from); });
-
+    /* 1. layer = longest path from a trigger or entry point */
     var layer = new Map(), state = new Map();
-    function depth(id, guard) {
+    function depth(id) {
       if (state.get(id) === 2) return layer.get(id);
-      if (state.get(id) === 1 || guard > 30) return 0;
+      var best = zone.get(id) === "ci" || !hasCi ? 0 : 1;
+      if (state.get(id) === 1) return best;
       state.set(id, 1);
-      var best = 0;
-      incoming.get(id).forEach(function (parent) {
-        best = Math.max(best, depth(parent, guard + 1) + 1);
-      });
+      flow.forEach(function (e) { if (e.to === id) best = Math.max(best, depth(e.from) + 1); });
       state.set(id, 2);
       layer.set(id, best);
       return best;
     }
-    ids.forEach(function (id) { depth(id, 0); });
+    var rows = [], items = new Map(), up = new Map(), down = new Map();
+    function addItem(id, row, size) {
+      while (rows.length <= row) rows.push([]);
+      var item = { id: id, row: row, size: size, dummy: size !== W };
+      rows[row].push(item);
+      items.set(id, item); up.set(id, []); down.set(id, []);
+    }
+    ids.filter(inFlow).forEach(function (id) { addItem(id, depth(id), W); });
 
-    var rows = [];
-    ids.forEach(function (id) {
-      var d = layer.get(id) || 0;
-      while (rows.length <= d) rows.push([]);
-      rows[d].push(id);
+    /* 2. long arrows get an invisible slot in every row they pass, so they go between boxes */
+    flow.forEach(function (e) {
+      var from = layer.get(e.from), to = layer.get(e.to);
+      if (to <= from) return;
+      var chain = [e.from];
+      for (var r = from + 1; r < to; r++) {
+        var id = "~" + edgeKey(e) + "~" + r;
+        addItem(id, r, 14);
+        chain.push(id);
+      }
+      chain.push(e.to);
+      for (var i = 1; i < chain.length; i++) { down.get(chain[i - 1]).push(chain[i]); up.get(chain[i]).push(chain[i - 1]); }
     });
-    rows.forEach(function (row) { row.sort(); });
 
-    for (var pass = 0; pass < 3; pass++) {
-      rows.forEach(function (row, d) {
-        var bary = new Map();
-        row.forEach(function (id) {
-          var parents = incoming.get(id).filter(function (p) {
-            return (layer.get(p) || 0) < d;
-          });
-          if (!parents.length) { bary.set(id, 0); return; }
-          var total = 0;
-          parents.forEach(function (p) {
-            var prow = rows[layer.get(p)] || [];
-            total += prow.indexOf(p);
-          });
-          bary.set(id, total / parents.length);
+    /* 3. order each row to minimise crossings; files pull right, tests pull left */
+    var pull = new Map();
+    all.forEach(function (e) {
+      [[e.from, e.to], [e.to, e.from]].forEach(function (pair) {
+        if (!items.has(pair[0]) || items.has(pair[1])) return;
+        if (!pull.has(pair[0])) pull.set(pair[0], []);
+        pull.get(pair[0]).push(zone.get(pair[1]) === "file" ? 1.4 : -0.4);
+      });
+    });
+    function where(id) {
+      var row = rows[items.get(id).row];
+      return (row.indexOf(items.get(id)) + 0.5) / row.length;
+    }
+    function crossings() {
+      var total = 0;
+      rows.forEach(function (row) {
+        var links = [];
+        row.forEach(function (item, i) {
+          down.get(item.id).forEach(function (child) { links.push([i, rows[items.get(child).row].indexOf(items.get(child))]); });
         });
-        row.sort(function (a, b) {
-          var delta = bary.get(a) - bary.get(b);
-          return delta !== 0 ? delta : a.localeCompare(b);
+        links.forEach(function (a) {
+          links.forEach(function (b) { if (a[0] < b[0] && a[1] > b[1]) total++; });
         });
       });
+      /* a box with a file to reach should not have neighbours in its way */
+      rows.forEach(function (row) {
+        row.forEach(function (item, i) {
+          if ((pull.get(item.id) || []).some(function (v) { return v > 1; })) {
+            total += 0.6 * row.slice(i + 1).filter(function (o) { return !o.dummy && !pull.has(o.id); }).length;
+          }
+        });
+      });
+      return total;
     }
+    var best = null, bestScore = Infinity;
+    for (var pass = 0; pass < 24; pass++) {
+      var downward = pass % 2 === 0;
+      var sequence = downward ? rows.slice() : rows.slice().reverse();
+      sequence.forEach(function (row) {
+        var key = new Map(row.map(function (item) {
+          var near = (downward ? up : down).get(item.id).map(where).concat(pull.get(item.id) || []);
+          return [item.id, mean(near, where(item.id))];
+        }));
+        row.sort(function (a, b) { return key.get(a.id) - key.get(b.id) || a.id.localeCompare(b.id); });
+      });
+      var score = crossings();
+      if (score < bestScore) { bestScore = score; best = rows.map(function (row) { return row.slice(); }); }
+    }
+    if (best) rows = best;
 
-    // Flatten the dependency order into one topological sequence, then wrap it
-    // into balanced rows sized to the stage. This keeps chains flowing forward
-    // without stranding their last nodes in a sparse single-column tail.
-    var ordered = [];
-    rows.forEach(function (row) { ordered.push.apply(ordered, row); });
-
-    function chooseColumns(count) {
-      if (count <= 1) return 1;
-      var rect = stage.getBoundingClientRect();
-      var sw = rect.width > 100 ? rect.width : 1200;
-      var sh = rect.height > 100 ? rect.height : 725;
-      var bestCols = 1, bestScore = -1;
-      for (var cols = 1; cols <= count; cols++) {
-        var rowCount = Math.ceil(count / cols);
-        var viewW = cols * W + Math.max(0, cols - 1) * GX + 52;
-        var viewH = rowCount * H + Math.max(0, rowCount - 1) * GY + 52;
-        var scale = Math.min(sw / viewW, sh / viewH);
-        var slots = rowCount * cols;
-        var score = scale * (1 - 0.03 * (slots - count) / slots);
-        if (score > bestScore + 1e-9) { bestScore = score; bestCols = cols; }
+    /* 4. horizontal coordinates, one unconnected group at a time, then packed side by side */
+    var group = new Map();
+    items.forEach(function (item, start) {
+      if (group.has(start)) return;
+      var queue = [start];
+      group.set(start, start);
+      while (queue.length) {
+        var id = queue.pop();
+        up.get(id).concat(down.get(id)).forEach(function (next) {
+          if (!group.has(next)) { group.set(next, start); queue.push(next); }
+        });
       }
-      return bestCols;
-    }
-
-    var cols = chooseColumns(ordered.length);
-    var rowCount = Math.max(1, Math.ceil(ordered.length / cols));
-    var base = Math.floor(ordered.length / rowCount);
-    var extra = ordered.length % rowCount;
-    var visual = [];
+    });
+    var parts = Array.from(new Set(group.values())).map(function (name) {
+      var mine = rows.map(function (row) { return row.filter(function (item) { return group.get(item.id) === name; }); });
+      mine.forEach(function (row) {
+        var x = -row.reduce(function (sum, item) { return sum + item.size + GX; }, -GX) / 2;
+        row.forEach(function (item) { item.at = x + item.size / 2; x += item.size + GX; });
+      });
+      for (var sweep = 0; sweep < 40; sweep++) {
+        (sweep % 2 === 0 ? mine : mine.slice().reverse()).forEach(function (row) {
+          row.forEach(function (item) {
+            var side = (sweep % 2 === 0 ? up : down).get(item.id);
+            if (item.dummy || !side.length) side = up.get(item.id).concat(down.get(item.id));
+            item.want = mean(side.map(function (id) { return items.get(id).at; }), item.at);
+            item.weight = item.dummy ? 8 : 1;
+          });
+          spread(row, GX);
+        });
+      }
+      var members = [].concat.apply([], mine);
+      return {
+        members: members,
+        min: Math.min.apply(null, members.map(function (m) { return m.at - m.size / 2; })),
+        max: Math.max.apply(null, members.map(function (m) { return m.at + m.size / 2; })),
+        files: mean(members.map(function (m) { return mean(pull.get(m.id) || [], 0); }), 0)
+      };
+    });
+    /* groups that touch more files go nearer the files column */
+    parts.sort(function (a, b) { return a.files - b.files; });
     var cursor = 0;
-    for (var r = 0; r < rowCount; r++) {
-      var size = base + (r < extra ? 1 : 0);
-      if (size > 0) visual.push(ordered.slice(cursor, cursor + size));
-      cursor += size;
-    }
-    var widest = visual.reduce(function (max, row) { return Math.max(max, row.length); }, 1);
-    var totalWidth = widest * W + Math.max(0, widest - 1) * GX;
+    parts.forEach(function (part) {
+      part.members.forEach(function (m) { m.at += cursor - part.min; });
+      cursor += part.max - part.min + 2 * GX;
+    });
 
     var positions = new Map();
-    visual.forEach(function (row, d) {
-      var width = row.length * W + Math.max(0, row.length - 1) * GX;
-      var startX = (totalWidth - width) / 2;
-      row.forEach(function (id, i) {
-        positions.set(id, { x: startX + i * (W + GX), y: d * (H + GY), w: W, h: H });
-      });
+    var rowY = function (r) { return r * (H + GY); };
+    items.forEach(function (item) {
+      if (!item.dummy) positions.set(item.id, { x: item.at - W / 2, y: rowY(item.row), w: W, h: H });
     });
+    var codeMin = Infinity, codeMax = -Infinity;
+    items.forEach(function (item) {
+      codeMin = Math.min(codeMin, item.at - item.size / 2);
+      codeMax = Math.max(codeMax, item.at + item.size / 2);
+    });
+    if (!items.size) { codeMin = 0; codeMax = 0; }
+
+    /* 5. side columns: files on the right, tests (only when ticked) on the left */
+    var primary = primaryTargets();
+    function column(list, x, wantedOf) {
+      var column = list.map(function (id) { return { id: id, size: H, weight: 1, want: wantedOf(id) }; });
+      column.sort(function (a, b) { return a.want - b.want || a.id.localeCompare(b.id); });
+      spread(column, 16);
+      var lift = column.length ? Math.max(0, H / 2 - column[0].at) : 0;
+      column.forEach(function (c) { positions.set(c.id, { x: x, y: c.at + lift - H / 2, w: W, h: H }); });
+    }
+    var middle = function (id) { var p = positions.get(id); return p.y + p.h / 2; };
+    column(ids.filter(function (id) { return zone.get(id) === "file"; }), items.size ? codeMax + SIDE : 0, function (id) {
+      var near = [];
+      all.forEach(function (e) {
+        var other = e.from === id ? e.to : e.to === id ? e.from : null;
+        if (other && positions.has(other) && inFlow(other)) near.push(middle(other));
+      });
+      return mean(near, rows.length * (H + GY));
+    });
+    if (activeKinds.has("test")) {
+      column(ids.filter(function (id) { return zone.get(id) === "test"; }), codeMin - SIDE - W, function (id) {
+        var target = primary.get(id);
+        return target && positions.has(target) ? middle(target) : rows.length * (H + GY);
+      });
+    }
+
     positions.forEach(function (position, id) {
       var saved = savedPositions[id];
       if (saved && typeof saved.x === "number" && typeof saved.y === "number") {
@@ -1184,14 +853,274 @@
       }
     });
 
-    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    positions.forEach(function (p) {
-      minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x + p.w); maxY = Math.max(maxY, p.y + p.h);
-    });
-    if (!positions.size) { minX = 0; minY = 0; maxX = 400; maxY = 200; }
+    var bounds = boundsOf(positions);
+    return {
+      positions: positions, zone: zone, primary: primaryTargets(), bounds: bounds, pad: 30,
+      edges: visibleEdges().filter(function (e) { return positions.has(e.from) && positions.has(e.to); })
+    };
+  }
 
-    return { positions: positions, edges: edges, bounds: { minX: minX, minY: minY, maxX: maxX, maxY: maxY } };
+  function boundsOf(positions) {
+    var b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    positions.forEach(function (p) {
+      b.minX = Math.min(b.minX, p.x); b.minY = Math.min(b.minY, p.y);
+      b.maxX = Math.max(b.maxX, p.x + p.w); b.maxY = Math.max(b.maxY, p.y + p.h);
+    });
+    if (!positions.size) b = { minX: 0, minY: 0, maxX: 400, maxY: 200 };
+    b.minY -= 64; /* column titles and arrows that pass over the top row */
+    return b;
+  }
+
+  /* ---------- arrow router: always worked out from where the boxes are right now ---------- */
+  var MARGIN = 10, STUB = 14;
+
+  function sidesFor(edge, a, b) {
+    var gapX = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
+    var gapY = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h));
+    var sideways = [edge.from, edge.to].some(function (id) {
+      return layout.zone.get(id) === "file" || layout.zone.get(id) === "test";
+    });
+    var horizontal = sideways ? gapX >= 30 : gapY < 30 && gapX >= 30;
+    if (horizontal) return b.x > a.x ? ["right", "left"] : ["left", "right"];
+    return b.y > a.y ? ["bottom", "top"] : ["top", "bottom"];
+  }
+
+  /* where each arrow leaves and enters, spread along the box side in the order of the other ends */
+  function portsFor(edges) {
+    var slots = new Map(), ports = new Map();
+    edges.forEach(function (edge) {
+      var a = layout.positions.get(edge.from), b = layout.positions.get(edge.to);
+      var sides = sidesFor(edge, a, b), key = edgeKey(edge);
+      ports.set(key, {});
+      [[edge.from, sides[0], b, "start"], [edge.to, sides[1], a, "end"]].forEach(function (end) {
+        var name = end[0] + "#" + end[1];
+        if (!slots.has(name)) slots.set(name, []);
+        var across = end[1] === "top" || end[1] === "bottom" ? end[2].x + end[2].w / 2 : end[2].y + end[2].h / 2;
+        slots.get(name).push({ key: key, side: end[1], id: end[0], which: end[3], order: across });
+      });
+    });
+    slots.forEach(function (list) {
+      list.sort(function (a, b) { return a.order - b.order || a.key.localeCompare(b.key); });
+      list.forEach(function (slot, i) {
+        var p = layout.positions.get(slot.id), t = 0.12 + 0.76 * (i + 1) / (list.length + 1);
+        var vertical = slot.side === "top" || slot.side === "bottom";
+        var x = vertical ? p.x + p.w * t : slot.side === "left" ? p.x : p.x + p.w;
+        var y = !vertical ? p.y + p.h * t : slot.side === "top" ? p.y : p.y + p.h;
+        ports.get(slot.key)[slot.which] = {
+          x: x, y: y, vertical: vertical,
+          outX: vertical ? x : x + (slot.side === "left" ? -STUB : STUB),
+          outY: vertical ? y + (slot.side === "top" ? -STUB : STUB) : y
+        };
+      });
+    });
+    return ports;
+  }
+
+  /* lines of a sparse grid: box edges, arrow stubs and a few lanes inside every gap */
+  function gridLines(values) {
+    values.sort(function (a, b) { return a - b; });
+    var base = [], out = [];
+    values.forEach(function (v) { if (!base.length || v - base[base.length - 1] > 3) base.push(v); });
+    base.forEach(function (v, i) {
+      out.push(v);
+      if (i === base.length - 1) return;
+      var gap = base[i + 1] - v;
+      if (gap > 48) out.push(v + gap / 4, v + gap / 2, v + gap * 3 / 4);
+      else if (gap > 16) out.push(v + gap / 2);
+    });
+    return out;
+  }
+
+  function nearest(lines, value) {
+    var lo = 0, hi = lines.length - 1;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (lines[mid] < value) lo = mid + 1; else hi = mid; }
+    return lo > 0 && value - lines[lo - 1] < lines[lo] - value ? lo - 1 : lo;
+  }
+
+  function makeGrid(ports) {
+    var xs = [], ys = [], box = boundsOf(layout.positions);
+    xs.push(box.minX - 48, box.maxX + 48);
+    ys.push(box.minY + 40, box.maxY + 40);
+    layout.positions.forEach(function (p) {
+      xs.push(p.x - MARGIN, p.x + p.w + MARGIN);
+      ys.push(p.y - MARGIN, p.y + p.h + MARGIN);
+    });
+    ports.forEach(function (port) {
+      [port.start, port.end].forEach(function (end) { xs.push(end.outX); ys.push(end.outY); });
+    });
+    var grid = { xs: gridLines(xs), ys: gridLines(ys) };
+    var nx = grid.xs.length, ny = grid.ys.length;
+    grid.h = new Uint8Array(nx * ny); /* segment to the right is inside a box */
+    grid.v = new Uint8Array(nx * ny); /* segment downwards is inside a box */
+    layout.positions.forEach(function (p) {
+      var left = p.x - 4, right = p.x + p.w + 4, top = p.y - 4, bottom = p.y + p.h + 4;
+      for (var i = 0; i < nx; i++) {
+        var x = grid.xs[i], mx = i + 1 < nx ? (x + grid.xs[i + 1]) / 2 : x;
+        if (mx <= left - 4 || x >= right + 4) continue;
+        for (var j = 0; j < ny; j++) {
+          var y = grid.ys[j], my = j + 1 < ny ? (y + grid.ys[j + 1]) / 2 : y;
+          if (mx > left && mx < right && y > top && y < bottom) grid.h[j * nx + i] = 1;
+          if (x > left && x < right && my > top && my < bottom) grid.v[j * nx + i] = 1;
+        }
+      }
+    });
+    grid.usedH = new Array(nx * ny);
+    grid.usedV = new Array(nx * ny);
+    return grid;
+  }
+
+  function heapPush(heap, item) {
+    var i = heap.length;
+    heap.push(item);
+    while (i) {
+      var parent = (i - 1) >> 1;
+      if (heap[parent][0] <= item[0]) break;
+      heap[i] = heap[parent]; i = parent;
+    }
+    heap[i] = item;
+  }
+
+  function heapPop(heap) {
+    var top = heap[0], last = heap.pop(), i = 0, n = heap.length;
+    if (!n) return top;
+    for (;;) {
+      var child = 2 * i + 1;
+      if (child >= n) break;
+      if (child + 1 < n && heap[child + 1][0] < heap[child][0]) child++;
+      if (heap[child][0] >= last[0]) break;
+      heap[i] = heap[child]; i = child;
+    }
+    heap[i] = last;
+    return top;
+  }
+
+  /* A* search: short, few bends, never through a box, avoids running on top of unrelated arrows */
+  function search(grid, edge, port) {
+    var nx = grid.xs.length, ny = grid.ys.length;
+    var sx = nearest(grid.xs, port.start.outX), sy = nearest(grid.ys, port.start.outY);
+    var tx = nearest(grid.xs, port.end.outX), ty = nearest(grid.ys, port.end.outY);
+    var best = new Float64Array(nx * ny * 2).fill(Infinity), came = new Int32Array(nx * ny * 2).fill(-1);
+    var first = (sy * nx + sx) * 2 + (port.start.vertical ? 1 : 0);
+    var heap = [[0, first, 0]];
+    best[first] = 0;
+    var goal = -1, goalCost = Infinity;
+    while (heap.length) {
+      var top = heapPop(heap);
+      if (top[0] >= goalCost) break;
+      var state = top[1], cost = top[2];
+      if (cost > best[state]) continue;
+      var v = state >> 1, dir = state & 1, i = v % nx, j = (v - i) / nx;
+      if (i === tx && j === ty) {
+        var total = cost + (dir === (port.end.vertical ? 1 : 0) ? 0 : 30);
+        if (total < goalCost) { goalCost = total; goal = state; }
+        continue;
+      }
+      for (var move = 0; move < 4; move++) {
+        var vertical = move > 1, step = move % 2 ? 1 : -1;
+        var ni = vertical ? i : i + step, nj = vertical ? j + step : j;
+        if (ni < 0 || nj < 0 || ni >= nx || nj >= ny) continue;
+        var seg = Math.min(j, nj) * nx + Math.min(i, ni);
+        /* inside a box: only if there is no other way, e.g. boxes dropped on top of each other */
+        var inside = vertical ? grid.v[seg] : grid.h[seg];
+        var length = vertical ? Math.abs(grid.ys[nj] - grid.ys[j]) : Math.abs(grid.xs[ni] - grid.xs[i]);
+        var other = vertical ? grid.usedV[seg] : grid.usedH[seg];
+        var crowd = other && other.from !== edge.from && other.to !== edge.to ? 2 : 0;
+        var next = cost + length * (1 + crowd + (inside ? 60 : 0)) + ((vertical ? 1 : 0) === dir ? 0 : 30);
+        var key = (nj * nx + ni) * 2 + (vertical ? 1 : 0);
+        if (next < best[key]) {
+          best[key] = next; came[key] = state;
+          heapPush(heap, [next + Math.abs(grid.xs[ni] - grid.xs[tx]) + Math.abs(grid.ys[nj] - grid.ys[ty]), key, next]);
+        }
+      }
+    }
+    if (goal < 0) return null;
+    var cells = [];
+    for (var at = goal; at >= 0; at = came[at]) {
+      var cell = at >> 1;
+      cells.push([cell % nx, (cell - cell % nx) / nx]);
+    }
+    cells.reverse();
+    for (var c = 1; c < cells.length; c++) {
+      var p = cells[c - 1], q = cells[c], index = Math.min(p[1], q[1]) * nx + Math.min(p[0], q[0]);
+      if (p[0] === q[0]) grid.usedV[index] = edge; else grid.usedH[index] = edge;
+    }
+    return cells.map(function (k) { return [grid.xs[k[0]], grid.ys[k[1]]]; });
+  }
+
+  function routeOne(grid, edge, port) {
+    var s = port.start, t = port.end;
+    var path = search(grid, edge, port);
+    var mid = path || [[s.outX, s.outY], [s.outX, t.outY], [t.outX, t.outY]];
+    /* bend the first and last grid point onto the exact port so the ends stay square */
+    mid = mid.map(function (p) { return p.slice(); });
+    if (s.vertical) mid[0][0] = s.x; else mid[0][1] = s.y;
+    if (t.vertical) mid[mid.length - 1][0] = t.x; else mid[mid.length - 1][1] = t.y;
+    var raw = [[s.x, s.y]].concat(mid, [[t.x, t.y]]), points = [raw[0]];
+    for (var i = 1; i < raw.length; i++) {
+      var last = points[points.length - 1], p = raw[i];
+      if (Math.abs(p[0] - last[0]) > 0.5 && Math.abs(p[1] - last[1]) > 0.5) {
+        points.push(s.vertical && i === 1 ? [last[0], p[1]] : [p[0], last[1]]); /* keep every leg straight */
+      }
+      var a = points[points.length - 2], b = points[points.length - 1];
+      if (a && ((Math.abs(a[0] - b[0]) < 0.5 && Math.abs(b[0] - p[0]) < 0.5) ||
+                (Math.abs(a[1] - b[1]) < 0.5 && Math.abs(b[1] - p[1]) < 0.5))) points.pop();
+      points.push(p);
+    }
+    return points;
+  }
+
+  /* polyline with rounded corners */
+  function rounded(points) {
+    var d = "M" + points[0][0] + "," + points[0][1];
+    for (var i = 1; i < points.length - 1; i++) {
+      var p = points[i], before = points[i - 1], after = points[i + 1];
+      var inLen = Math.hypot(p[0] - before[0], p[1] - before[1]);
+      var outLen = Math.hypot(after[0] - p[0], after[1] - p[1]);
+      var r = Math.min(8, inLen / 2, outLen / 2);
+      if (!r) continue;
+      d += " L" + (p[0] - (p[0] - before[0]) * r / inLen) + "," + (p[1] - (p[1] - before[1]) * r / inLen) +
+        " Q" + p[0] + "," + p[1] + " " + (p[0] + (after[0] - p[0]) * r / outLen) + "," + (p[1] + (after[1] - p[1]) * r / outLen);
+    }
+    var end = points[points.length - 1];
+    return d + " L" + end[0] + "," + end[1];
+  }
+
+  /* Re-route every arrow. While dragging on a slow machine, only the arrows the box touches. */
+  var routeCost = 0;
+  function routeEdges(movedId) {
+    var started = performance.now();
+    var ports = portsFor(layout.edges), grid = makeGrid(ports);
+    var moved = movedId ? layout.positions.get(movedId) : null;
+    var partial = !!moved && routeCost > 40;
+    var order = layout.edges.slice().sort(function (a, b) { return rank(a) - rank(b); });
+    order.forEach(function (edge) {
+      var els = layout.edgeElements.get(edgeKey(edge));
+      if (!els) return;
+      if (partial && edge.from !== movedId && edge.to !== movedId && !(els.points || []).some(function (p, i, all) {
+        if (!i) return false;
+        var q = all[i - 1];
+        return Math.max(p[0], q[0]) > moved.x && Math.min(p[0], q[0]) < moved.x + moved.w &&
+          Math.max(p[1], q[1]) > moved.y && Math.min(p[1], q[1]) < moved.y + moved.h;
+      })) return;
+      els.points = routeOne(grid, edge, ports.get(edgeKey(edge)));
+      /* a read flows from the file into the code, so its arrowhead sits on the code end */
+      var d = rounded(edge.kind === "read" ? els.points.slice().reverse() : els.points);
+      els.path.setAttribute("d", d);
+      els.hit.setAttribute("d", d);
+    });
+    if (!partial) routeCost = performance.now() - started;
+  }
+
+  function rank(edge) {
+    var els = layout.edgeElements.get(edgeKey(edge));
+    var list = els ? els.path.classList : null;
+    return !list ? 3 : list.contains("secondary") ? 2 : list.contains("shortcut") ? 1 : 0;
+  }
+
+  var pendingRoute = null;
+  function scheduleRoute(movedId) {
+    if (pendingRoute !== null) return;
+    pendingRoute = requestAnimationFrame(function () { pendingRoute = null; if (layout) routeEdges(movedId); });
   }
 
   function fit() {
@@ -1212,6 +1141,71 @@
       view.x -= (newW - view.w) / 2; view.w = newW;
     }
     svg.setAttribute("viewBox", [view.x, view.y, view.w, view.h].join(" "));
+  }
+
+  function nodeDir(node) {
+    var meta = GRAPH_META[node.id];
+    if (meta && typeof meta === "object" && meta.dir) return meta.dir;
+    if (node.dir) return node.dir;
+    if (/template/i.test(node.label || "")) return "template";
+    var map = { output: "output", doc: "doc", config: "config", entry: "entry", module: "module", test: "tests/", ci: "workflow" };
+    return map[node.kind] || "root";
+  }
+
+  function nodeSubtitle(node) {
+    var meta = GRAPH_META[node.id];
+    if (typeof meta === "string" && meta) return meta;
+    if (meta && typeof meta === "object" && meta.sub) return meta.sub;
+    if (node.sub) return node.sub;
+    if (node.defs && node.defs.length) return node.defs.slice(0, 2).join(" \u00b7 ");
+    if (node.lang && node.lang !== "Other") return node.lang + " source";
+    return node.kind || "file";
+  }
+
+  function svgEl(name, attrs, parent) {
+    var el = document.createElementNS(NS, name);
+    Object.keys(attrs || {}).forEach(function (key) { el.setAttribute(key, attrs[key]); });
+    if (parent) parent.appendChild(el);
+    return el;
+  }
+
+  /* an import already implied by a longer chain: drawn faint so the main path stands out */
+  function isShortcut(edge) {
+    var seen = new Set(), queue = [];
+    var imports = EDGES.filter(function (e) { return e.kind === "import"; });
+    imports.forEach(function (e) { if (e.from === edge.from && e.to !== edge.to) queue.push(e.to); });
+    while (queue.length) {
+      var id = queue.pop();
+      if (id === edge.to) return true;
+      if (seen.has(id) || id === edge.from) continue;
+      seen.add(id);
+      imports.forEach(function (e) { if (e.from === id) queue.push(e.to); });
+    }
+    return false;
+  }
+
+  function addColumnTitles() {
+    var titles = { test: "Tests", code: "Code \u00b7 read top to bottom", file: "Files \u00b7 read and written" };
+    var left = {};
+    layout.positions.forEach(function (p, id) {
+      var zone = layout.zone.get(id) === "ci" ? "code" : layout.zone.get(id);
+      left[zone] = zone in left ? Math.min(left[zone], p.x) : p.x;
+    });
+    Object.keys(left).forEach(function (zone) {
+      svgEl("text", { "class": "zone-label", x: left[zone], y: layout.bounds.minY + 30 }, svg).textContent = titles[zone];
+    });
+  }
+
+  /* green pill on a box: how many test functions mainly cover this file */
+  function addTestBadge(group, position, id) {
+    var count = 0;
+    layout.primary.forEach(function (target, test) {
+      if (target === id) count += BY_ID.get(test).tests || 0;
+    });
+    if (!count) return;
+    svgEl("rect", { "class": "badge", x: position.w - 84, y: position.h - 9, width: 76, height: 18, rx: 9 }, group);
+    svgEl("text", { "class": "badge-text", x: position.w - 46, y: position.h + 4 }, group)
+      .textContent = count + (count === 1 ? " test" : " tests");
   }
 
   function draw() {
@@ -1235,131 +1229,59 @@
       return;
     }
 
-    if (layout.zones && layout.zones.length) {
-      var zoneGroup = document.createElementNS(NS, "g");
-      zoneGroup.setAttribute("id", "zones");
-      layout.zones.forEach(function (zone) {
-        var cx = zone.x, cy = zone.top + zone.height / 2;
-        var text = document.createElementNS(NS, "text");
-        text.setAttribute("class", "zone-label");
-        text.setAttribute("x", cx);
-        text.setAttribute("y", cy);
-        text.setAttribute("transform", "rotate(-90 " + cx + " " + cy + ")");
-        text.setAttribute("text-anchor", "middle");
-        text.textContent = zone.label;
-        zoneGroup.appendChild(text);
-        [zone.top - 8, zone.top + zone.height].forEach(function (ty) {
-          var tick = document.createElementNS(NS, "line");
-          tick.setAttribute("class", "zone-tick");
-          tick.setAttribute("x1", cx - 4);
-          tick.setAttribute("x2", cx + 4);
-          tick.setAttribute("y1", ty);
-          tick.setAttribute("y2", ty);
-          zoneGroup.appendChild(tick);
-        });
-      });
-      svg.appendChild(zoneGroup);
-    }
-    var edgeGroup = document.createElementNS(NS, "g");
-    var nodeGroup = document.createElementNS(NS, "g");
-    var edgeHitGroup = document.createElementNS(NS, "g");
-    edgeHitGroup.setAttribute("id", "edgeHits");
-    svg.appendChild(edgeGroup);
-    svg.appendChild(edgeHitGroup);
-    svg.appendChild(nodeGroup);
-    layout.edgeElements = new Map();
-    drawLayer = document.createElementNS(NS, "g");
-    drawLayer.setAttribute("id", "drawLayer");
+    var markers = svgEl("defs", {}, svg);
+    Object.keys(EDGE_COLOR).forEach(function (kind) {
+      var marker = svgEl("marker", { id: "arrow-" + kind, viewBox: "0 0 10 10", refX: 9, refY: 5,
+        markerWidth: 10, markerHeight: 10, markerUnits: "userSpaceOnUse", orient: "auto" }, markers);
+      svgEl("path", { d: "M0,0 L10,5 L0,10 z" }, marker).style.fill = EDGE_COLOR[kind];
+    });
+    addColumnTitles();
+
+    var edgeGroup = svgEl("g", {}, svg);
+    var hitGroup = svgEl("g", { id: "edgeHits" }, svg);
+    var nodeGroup = svgEl("g", {}, svg);
+    drawLayer = svgEl("g", { id: "drawLayer" });
     drawLayer.setAttribute("pointer-events", "none");
-    drawDefs = document.createElementNS(NS, "defs");
-    drawDefs.setAttribute("id", "drawDefs");
+    drawDefs = svgEl("defs", { id: "drawDefs" });
     var liveMask = maskShell("drawMaskLive", "draw-live-mask", "drawMaskLiveInk");
     drawLiveInk = liveMask.ink;
     drawDefs.appendChild(liveMask.mask);
-    drawVisible = document.createElementNS(NS, "g");
-    drawVisible.setAttribute("id", "drawVisible");
+    drawVisible = svgEl("g", { id: "drawVisible" });
     drawLayer.appendChild(drawDefs);
     drawLayer.appendChild(drawVisible);
     svg.appendChild(drawLayer);
     renderDrawings();
 
+    layout.edgeElements = new Map();
     layout.edges.forEach(function (edge) {
-      var a = layout.positions.get(edge.from), b = layout.positions.get(edge.to);
-      if (!a || !b) return;
-      var path = document.createElementNS(NS, "path");
-      path.setAttribute("class", "edge edge-" + edge.kind);
-      path.setAttribute("stroke", EDGE_COLOR[edge.kind]);
-      path.dataset.from = edge.from;
-      path.dataset.to = edge.to;
-      path.dataset.kind = edge.kind;
-      if (layout.structured) {
-        var plan = layout.edgePlans.get(depKey(edge));
-        var pts = plan ? depRoutePoints(plan, layout.positions) : [];
-        if (!pts || pts.length < 2) return;
-        var d = depOrthoPath(pts, 7);
-        path.setAttribute("d", d);
-        edgeGroup.appendChild(path);
-        var arrow = document.createElementNS(NS, "polygon");
-        arrow.setAttribute("points", depArrowPoints(pts));
-        arrow.setAttribute("class", "edge-arrow edge-arrow-" + edge.kind);
-        arrow.setAttribute("fill", EDGE_COLOR[edge.kind]);
-        arrow.dataset.from = edge.from;
-        arrow.dataset.to = edge.to;
-        arrow.dataset.kind = edge.kind;
-        edgeGroup.appendChild(arrow);
-        var hit = document.createElementNS(NS, "path");
-        hit.setAttribute("d", d);
-        hit.setAttribute("class", "edge-hit");
-        hit.dataset.from = edge.from;
-        hit.dataset.to = edge.to;
-        hit.dataset.kind = edge.kind;
-        edgeHitGroup.appendChild(hit);
-        layout.edgeElements.set(depKey(edge), { path: path, arrow: arrow, hit: hit });
-      } else {
-        path.setAttribute("d", edgePath(a, b));
-        edgeGroup.appendChild(path);
+      var path = svgEl("path", { "class": "edge edge-" + edge.kind }, edgeGroup);
+      path.setAttribute("marker-end", "url(#arrow-" + edge.kind + ")");
+      var hit = svgEl("path", { "class": "edge-hit" }, hitGroup);
+      if (edge.kind === "import" && isShortcut(edge)) path.classList.add("shortcut");
+      if (layout.zone.get(edge.from) === "test" && layout.primary.get(edge.from) !== edge.to) {
+        path.classList.add("secondary");
+        hit.classList.add("secondary");
       }
+      path.style.stroke = EDGE_COLOR[edge.kind];
+      [path, hit].forEach(function (el) {
+        el.dataset.from = edge.from;
+        el.dataset.to = edge.to;
+        el.dataset.kind = edge.kind;
+      });
+      layout.edgeElements.set(edgeKey(edge), { path: path, hit: hit });
     });
+    routeEdges();
 
     layout.positions.forEach(function (position, id) {
       var node = BY_ID.get(id);
-      var group = document.createElementNS(NS, "g");
-      group.setAttribute("class", "node k-" + node.kind + (position.wide ? " wide" : ""));
+      var group = svgEl("g", { "class": "node k-" + node.kind, transform: "translate(" + position.x + "," + position.y + ")" }, nodeGroup);
       group.dataset.id = id;
-      if (position.row != null) {
-        group.dataset.row = String(position.row);
-        group.dataset.col = String(position.col);
-        group.dataset.role = position.role || "";
-      }
-      group.setAttribute("transform", "translate(" + position.x + "," + position.y + ")");
-
-      var rect = document.createElementNS(NS, "rect");
-      rect.setAttribute("width", position.w);
-      rect.setAttribute("height", position.h);
-      rect.setAttribute("rx", 9);
-      rect.setAttribute("stroke", KIND_COLOR[node.kind] || "#9fb1c6");
-      group.appendChild(rect);
-
-      var label = document.createElementNS(NS, "text");
-      label.setAttribute("class", "label");
-      label.setAttribute("x", 11);
-      label.setAttribute("y", 25);
-      label.textContent = cut(node.label, position.labelCut || 20);
-      group.appendChild(label);
-
-      var dir = document.createElementNS(NS, "text");
-      dir.setAttribute("class", "dir");
-      dir.setAttribute("x", 11);
-      dir.setAttribute("y", 43);
-      dir.textContent = cut(depDirLabel(node), position.dirCut || 24);
-      group.appendChild(dir);
-
-      var sub = document.createElementNS(NS, "text");
-      sub.setAttribute("class", "sub");
-      sub.setAttribute("x", 11);
-      sub.setAttribute("y", 66);
-      sub.textContent = cut(depNodeSubtitle(node), position.subCut || 30);
-      group.appendChild(sub);
+      svgEl("rect", { width: position.w, height: position.h, rx: 9 }, group);
+      svgEl("text", { "class": "label", x: 11, y: 25 }, group).textContent = cut(node.label, 20);
+      svgEl("text", { "class": "dir", x: 11, y: 43 }, group).textContent = cut(nodeDir(node), 31);
+      svgEl("text", { "class": "sub", x: 11, y: 66 }, group).textContent = cut(nodeSubtitle(node), 29);
+      svgEl("title", {}, group).textContent = node.id + (node.sub ? "\n" + node.sub : "");
+      addTestBadge(group, position, id);
 
       group.addEventListener("pointerdown", function (event) {
         if (event.button !== undefined && event.button !== 0) return;
@@ -1384,7 +1306,6 @@
         event.stopPropagation();
         select(id);
       });
-      nodeGroup.appendChild(group);
     });
 
     fit();
@@ -1417,7 +1338,7 @@
       group.classList.toggle("sel", id === selected);
       group.classList.toggle("hit", !!(query && hits.has(id)));
     });
-    Array.prototype.forEach.call(svg.querySelectorAll(".edge, .edge-arrow"), function (path) {
+    Array.prototype.forEach.call(svg.querySelectorAll(".edge, .edge-hit"), function (path) {
       var selHot = selected && (path.dataset.from === selected || path.dataset.to === selected);
       var queryEdge = query && (hits.has(path.dataset.from) || hits.has(path.dataset.to));
       path.classList.toggle("hot", !!(selHot || queryEdge));
@@ -1460,10 +1381,13 @@
     });
     if (!edge) return;
     edgeTooltip.innerHTML = edgeTooltipHtml(edge);
+    var els = layout.edgeElements.get(edgeKey(edge));
+    if (els) els.path.classList.add("hover");
     edgeTooltip.classList.add("show");
     positionEdgeTooltip(event);
   }
   function hideEdgeTooltip() {
+    Array.prototype.forEach.call(svg.querySelectorAll(".edge.hover"), function (path) { path.classList.remove("hover"); });
     if (edgeTooltip) edgeTooltip.classList.remove("show");
   }
 
@@ -1543,28 +1467,7 @@
       npos.x = nodeDrag.origX + ddx;
       npos.y = nodeDrag.origY + ddy;
       nodeDrag.group.setAttribute("transform", "translate(" + npos.x + "," + npos.y + ")");
-      if (layout.structured && layout.edgeElements) {
-        layout.edges.forEach(function (edge) {
-          if (edge.from !== nodeDrag.id && edge.to !== nodeDrag.id) return;
-          var els = layout.edgeElements.get(depKey(edge));
-          var plan = layout.edgePlans.get(depKey(edge));
-          if (!els || !plan) return;
-          var pts = depRoutePoints(plan, layout.positions);
-          if (!pts || pts.length < 2) return;
-          var d = depOrthoPath(pts, 7);
-          els.path.setAttribute("d", d);
-          els.hit.setAttribute("d", d);
-          els.arrow.setAttribute("points", depArrowPoints(pts));
-        });
-      } else {
-        Array.prototype.forEach.call(svg.querySelectorAll(".edge"), function (path) {
-          if (path.dataset.from === nodeDrag.id || path.dataset.to === nodeDrag.id) {
-            var ea = layout.positions.get(path.dataset.from);
-            var eb = layout.positions.get(path.dataset.to);
-            if (ea && eb) path.setAttribute("d", edgePath(ea, eb));
-          }
-        });
-      }
+      scheduleRoute(nodeDrag.id);
       return;
     }
     if (!dragging) return;
@@ -1579,6 +1482,7 @@
         var finalPosition = layout.positions.get(nodeDrag.id);
         rememberPosition(nodeDrag.id, finalPosition.x, finalPosition.y);
         refreshBounds();
+        routeEdges();
         suppressClick = true;
         setTimeout(function () { suppressClick = false; }, 0);
       }
@@ -1605,7 +1509,8 @@
   svg.addEventListener("pointermove", function (event) {
     if (nodeDrag || dragging || drawTool !== null || drawing) { hideEdgeTooltip(); return; }
     var hit = event.target && event.target.closest ? event.target.closest(".edge-hit") : null;
-    if (hit) showEdgeTooltip(hit, event); else hideEdgeTooltip();
+    hideEdgeTooltip();
+    if (hit) showEdgeTooltip(hit, event);
   });
   svg.addEventListener("pointerleave", hideEdgeTooltip);
   svg.addEventListener("pointerdown", hideEdgeTooltip, true);
