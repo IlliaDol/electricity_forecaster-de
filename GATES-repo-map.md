@@ -163,5 +163,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: DEBUG_PREVIEW_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=2656f454cc5ad1994340d91c15845d4a6392aa14cf735e2112ef83cc8ddabd2d; exit=0; EXPECT=matched; output-sha256=6f043a3cb966e791bef65cd81a9dacdba8f033bc219383a22e48e2c686afa438; output-bytes=5323; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] R2: debug preview fix pushed/deployed and verified live on Pages
-  EVIDENCE: pending
+- [x] R2: debug preview fix pushed/deployed and verified live on Pages
+  EVIDENCE: pushed 49b982e; Repository map run 50830500752 succeeded (map + deploy) and committed bot maps 1aced82 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): debug legend = "repo forecast + outlook (ground) | your tweak + 95% band | orange dashed = repo window (ground) | green = your window"; 16 hour ticks (00/06/12/18) and 4 day ticks (Tue 22 Dec–Fri 25 Dec); hover at chart center returned "Wed 23 Dec, 22:00 · speculative outlook · repo 17.45 → your 17.45" with guide line and 2 dots, then cleared on pointerleave; debug ground/default and bias/reset checks still pass; project-map graph box check still passes.
