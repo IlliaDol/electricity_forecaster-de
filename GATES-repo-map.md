@@ -187,5 +187,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: GRAPH_DRAWING_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=fb522e137084e691be25fe6774a0482bc03d7517e42b54dbb205583b9a31fad3; exit=0; EXPECT=matched; output-sha256=5939de2bae907636f956fb1a326f5eae7fc11c65edf8f2ab98d77b0a5a3d9a07; output-bytes=4439; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] U2: graph drawing overlay pushed/deployed by Repository map workflow and verified live on Pages
-  EVIDENCE: pending
+- [x] U2: graph drawing overlay pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pushed b857395; Repository map run 50837009554 succeeded (map + deploy) and committed bot maps fd1ecd2 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): live project-map has drawbar tools ["select","line","arrow","rect","circle"], drew a line (shapes=1) and reset cleared it (afterReset=0), reset title "Reset moved boxes and clear drawings"; graph boxes 154.67×59.05 px. Local U1 automatic evidence exit=0: pm_cdp_final confirms line/arrow/rect/circle, white/black, widths 4/8/2, no pan while drawing, reset clears all 4 shapes; repo-map also has drawbar/drawLayer; 101 pytest tests pass.
