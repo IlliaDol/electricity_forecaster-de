@@ -222,6 +222,9 @@ def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():
     assert 'document.createElementNS(NS, "polyline")' in template
     assert "var rubberRadius = 8;" in template
     assert "function sizeValue(value, fallback)" in template
+    assert "head = Math.min(len, Math.max(14, width * 2.8));" in template
+    assert "wing = head * 0.52;" in template
+    assert 'tip.setAttribute("class", "arrowhead");' in template
 
 
 def test_live_pages_copy_reflects_current_hourly_full_map_site():

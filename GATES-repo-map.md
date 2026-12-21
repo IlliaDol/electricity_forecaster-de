@@ -237,3 +237,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] AA2: drag text-selection fix pushed/deployed by Repository map workflow and verified live on Pages
   EVIDENCE: pushed 59d6e82; Repository map run 50847082725 succeeded (map + deploy) and committed bot maps 802390e (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): projectMapDrag moved=true, mid-drag selection="" / ranges=0, post-drop selection="" / ranges=0, svgUserSelect="none"; reset restored positions and drawing/search checks still pass. Local AA1 automatic evidence exit=0: real mouse drag over labels moved node with no selection; 105 pytest tests pass; graph boxes and maps still validate.
+
+- [x] AB1: arrow drawing uses a larger distinct arrowhead and shaft stops at arrowhead base; local tests/maps pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo ARROW_DISTINCT_PASSED
+  EXPECT: ARROW_DISTINCT_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=ddf8d316192d207f0580b8548994066d052e000dce470d54e42247e450c44b43; exit=0; EXPECT=matched; output-sha256=02ccefaab5147c4322e80b25b241f0b91a8dd834d5faa00807313e783fa101a0; output-bytes=5307; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] AB2: distinct arrowhead change pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pending
