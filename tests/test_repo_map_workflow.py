@@ -240,7 +240,8 @@ def test_graph_layout_uses_three_zone_columns_badges_and_shortcuts():
     assert ".node .badge-text { fill: #6fe39b; font: 650 11.5px var(--font-sans, ui-sans-serif, sans-serif); text-anchor: middle; }" in template
     assert "function isShortcut(edge)" in template
     assert 'if (edge.kind === "import" && isShortcut(edge)) path.classList.add("shortcut");' in template
-    assert 'if (layout.zone.get(edge.from) === "test" && layout.primary.get(edge.from) !== edge.to) {' in template
+    assert 'if (edge.kind === "test" && layout.primary.get(edge.from) !== edge.to) {' in template
+    assert 'if (layout.zone.get(edge.from) === "test" && layout.primary.get(edge.from) !== edge.to) {' not in template
     assert 'path.classList.add("secondary");' in template
     assert 'hit.classList.add("secondary");' in template
     assert ".edge-read { stroke-dasharray: 8 4; }" in template

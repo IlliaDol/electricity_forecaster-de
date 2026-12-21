@@ -1258,7 +1258,7 @@
       path.setAttribute("marker-end", "url(#arrow-" + edge.kind + ")");
       var hit = svgEl("path", { "class": "edge-hit" }, hitGroup);
       if (edge.kind === "import" && isShortcut(edge)) path.classList.add("shortcut");
-      if (layout.zone.get(edge.from) === "test" && layout.primary.get(edge.from) !== edge.to) {
+      if (edge.kind === "test" && layout.primary.get(edge.from) !== edge.to) {
         path.classList.add("secondary");
         hit.classList.add("secondary");
       }
