@@ -171,5 +171,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: CLEANUP_LOCAL_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=87b5907115fc46b2bf58f5aaa6a9e60244497f823db3adda7c8dc7647302d1cb; exit=0; EXPECT=matched; output-sha256=9c79b1a4759703048177930d21aa2d107aac8976a11c0ca1c9eb90a8688c6b8c; output-bytes=8513; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] S2: cleanup pushed/deployed by Repository map workflow and verified live on Pages
-  EVIDENCE: pending
+- [x] S2: cleanup pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pushed 0c5f155; Repository map run 50832751674 succeeded (map + deploy) and committed bot maps c8ba83c (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): prices.html stamp "Updated 2026-12-21 15:46 (Berlin) · checked 16:21:47", footer links index.html/project-map.html/repo-map.html/GitHub and no status pill; index.html stamp "Updated 2026-12-21 15:46 (Berlin) · checked 16:21:49", same four footer links, no status button/dbgMore/eyebrow, debug subtitle "tweak the model for your preferences", removed strings absent; debug legend/hover still works (Wed 23 Dec, 22:00 · speculative outlook · repo 17.45 → your 17.45), graph box 145.48×49.52 px, 27 nodes. 100 pytest tests pass; gate S1 automatic evidence exit=0.
