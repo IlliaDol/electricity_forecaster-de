@@ -173,3 +173,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] S2: cleanup pushed/deployed by Repository map workflow and verified live on Pages
   EVIDENCE: pushed 0c5f155; Repository map run 50832751674 succeeded (map + deploy) and committed bot maps c8ba83c (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): prices.html stamp "Updated 2026-12-21 15:46 (Berlin) · checked 16:21:47", footer links index.html/project-map.html/repo-map.html/GitHub and no status pill; index.html stamp "Updated 2026-12-21 15:46 (Berlin) · checked 16:21:49", same four footer links, no status button/dbgMore/eyebrow, debug subtitle "tweak the model for your preferences", removed strings absent; debug legend/hover still works (Wed 23 Dec, 22:00 · speculative outlook · repo 17.45 → your 17.45), graph box 145.48×49.52 px, 27 nodes. 100 pytest tests pass; gate S1 automatic evidence exit=0.
+
+- [x] T1: graph box typography enlarged (17px titles / 13.4px subtitles in 220×84 boxes) with bigger rendered text, no overflow/overlap; tests and maps pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo BIG_GRAPH_TEXT_PASSED
+  EXPECT: BIG_GRAPH_TEXT_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=515ff5615f36500c1bdb6b6a09956324305067083720140ec263e3baa93fde26; exit=0; EXPECT=matched; output-sha256=75e011ce69b7de943169a468f945e1238d818d2cf8ea7e7302cb4e97cff4afb8; output-bytes=4175; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] T2: bigger graph typography pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pending

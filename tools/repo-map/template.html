@@ -94,8 +94,8 @@
 
   .node rect { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
   .node text { pointer-events: none; }
-  .node .label { fill: var(--foreground); font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.2px; font-weight: 640; }
-  .node .sub { fill: var(--muted-foreground); font-family: var(--font-sans, ui-sans-serif, sans-serif); font-size: 9.8px; }
+  .node .label { fill: var(--foreground); font-family: var(--font-mono, ui-monospace, monospace); font-size: 17px; font-weight: 640; }
+  .node .sub { fill: var(--muted-foreground); font-family: var(--font-sans, ui-sans-serif, sans-serif); font-size: 13.4px; }
   .node { cursor: grab; transition: opacity .12s ease; }
   .node:active { cursor: grabbing; }
   .node.dim { opacity: .18; }
@@ -451,8 +451,8 @@
   function layoutKey() {
     var title = (DATA.meta && DATA.meta.title) || "repo";
     return BRANCHES
-      ? "repo-map-layout:v2:" + title + ":" + activeBranch
-      : "repo-map-layout:v2:" + title;
+      ? "repo-map-layout:v3:" + title + ":" + activeBranch
+      : "repo-map-layout:v3:" + title;
   }
   function loadSavedPositions() {
     try { savedPositions = JSON.parse(localStorage.getItem(layoutKey()) || "{}") || {}; }
@@ -526,7 +526,7 @@
     });
     rows.forEach(function (row) { row.sort(); });
 
-    var W = 188, H = 64, GX = 24, GY = 38;
+    var W = 220, H = 84, GX = 16, GY = 20;
     for (var pass = 0; pass < 3; pass++) {
       rows.forEach(function (row, d) {
         var bary = new Map();
@@ -657,13 +657,13 @@
       label.setAttribute("class", "label");
       label.setAttribute("x", 11);
       label.setAttribute("y", 23);
-      label.textContent = cut(node.label, 25);
+      label.textContent = cut(node.label, 20);
       group.appendChild(label);
 
       var sub = document.createElementNS(NS, "text");
       sub.setAttribute("class", "sub");
       sub.setAttribute("x", 11);
-      sub.setAttribute("y", 40);
+      sub.setAttribute("y", 46);
       sub.textContent = cut(node.dir || node.sub, 30);
       group.appendChild(sub);
 
@@ -671,7 +671,7 @@
         var extra = document.createElementNS(NS, "text");
         extra.setAttribute("class", "sub");
         extra.setAttribute("x", 11);
-        extra.setAttribute("y", 54);
+        extra.setAttribute("y", 66);
         extra.textContent = cut(node.sub, 30);
         group.appendChild(extra);
       }
