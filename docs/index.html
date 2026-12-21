@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cheapest electricity window — DE-LU</title>
-<meta name="description" content="The cheapest 3-hour day-ahead electricity window for the forecast day, updated automatically from the daily forecast.">
+<meta name="description" content="The cheapest 3-hour day-ahead electricity window for the forecast day, updated automatically from the daily forecast, with a local-only debug panel for what-if model preferences.">
 <style>
   :root {
     color-scheme: dark;
@@ -67,9 +67,61 @@
   dialog { border: 0; padding: 0; background: transparent; max-width: none; max-height: none; }
   dialog::backdrop { background: rgba(4, 8, 14, .82); }
   #zoomImg { display: block; max-width: 94vw; max-height: 92vh; border-radius: 10px; cursor: zoom-out; }
+  .debug { display: flex; flex-direction: column; gap: 12px; }
+  .debug summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .debug summary::-webkit-details-marker { display: none; }
+  .debug summary h2 { display: inline; margin: 0; font-size: 14px; font-weight: 650; }
+  .debug summary .dbg-sub { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 8px; }
+  .debug summary::after { content: "expand"; font: 650 10.5px var(--sans); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 4px 9px; }
+  .debug[open] summary::after { content: "collapse"; }
+  .dbg-body { display: none; flex-direction: column; gap: 14px; }
+  .debug[open] .dbg-body { display: flex; }
+  .dbg-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  .dbg-control { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .dbg-control label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; font-weight: 650; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+  .dbg-control label output { color: var(--ink); font: 600 11px var(--mono); text-transform: none; letter-spacing: 0; }
+  .dbg-control input[type="range"] { width: 100%; accent-color: var(--blue); }
+  .dbg-control select { background: var(--code); color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font: 12px var(--sans); width: 100%; }
+  .dbg-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .dbg-inline select { width: auto; }
+  .dbg-inline select:disabled { opacity: .45; }
+  .dbg-inline input[type="checkbox"] { accent-color: var(--blue); width: 14px; height: 14px; }
+  .dbg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .dbg-card { background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .dbg-card.tweak { border-color: #31426a; }
+  .dbg-big { font: 640 18px/1.2 var(--mono); letter-spacing: -.01em; color: var(--ink); }
+  .dbg-note { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+  .dbg-chart-wrap { background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px 4px; }
+  #dbgChart { display: block; width: 100%; height: auto; }
+  #dbgChart .grid { stroke: var(--line); stroke-width: 1; }
+  #dbgChart text { font: 10px var(--mono); fill: var(--muted); }
+  #dbgChart .gline { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 3 3; opacity: .65; }
+  #dbgChart .cband { fill: rgba(91, 155, 255, .16); }
+  #dbgChart .cline { fill: none; stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; }
+  #dbgChart .cwin { fill: rgba(74, 222, 128, .16); stroke: rgba(74, 222, 128, .55); stroke-width: 1; }
+  #dbgChart .gwin { fill: none; stroke: rgba(240, 179, 94, .55); stroke-width: 1; stroke-dasharray: 3 2; }
+  .dbg-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); padding: 4px 2px 2px; }
+  .dbg-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .dbg-swatch { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+  .dbg-swatch.ground { background: var(--muted); opacity: .7; }
+  .dbg-swatch.tweak { background: var(--blue); }
+  .dbg-swatch.win { background: rgba(74, 222, 128, .55); height: 9px; }
+  .dbg-table-wrap { overflow-x: auto; margin-top: 10px; }
+  .dbg-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .dbg-table th, .dbg-table td { padding: 6px 8px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  .dbg-table thead th { border-top: 0; color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; }
+  .dbg-table th:first-child, .dbg-table td:first-child { text-align: left; }
+  .dbg-table tbody td { font-family: var(--mono); }
+  .dbg-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .dbg-btn { appearance: none; background: var(--btn); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; font: 600 12px var(--sans); cursor: pointer; }
+  .dbg-btn:hover { border-color: var(--blue); }
+  .dbg-status { color: var(--muted); font-size: 12px; }
+  .dbg-more summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .dbg-more pre { margin: 8px 0 0; background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 11.5px/1.45 var(--mono); color: var(--ink); overflow-x: auto; }
   @media (max-width: 600px) {
     .hero-grid { grid-template-columns: 1fr; gap: 14px; }
     .stats { grid-template-columns: repeat(2, 1fr); }
+    .dbg-controls, .dbg-grid { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -119,6 +171,89 @@
     <div class="stat"><span class="label">Backtest</span><strong id="folds">—</strong><small>folds · evaluated hours</small></div>
   </section>
 
+  <details class="card debug" id="debugPanel">
+    <summary>
+      <span><h2>Debug panel</h2><span class="dbg-sub">tweak the model for your preferences — local only, repo settings unchanged</span></span>
+    </summary>
+    <div class="dbg-body">
+      <p class="dbg-status" id="dbgStatus">Loading forecast.json…</p>
+      <div class="dbg-controls" id="dbgControls" hidden>
+        <div class="dbg-control">
+          <label for="dbgHours">Cheapest window length <output id="dbgHoursOut">3 h</output></label>
+          <select id="dbgHours"></select>
+        </div>
+        <div class="dbg-control">
+          <label for="dbgSource">Window priced from</label>
+          <select id="dbgSource">
+            <option value="auto">Repo rule (published prices if available)</option>
+            <option value="published">Published prices</option>
+            <option value="forecast">Model forecast</option>
+          </select>
+        </div>
+        <div class="dbg-control">
+          <label for="dbgBias">Forecast bias <output id="dbgBiasOut">+0.0 ct/kWh</output></label>
+          <input id="dbgBias" type="range" min="-20" max="20" step="0.1" value="0">
+        </div>
+        <div class="dbg-control">
+          <label for="dbgBandScale">95% band width <output id="dbgBandScaleOut">×1.00</output></label>
+          <input id="dbgBandScale" type="range" min="0.5" max="2" step="0.05" value="1">
+        </div>
+        <div class="dbg-control">
+          <label for="dbgOutlookDamp">Outlook confidence <output id="dbgOutlookOut">100%</output></label>
+          <input id="dbgOutlookDamp" type="range" min="0" max="1.5" step="0.05" value="1">
+        </div>
+        <div class="dbg-control">
+          <label for="dbgAvoidOn">Exclude hours <output id="dbgAvoidOut">off</output></label>
+          <div class="dbg-inline">
+            <input id="dbgAvoidOn" type="checkbox">
+            <span>avoid</span>
+            <select id="dbgAvoidStart" aria-label="Avoid from hour"></select>
+            <span>to</span>
+            <select id="dbgAvoidEnd" aria-label="Avoid until hour"></select>
+          </div>
+        </div>
+      </div>
+      <div class="dbg-grid" id="dbgReadout" hidden>
+        <div class="dbg-card">
+          <span class="label">Ground repo · unchanged</span>
+          <span class="dbg-big" id="dbgGroundRec">—</span>
+          <p class="dbg-note" id="dbgGroundDetail">—</p>
+          <p class="dbg-note" id="dbgGroundFc">—</p>
+        </div>
+        <div class="dbg-card tweak">
+          <span class="label">Your local tweak</span>
+          <span class="dbg-big" id="dbgCustomRec">—</span>
+          <p class="dbg-note" id="dbgCustomDetail">—</p>
+          <p class="dbg-note" id="dbgCustomFc">—</p>
+        </div>
+      </div>
+      <div id="dbgPreview" hidden>
+        <div class="dbg-chart-wrap">
+          <svg id="dbgChart" viewBox="0 0 840 230" role="img" aria-label="Ground versus local tweak forecast preview"></svg>
+          <div class="dbg-legend" aria-hidden="true">
+            <span><i class="dbg-swatch ground"></i>repo (ground)</span>
+            <span><i class="dbg-swatch tweak"></i>your local tweak</span>
+            <span><i class="dbg-swatch win"></i>your cheapest window</span>
+          </div>
+        </div>
+        <div class="dbg-table-wrap">
+          <table class="dbg-table">
+            <thead><tr><th scope="col">Outlook day</th><th scope="col">Ground avg</th><th scope="col">Your avg</th><th scope="col">Δ</th></tr></thead>
+            <tbody id="dbgOutlookRows"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="dbg-actions" id="dbgActions" hidden>
+        <button type="button" class="dbg-btn" id="dbgReset">Reset to ground</button>
+        <span class="dbg-status">Local only — saved in this browser (localStorage). Repo settings and forecast.json are never changed.</span>
+      </div>
+      <details class="dbg-more" id="dbgMore" hidden>
+        <summary>Local tweak values (JSON, never committed)</summary>
+        <pre id="dbgConfig"></pre>
+      </details>
+    </div>
+  </details>
+
   <footer class="foot">
     <span id="stamp" class="fine">—</span>
     <nav>
@@ -143,14 +278,25 @@
   var params = new URLSearchParams(location.search);
   var README_URL = params.get("readme") || RAW + "README.md";
   var CHART_URL = params.get("chart") || RAW + "forecast.png";
+  var DATA_URL = params.get("data") || RAW + "forecast.json";
   var POLL_MS = 60000;
+  var TZ = "Europe/Berlin";
+  var DBG_STORAGE_KEY = "electricity_forecaster_de.debug.v1";
 
   function $(id) { return document.getElementById(id); }
   var lastHash = null;
+  var lastDataHash = null;
+  var DBG = null;
+  var dbgPrefs = loadDbgPrefs();
   var chart = $("chart");
   var zoom = $("zoom");
   var zoomImg = $("zoomImg");
   var status = $("status");
+
+  var fmtTime = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
+  var fmtDay = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "2-digit", month: "short" });
+  var fmtKey = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+  var fmtHour = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" });
 
   function stampNow() {
     return new Date().toLocaleTimeString("en-GB", { hour12: false });
@@ -213,14 +359,346 @@
     if (zoom.open) zoomImg.src = chart.src;
   }
 
+  function loadDbgPrefs() {
+    try {
+      var raw = localStorage.getItem(DBG_STORAGE_KEY);
+      if (!raw) return {};
+      var obj = JSON.parse(raw);
+      return obj && typeof obj === "object" ? obj : {};
+    } catch (err) {
+      return {};
+    }
+  }
+
+  function saveDbgPrefs() {
+    try {
+      localStorage.setItem(DBG_STORAGE_KEY, JSON.stringify(dbgPrefs));
+    } catch (err) {}
+  }
+
+  function clampNum(v, lo, hi, fallback) {
+    v = Number(v);
+    if (!isFinite(v)) return fallback;
+    return Math.min(hi, Math.max(lo, v));
+  }
+
+  function hourLabel(h) {
+    return (Number(h) < 10 ? "0" : "") + Number(h) + ":00";
+  }
+
+  function meanOf(list) {
+    var sum = 0;
+    for (var i = 0; i < list.length; i++) sum += list[i];
+    return list.length ? sum / list.length : 0;
+  }
+
+  function initDbgControls() {
+    var rec = DBG && DBG.data && DBG.data.recommendation;
+    if (!rec) return;
+    var groundHours = Number(rec.hours) || 3;
+    var maxHours = Math.max(8, groundHours);
+    var hsel = $("dbgHours");
+    if (hsel.options.length !== maxHours) {
+      hsel.innerHTML = "";
+      for (var h = 1; h <= maxHours; h++) {
+        var opt = document.createElement("option");
+        opt.value = String(h);
+        opt.textContent = h + " h";
+        hsel.appendChild(opt);
+      }
+    }
+    var hs = $("dbgAvoidStart"), he = $("dbgAvoidEnd");
+    if (!hs.options.length) {
+      for (var hh = 0; hh < 24; hh++) {
+        var a = document.createElement("option");
+        a.value = String(hh);
+        a.textContent = hourLabel(hh);
+        hs.appendChild(a);
+        var b = document.createElement("option");
+        b.value = String(hh);
+        b.textContent = hourLabel(hh);
+        he.appendChild(b);
+      }
+    }
+  }
+
+  function applyDbgPrefs() {
+    var rec = DBG && DBG.data && DBG.data.recommendation;
+    if (!rec) return;
+    var groundHours = Number(rec.hours) || 3;
+    var savedHours = dbgPrefs.hours != null ? Number(dbgPrefs.hours) : null;
+    $("dbgHours").value = String(savedHours != null && savedHours >= 1 && savedHours <= Math.max(8, groundHours) ? Math.round(savedHours) : groundHours);
+    $("dbgSource").value = (dbgPrefs.source === "published" || dbgPrefs.source === "forecast") ? dbgPrefs.source : "auto";
+    $("dbgAvoidOn").checked = !!dbgPrefs.avoid;
+    $("dbgAvoidStart").value = String(clampNum(dbgPrefs.avoidStart != null ? dbgPrefs.avoidStart : 0, 0, 23, 0));
+    $("dbgAvoidEnd").value = String(clampNum(dbgPrefs.avoidEnd != null ? dbgPrefs.avoidEnd : 6, 0, 23, 6));
+    $("dbgBias").value = String(clampNum(dbgPrefs.bias != null ? dbgPrefs.bias : 0, -20, 20, 0));
+    $("dbgBandScale").value = String(clampNum(dbgPrefs.bandScale != null ? dbgPrefs.bandScale : 1, 0.5, 2, 1));
+    $("dbgOutlookDamp").value = String(clampNum(dbgPrefs.outlookDamp != null ? dbgPrefs.outlookDamp : 1, 0, 1.5, 1));
+  }
+
+  function readDbgPrefs() {
+    return {
+      hours: Number($("dbgHours").value),
+      source: $("dbgSource").value,
+      avoid: $("dbgAvoidOn").checked,
+      avoidStart: Number($("dbgAvoidStart").value),
+      avoidEnd: Number($("dbgAvoidEnd").value),
+      bias: Number($("dbgBias").value),
+      bandScale: Number($("dbgBandScale").value),
+      outlookDamp: Number($("dbgOutlookDamp").value)
+    };
+  }
+
+  function isAvoided(epoch, start, end) {
+    if (start === end) return false;
+    var h = Number(fmtHour.format(new Date(epoch * 1000)));
+    return start < end ? (h >= start && h < end) : (h >= start || h < end);
+  }
+
+  function findBestWindow(rows, prices, hours, avoid, start, end) {
+    var best = null;
+    for (var i = 0; i + hours <= rows.length; i++) {
+      if (avoid) {
+        var blocked = false;
+        for (var j = 0; j < hours; j++) {
+          if (isAvoided(rows[i + j][0], start, end)) { blocked = true; break; }
+        }
+        if (blocked) continue;
+      }
+      var sum = 0;
+      for (var k = 0; k < hours; k++) sum += prices[i + k];
+      if (!best || sum < best.sum) {
+        best = { sum: sum, start: rows[i][0], end: rows[i + hours - 1][0] + 3600, avg: sum / hours };
+      }
+    }
+    return best;
+  }
+
+  function drawDebugChart(forecastRows, outlookRows, prefs, customWindow, groundMean) {
+    var svg = $("dbgChart");
+    var rows = forecastRows.concat(outlookRows);
+    if (!rows.length) { svg.innerHTML = ""; return; }
+    var W = 840, H = 230, L = 46, R = 12, T = 14, B = 26;
+    var pw = W - L - R, ph = H - T - B;
+    var t0 = rows[0][0], t1 = rows[rows.length - 1][0] + 3600;
+    function xOf(t) { return L + (t - t0) / (t1 - t0) * pw; }
+    var n = rows.length;
+    var groundVals = [], customVals = [];
+    forecastRows.forEach(function (r) {
+      groundVals.push(r[1]);
+      customVals.push(r[1] + prefs.bias);
+    });
+    outlookRows.forEach(function (r) {
+      groundVals.push(r[1]);
+      customVals.push(groundMean + prefs.bias + prefs.outlookDamp * (r[1] - groundMean));
+    });
+    var yMin = Infinity, yMax = -Infinity;
+    for (var i = 0; i < n; i++) {
+      yMin = Math.min(yMin, groundVals[i], customVals[i]);
+      yMax = Math.max(yMax, groundVals[i], customVals[i]);
+    }
+    forecastRows.forEach(function (r) {
+      var h = (r[3] - r[2]) / 2 * prefs.bandScale;
+      var c = r[1] + prefs.bias;
+      yMin = Math.min(yMin, c - h);
+      yMax = Math.max(yMax, c + h);
+    });
+    if (!isFinite(yMin) || !isFinite(yMax)) { yMin = 0; yMax = 1; }
+    var pad = (yMax - yMin) * 0.08 || 1;
+    yMin -= pad;
+    yMax += pad;
+    function yOf(v) { return T + (yMax - v) / (yMax - yMin) * ph; }
+    function pts(values) {
+      var out = [];
+      for (var j = 0; j < n; j++) out.push(xOf(rows[j][0]).toFixed(1) + "," + yOf(values[j]).toFixed(1));
+      return out.join(" ");
+    }
+    var html = [];
+    var mid = (yMin + yMax) / 2;
+    [yMax, mid, yMin].forEach(function (v) {
+      var y = yOf(v).toFixed(1);
+      html.push('<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '"/>');
+      html.push('<text x="' + (L - 6) + '" y="' + (Number(y) + 3).toFixed(1) + '" text-anchor="end">' + v.toFixed(0) + "</text>");
+    });
+    var seenDays = {};
+    rows.forEach(function (r) {
+      var key = fmtKey.format(new Date(r[0] * 1000));
+      if (seenDays[key]) return;
+      seenDays[key] = true;
+      var x = xOf(r[0]).toFixed(1);
+      html.push('<line class="grid" x1="' + x + '" x2="' + x + '" y1="' + T + '" y2="' + (H - B) + '"/>');
+      html.push('<text x="' + (Number(x) + 4).toFixed(1) + '" y="' + (H - 8).toFixed(1) + '">' + fmtDay.format(new Date(r[0] * 1000)) + "</text>");
+    });
+    function rectFor(win, cls) {
+      if (!win) return;
+      var a = xOf(win.start != null ? win.start : win.startTs);
+      var b = xOf(win.end != null ? win.end : win.endTs);
+      if (b > a) html.push('<rect class="' + cls + '" x="' + a.toFixed(1) + '" y="' + T + '" width="' + (b - a).toFixed(1) + '" height="' + ph + '"/>');
+    }
+    rectFor(DBG && DBG.groundWin, "gwin");
+    rectFor(customWindow, "cwin");
+    var up = [], low = [];
+    forecastRows.forEach(function (r) {
+      var h = (r[3] - r[2]) / 2 * prefs.bandScale;
+      var c = r[1] + prefs.bias;
+      up.push(xOf(r[0]).toFixed(1) + "," + yOf(c + h).toFixed(1));
+      low.push(xOf(r[0]).toFixed(1) + "," + yOf(c - h).toFixed(1));
+    });
+    if (up.length > 1) html.push('<polygon class="cband" points="' + up.join(" ") + " " + low.reverse().join(" ") + '"/>');
+    html.push('<polyline class="gline" points="' + pts(groundVals) + '"/>');
+    html.push('<polyline class="cline" points="' + pts(customVals) + '"/>');
+    svg.innerHTML = html.join("");
+  }
+
+  function renderDebug() {
+    var statusEl = $("dbgStatus");
+    var controls = $("dbgControls"), readout = $("dbgReadout"), preview = $("dbgPreview"), actions = $("dbgActions"), more = $("dbgMore");
+    if (!DBG || !DBG.data || !DBG.data.recommendation || !DBG.data.forecast || !DBG.data.forecast.length) {
+      statusEl.hidden = false;
+      statusEl.textContent = DBG === null ? "Debug data unavailable (forecast.json failed to load)." : "Loading forecast.json…";
+      controls.hidden = true;
+      readout.hidden = true;
+      preview.hidden = true;
+      actions.hidden = true;
+      more.hidden = true;
+      return;
+    }
+    var data = DBG.data;
+    var rec = data.recommendation;
+    var groundHours = Number(rec.hours) || 3;
+    var prefs = readDbgPrefs();
+
+    $("dbgHoursOut").textContent = prefs.hours + " h";
+    $("dbgBiasOut").textContent = (prefs.bias >= 0 ? "+" : "") + prefs.bias.toFixed(1) + " ct/kWh";
+    $("dbgBandScaleOut").textContent = "\u00d7" + prefs.bandScale.toFixed(2);
+    $("dbgOutlookOut").textContent = Math.round(prefs.outlookDamp * 100) + "%";
+    $("dbgAvoidOut").textContent = prefs.avoid ? hourLabel(prefs.avoidStart) + "\u2013" + hourLabel(prefs.avoidEnd) : "off";
+    $("dbgAvoidStart").disabled = !prefs.avoid;
+    $("dbgAvoidEnd").disabled = !prefs.avoid;
+
+    var forecastRows = data.forecast.slice().sort(function (a, b) { return a[0] - b[0]; });
+    var outlookRows = (data.outlook || []).slice().sort(function (a, b) { return a[0] - b[0]; });
+    var fTimes = {};
+    forecastRows.forEach(function (r) { fTimes[r[0]] = true; });
+    var pub = {};
+    (data.history || []).forEach(function (r) { if (fTimes[r[0]]) pub[r[0]] = r[1]; });
+    var hasPublished = forecastRows.every(function (r) { return pub[r[0]] != null; });
+    var want = prefs.source;
+    var effSource;
+    if (want === "forecast") effSource = "forecast";
+    else if (want === "published") effSource = hasPublished ? "published" : "forecast";
+    else effSource = (rec.source === "day-ahead" && hasPublished) ? "published" : "forecast";
+    var sourceSuffix = (want === "published" && !hasPublished) ? " (published unavailable)" : "";
+
+    var winPrices = forecastRows.map(function (r) {
+      return effSource === "published" ? pub[r[0]] : r[1] + prefs.bias;
+    });
+    var customWindow = findBestWindow(forecastRows, winPrices, prefs.hours, prefs.avoid, prefs.avoidStart, prefs.avoidEnd);
+    DBG.groundWin = { startTs: rec.start, endTs: rec.end };
+
+    var groundMean = meanOf(forecastRows.map(function (r) { return r[1]; }));
+    var groundHalf = meanOf(forecastRows.map(function (r) { return (r[3] - r[2]) / 2; }));
+    var customMean = groundMean + prefs.bias;
+    var customHalf = groundHalf * prefs.bandScale;
+
+    $("dbgGroundRec").textContent = fmtTime.format(new Date(rec.start * 1000)) + "\u2013" + fmtTime.format(new Date(rec.end * 1000)) + " \u00b7 " + Number(rec.avg_ct_kwh).toFixed(2) + " ct/kWh";
+    $("dbgGroundDetail").textContent = groundHours + " h \u00b7 " + (rec.source === "day-ahead" ? "published prices" : "model forecast") + " \u00b7 " + rec.day;
+    $("dbgGroundFc").textContent = "Forecast-day mean " + groundMean.toFixed(2) + " \u00b7 avg 95% band \u00b1" + groundHalf.toFixed(2) + " ct/kWh";
+    if (customWindow) {
+      $("dbgCustomRec").textContent = fmtTime.format(new Date(customWindow.start * 1000)) + "\u2013" + fmtTime.format(new Date(customWindow.end * 1000)) + " \u00b7 " + customWindow.avg.toFixed(2) + " ct/kWh";
+      $("dbgCustomDetail").textContent = prefs.hours + " h \u00b7 " + (effSource === "published" ? "published prices" : "model forecast") + sourceSuffix + (prefs.avoid ? " \u00b7 avoiding " + hourLabel(prefs.avoidStart) + "\u2013" + hourLabel(prefs.avoidEnd) : "") + " \u00b7 " + rec.day;
+    } else {
+      $("dbgCustomRec").textContent = "No " + prefs.hours + " h window fits";
+      $("dbgCustomDetail").textContent = prefs.hours + " h \u00b7 " + (effSource === "published" ? "published prices" : "model forecast") + " \u00b7 avoiding " + hourLabel(prefs.avoidStart) + "\u2013" + hourLabel(prefs.avoidEnd) + " leaves no contiguous " + prefs.hours + " h window";
+    }
+    $("dbgCustomFc").textContent = "Forecast-day mean " + customMean.toFixed(2) + " \u00b7 avg 95% band \u00b1" + customHalf.toFixed(2) + " ct/kWh";
+
+    var groups = {}, keys = [];
+    outlookRows.forEach(function (r) {
+      var k = fmtKey.format(new Date(r[0] * 1000));
+      if (!groups[k]) { groups[k] = []; keys.push(k); }
+      groups[k].push(r);
+    });
+    var rowsHtml = [];
+    keys.forEach(function (k) {
+      var rows = groups[k];
+      var gAvg = meanOf(rows.map(function (r) { return r[1]; }));
+      var cAvg = groundMean + prefs.bias + prefs.outlookDamp * (gAvg - groundMean);
+      var delta = cAvg - gAvg;
+      if (Math.abs(delta) < 0.005) delta = 0;
+      rowsHtml.push(
+        "<tr><td>" + fmtDay.format(new Date(rows[0][0] * 1000)) + "</td>" +
+        "<td>" + gAvg.toFixed(2) + "</td>" +
+        "<td>" + cAvg.toFixed(2) + "</td>" +
+        "<td>" + (delta >= 0 ? "+" : "") + delta.toFixed(2) + "</td></tr>"
+      );
+    });
+    $("dbgOutlookRows").innerHTML = rowsHtml.join("");
+
+    drawDebugChart(forecastRows, outlookRows, prefs, customWindow, groundMean);
+
+    $("dbgConfig").textContent = JSON.stringify({
+      storage: "localStorage:" + DBG_STORAGE_KEY,
+      hours: prefs.hours,
+      source: prefs.source,
+      avoid: prefs.avoid ? { from: hourLabel(prefs.avoidStart), to: hourLabel(prefs.avoidEnd) } : null,
+      biasCtPerKwh: Number(prefs.bias.toFixed(2)),
+      bandScale: Number(prefs.bandScale.toFixed(2)),
+      outlookDamp: Number(prefs.outlookDamp.toFixed(2)),
+      ground: {
+        hours: groundHours,
+        window: fmtTime.format(new Date(rec.start * 1000)) + "\u2013" + fmtTime.format(new Date(rec.end * 1000)),
+        avgCtPerKwh: Number(rec.avg_ct_kwh),
+        source: rec.source
+      }
+    }, null, 2);
+
+    statusEl.hidden = true;
+    controls.hidden = false;
+    readout.hidden = false;
+    preview.hidden = false;
+    actions.hidden = false;
+    more.hidden = false;
+  }
+
+  function onDbgChange() {
+    dbgPrefs = readDbgPrefs();
+    saveDbgPrefs();
+    renderDebug();
+  }
+
+  function initDebugBindings() {
+    ["dbgHours", "dbgSource", "dbgAvoidOn", "dbgAvoidStart", "dbgAvoidEnd", "dbgBias", "dbgBandScale", "dbgOutlookDamp"].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener("input", onDbgChange);
+      el.addEventListener("change", onDbgChange);
+    });
+    $("dbgReset").addEventListener("click", function () {
+      dbgPrefs = {};
+      try { localStorage.removeItem(DBG_STORAGE_KEY); } catch (err) {}
+      applyDbgPrefs();
+      renderDebug();
+    });
+  }
+
+  function fetchText(url) {
+    return fetch(url, { cache: "no-store" }).then(function (response) {
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.text();
+    });
+  }
+
   function refresh() {
-    var url = README_URL + (README_URL.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
-    return fetch(url, { cache: "no-store" })
-      .then(function (response) {
-        if (!response.ok) throw new Error("HTTP " + response.status);
-        return response.text();
-      })
-      .then(function (text) {
+    var sep = function (url) {
+      return url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
+    };
+    var readmeReq = fetchText(sep(README_URL));
+    var dataReq = fetchText(sep(DATA_URL)).then(function (text) { return text; }, function () { return null; });
+    return Promise.all([readmeReq, dataReq])
+      .then(function (results) {
+        var text = results[0], dataText = results[1];
         var data = parseReadme(text);
         if (!data) throw new Error("README format not recognised");
         var h = hash(text);
@@ -229,6 +707,26 @@
           render(data, h);
         } else {
           $("stamp").textContent = "Updated " + (data.updated || "—") + " · checked " + stampNow();
+        }
+        if (dataText !== null) {
+          var dh = hash(dataText);
+          if (dh !== lastDataHash) {
+            lastDataHash = dh;
+            try {
+              DBG = { data: JSON.parse(dataText), groundWin: null };
+            } catch (err) {
+              DBG = { data: null, groundWin: null };
+              console.warn("forecast.json parse failed:", err);
+            }
+            if (DBG.data) {
+              initDbgControls();
+              applyDbgPrefs();
+            }
+            renderDebug();
+          }
+        } else if (!DBG) {
+          DBG = { data: null, groundWin: null };
+          renderDebug();
         }
         status.textContent = "live";
         status.dataset.state = "ok";
@@ -266,6 +764,8 @@
     if (event.target === zoom || event.target === zoomImg) zoom.close();
   });
 
+  initDebugBindings();
+  if (params.get("debug") === "1") $("debugPanel").open = true;
   refresh();
 })();
 </script>

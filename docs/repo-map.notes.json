@@ -29,7 +29,7 @@
     ".github/workflows/repo-map.yml": "On every push, regenerates the repo maps and commits changed HTML back to the branch.",
     "GATES.md": "Completion-gate ledger for the v1.1 follow-up: 6 runnable checks (pytest, live run) and 2 manual evidence gates, all met.",
     "GATES-repo-map.md": "Completion-gate ledger for the multi-branch views and the map workflow.",
-    "docs/index.html": "Live dashboard for readers: parses README.md and shows forecast.png and the backtest tiles, auto-refreshing every 60 s and on focus.",
+    "docs/index.html": "Live dashboard: parses README.md and forecast.json, shows forecast.png, backtest tiles and a collapsible local-only debug panel (window length, avoided hours, priced-from source, bias, band width, outlook damping) with browser-only localStorage; never writes repo files.",
     "docs/prices.html": "Interactive price graph: hourly published history, GBDT forecast with conformal 95% band, speculative 3-day outlook (violet mean line plus a lower-confidence per-day table), cheapest window, hover, pan/zoom, auto-refresh from forecast.json.",
     "forecast.json": "Generated machine-readable snapshot for the price page: history, forecast band, speculative outlook, recommendation and backtest (epoch seconds, ct/kWh).",
     "forecaster/gbdt.py": "Gradient-boosted tree forecast on calendar, lagged prices, prior-day price context and day-ahead load/wind/solar fundamentals, with rolling conformal 95% band and backtest report.",
@@ -46,7 +46,7 @@
     },
     {
       "heading": "Maps stay current",
-      "body": "The Repository map workflow (.github/workflows/repo-map.yml) runs on every push and manual dispatch: it fetches all branches, runs the vendored tools/repo-map/repo_map.py with --branches and tools/repo-map/build_project_map.py, and commits changed docs/repo-map*.html and docs/project-map.html back to the branch. On main it also deploys docs/ to GitHub Pages. Readers get two small live pages: docs/index.html is the summary (README.md + forecast.png) and docs/prices.html is the interactive price graph fed by forecast.json; both re-check their raw GitHub sources every 60 seconds and on focus, so a new daily forecast appears without reloading. forecast.json is written by forecast.py and committed by the Daily price forecast workflow next to README.md and forecast.png."
+      "body": "The Repository map workflow (.github/workflows/repo-map.yml) runs on every push and manual dispatch: it fetches all branches, runs the vendored tools/repo-map/repo_map.py with --branches and tools/repo-map/build_project_map.py, and commits changed docs/repo-map*.html and docs/project-map.html back to the branch. On main it also deploys docs/ to GitHub Pages. Readers get two small live pages: docs/index.html is the summary (README.md + forecast.png) and docs/prices.html is the interactive price graph fed by forecast.json; both re-check their raw GitHub sources every 60 seconds and on focus, so a new daily forecast appears without reloading. forecast.json is written by forecast.py and committed by the Daily price forecast workflow next to README.md and forecast.png. The dashboard also carries a collapsible debug panel fed by forecast.json: visitor tweaks (window length, avoided hours, source, bias, band scale, outlook damping) are computed client-side beside read-only ground values and kept only in browser localStorage, so repo settings and artifacts are never changed."
     },
     {
       "heading": "Keep it honest",

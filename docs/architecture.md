@@ -244,6 +244,10 @@ repo contents, checkout, Python 3.12 with pip cache, install `requirements.txt`,
 - **Speculative outlook is clearly marked.** The 3 days after the forecast day have no day-ahead
   wind/solar features, so the outlook is plain SARIMAX, plotted mean-only (dotted violet) and
   listed in a separate per-day table labelled lower confidence with its widening 95% band.
+- **Debug panel is browser-local.** The dashboard fetches `forecast.json` to recompute a cheapest
+  window and forecast/outlook views under visitor tweaks (window length, avoided hours, priced-from
+  source, forecast bias, band scale, outlook damping), shows read-only ground repo values beside
+  them, stores preferences only in `localStorage`, and never writes repo files or settings.
 - **No leakage.** Every evaluation trains only on data strictly before its target day; the live
   forecast trains only through the day before the forecast day. Wind/solar/load features are
   day-ahead forecasts known at the same auction as the prices, not realized production.
