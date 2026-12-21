@@ -72,6 +72,16 @@
   .toggles { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
   .toggles label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); cursor: pointer; }
   .toggles input { accent-color: var(--chart-1); }
+  .toggles .main-legend {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+    color: var(--muted-foreground); cursor: pointer; padding: 1px 7px; margin-left: -4px;
+    border: 1px solid transparent; border-radius: 999px;
+    transition: color .12s ease, border-color .12s ease, background .12s ease;
+  }
+  .toggles .main-legend:hover, .toggles .main-legend:focus-visible, .toggles .main-legend.locked {
+    color: var(--foreground); border-color: var(--chart-1); background: var(--secondary);
+  }
+  .toggles .main-legend .swatch.main-swatch { background: linear-gradient(135deg, var(--chart-1), var(--chart-3)); }
   .drawdock { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: flex-end; gap: 4px; max-width: calc(100% - 16px); z-index: 2; }
   .drawdock > button {
     height: 26px; padding: 0 9px; border-radius: 6px; cursor: pointer;
@@ -178,6 +188,11 @@
   .edge.secondary.hot, .edge-hit.secondary.hot { display: inline; }
   .node rect.badge, .node.k-module rect.badge, .node.k-entry rect.badge { fill: #10251c; stroke: #4ade80; stroke-width: 1.2; }
   .node .badge-text { fill: #6fe39b; font: 650 12.5px var(--font-sans, ui-sans-serif, sans-serif); text-anchor: middle; }
+  .stage svg.main-hover .node:not(.main-file) { opacity: .16; }
+  .stage svg.main-hover .node.main-file { opacity: 1; }
+  .stage svg.main-hover .node.main-file rect { stroke-width: 2.6; }
+  .stage svg.main-hover .edge:not(.main-edge) { opacity: .06; }
+  .stage svg.main-hover .edge.main-edge { opacity: 1; stroke-width: 2.3; }
   .gtooltip {
     position: fixed; z-index: 30; pointer-events: none; max-width: 360px; padding: 8px 10px;
     background: #0d1827; border: 1px solid #2f4764; border-radius: 8px;
@@ -533,6 +548,7 @@
   var SHOW_TESTS_BY_DEFAULT = false;
   var activeKinds = new Set(["import", "write", "read", "ci"]);
   if (SHOW_TESTS_BY_DEFAULT) activeKinds.add("test");
+  var MAIN_FILES = new Set(["forecaster/cli.py", "forecaster/prices.py", "forecaster/gbdt.py", "forecaster/model.py"]);
   var selected = null;
 
   var toggleHost = document.getElementById("toggles");
@@ -556,9 +572,31 @@
     '<span class="swatch" style="background:var(--chart-4)"></span>output';
   legend.style.pointerEvents = "none";
   toggleHost.appendChild(legend);
+  var mainLegend = document.createElement("span");
+  mainLegend.className = "main-legend";
+  mainLegend.id = "mainLegend";
+  mainLegend.tabIndex = 0;
+  mainLegend.setAttribute("role", "button");
+  mainLegend.setAttribute("aria-pressed", "false");
+  mainLegend.title = "Highlight main files: cli.py → prices.py → gbdt.py → model.py (click to lock/unlock)";
+  mainLegend.innerHTML = '<span class="swatch main-swatch"></span>main files';
+  toggleHost.appendChild(mainLegend);
 
   var svg = document.getElementById("svg");
   var NS = "http://www.w3.org/2000/svg";
+  var mainLegendHovered = false, mainLegendLocked = false;
+  function updateMainHighlight() {
+    var on = mainLegendHovered || mainLegendLocked;
+    if (on) svg.classList.add("main-hover"); else svg.classList.remove("main-hover");
+    mainLegend.classList.toggle("locked", mainLegendLocked);
+    mainLegend.setAttribute("aria-pressed", String(mainLegendLocked));
+  }
+  mainLegend.addEventListener("mouseenter", function () { mainLegendHovered = true; updateMainHighlight(); });
+  mainLegend.addEventListener("mouseleave", function () { mainLegendHovered = false; updateMainHighlight(); });
+  mainLegend.addEventListener("click", function (event) { event.preventDefault(); mainLegendLocked = !mainLegendLocked; updateMainHighlight(); });
+  mainLegend.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); mainLegendLocked = !mainLegendLocked; updateMainHighlight(); }
+  });
   var view = { x: 0, y: 0, w: 900, h: 600 };
   var layout = null;
   var drawTool = null;
@@ -1257,6 +1295,10 @@
       var path = svgEl("path", { "class": "edge edge-" + edge.kind }, edgeGroup);
       path.setAttribute("marker-end", "url(#arrow-" + edge.kind + ")");
       var hit = svgEl("path", { "class": "edge-hit" }, hitGroup);
+      if (MAIN_FILES.has(edge.from) && MAIN_FILES.has(edge.to)) {
+        path.classList.add("main-edge");
+        hit.classList.add("main-edge");
+      }
       if (edge.kind === "import" && isShortcut(edge)) path.classList.add("shortcut");
       if (edge.kind === "test" && layout.primary.get(edge.from) !== edge.to) {
         path.classList.add("secondary");
@@ -1276,6 +1318,7 @@
       var node = BY_ID.get(id);
       var group = svgEl("g", { "class": "node k-" + node.kind, transform: "translate(" + position.x + "," + position.y + ")" }, nodeGroup);
       group.dataset.id = id;
+      if (MAIN_FILES.has(id)) group.classList.add("main-file");
       svgEl("rect", { width: position.w, height: position.h, rx: 9 }, group);
       svgEl("text", { "class": "label", x: 11, y: 25 }, group).textContent = cut(node.label, 18);
       svgEl("text", { "class": "dir", x: 11, y: 43 }, group).textContent = cut(nodeDir(node), 31);

@@ -251,6 +251,19 @@ def test_graph_layout_uses_three_zone_columns_badges_and_shortcuts():
     assert ".edge.secondary, .edge-hit.secondary { display: none; }" in template
     assert ".edge.secondary.hot, .edge-hit.secondary.hot { display: inline; }" in template
     assert 'svgEl("title", {}, group).textContent = node.id + (node.sub ? "\\n" + node.sub : "");' in template
+    assert 'var MAIN_FILES = new Set(["forecaster/cli.py", "forecaster/prices.py", "forecaster/gbdt.py", "forecaster/model.py"]);' in template
+    assert 'mainLegend.className = "main-legend";' in template
+    assert "mainLegend.innerHTML = '<span class=\"swatch main-swatch\"></span>main files';" in template
+    assert 'mainLegend.addEventListener("mouseenter"' in template
+    assert 'mainLegend.addEventListener("mouseleave"' in template
+    assert 'mainLegend.addEventListener("click"' in template
+    assert 'mainLegend.addEventListener("keydown"' in template
+    assert "if (MAIN_FILES.has(edge.from) && MAIN_FILES.has(edge.to)) {" in template
+    assert 'if (MAIN_FILES.has(id)) group.classList.add("main-file");' in template
+    assert ".stage svg.main-hover .node:not(.main-file) { opacity: .16; }" in template
+    assert ".stage svg.main-hover .node.main-file { opacity: 1; }" in template
+    assert ".stage svg.main-hover .edge:not(.main-edge) { opacity: .06; }" in template
+    assert ".stage svg.main-hover .edge.main-edge { opacity: 1; stroke-width: 2.3; }" in template
 
 
 def test_graph_router_uses_astar_manhattan_ports_and_marker_arrows():
