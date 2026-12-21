@@ -66,5 +66,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: PRICES_CDP_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=c7c06b2b573dc6d9411b5daf0d08b11d84458123c72c342302fbcce574c561c2; exit=0; EXPECT=matched; output-sha256=68563a5bcc53eb2b2e0746a6e2780684b1302351c0235f78838be70deac1217b; output-bytes=875; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] K3: price page and trimmed graph pages deployed live; forecast.json readable from the public repo
-  EVIDENCE: pending
+- [x] K3: price page and trimmed graph pages deployed live; forecast.json readable from the public repo
+  EVIDENCE: pushed fe149fa; Repository map run 50803164906 success (map + deploy); live headless verification: prices.html renders the interactive SVG chart from raw forecast.json (Cheapest 3 h · 2026-12-22 00:00–03:00 · 14.56 ct/kWh · published prices; RMSE 3.54 vs naive 3.32, 5 folds/120 h; hover tooltip works), index.html shows the same run with a Price graph link, and project-map.html/repo-map.html contain no Selection/Entry points/External services/Environment panels.
