@@ -181,3 +181,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] T2: bigger graph typography pushed/deployed by Repository map workflow and verified live on Pages
   EVIDENCE: pushed 6631807; Repository map run 50834738925 succeeded (map + deploy) and committed bot maps be61db1 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): project-map graphBox = 154.67×59.05 px (was 145.48×49.52), label font 17px CSS / 11.98px rendered (was 12.2px / 9.47px), sub font 13.4px CSS / 9.45px rendered (was 9.8px / 7.6px), stage 723.19px, 27 nodes; labels still fit (test runs: verify_graph_boxes BOX_GEOMETRY_PASSED with no horizontal/vertical overflow or line overlap, PROJECT_MAP_CDP_PASSED, 100 pytest tests, gate T1 automatic evidence exit=0).
+
+- [x] U1: graph drawing overlay (line, arrow, rect, circle; white/black; thin/medium/thick; select/pan) works on project-map and repo-map and reset clears drawings
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo GRAPH_DRAWING_PASSED
+  EXPECT: GRAPH_DRAWING_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=fb522e137084e691be25fe6774a0482bc03d7517e42b54dbb205583b9a31fad3; exit=0; EXPECT=matched; output-sha256=5939de2bae907636f956fb1a326f5eae7fc11c65edf8f2ab98d77b0a5a3d9a07; output-bytes=4439; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] U2: graph drawing overlay pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pending

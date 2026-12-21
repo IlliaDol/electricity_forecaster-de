@@ -164,6 +164,23 @@ def test_graph_template_uses_bigger_boxes_stage_and_typography():
     assert "repo-map-layout:v2:" not in template
 
 
+def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():
+    template = (TOOLS / "template.html").read_text(encoding="utf-8")
+
+    assert '<div class="drawbar" id="drawbar"' in template
+    for tool in ("select", "line", "arrow", "rect", "circle"):
+        assert f'data-tool="{tool}"' in template
+    assert 'data-color="#ffffff"' in template and 'data-color="#000000"' in template
+    for width in ("2", "4", "8"):
+        assert f'data-width="{width}"' in template
+    assert 'id="zreset" title="Reset moved boxes and clear drawings"' in template
+    assert "function shapeElement(shape)" in template
+    assert "function renderDrawings()" in template
+    assert 'drawLayer.setAttribute("pointer-events", "none")' in template
+    assert "drawings = [];" in template
+    assert "event.stopImmediatePropagation();" in template
+
+
 def test_vendored_tools_are_self_contained():
     script = (TOOLS / "repo_map.py").read_text(encoding="utf-8")
     builder = (TOOLS / "build_project_map.py").read_text(encoding="utf-8")

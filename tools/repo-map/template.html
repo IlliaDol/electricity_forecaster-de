@@ -72,6 +72,20 @@
   .toggles { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
   .toggles label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); cursor: pointer; }
   .toggles input { accent-color: var(--chart-1); }
+  .drawbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
+  .draw-label { font: 650 10.5px var(--font-sans, ui-sans-serif, sans-serif); text-transform: uppercase; letter-spacing: .07em; color: var(--muted-foreground); margin-right: 2px; }
+  .drawbar button {
+    appearance: none; display: inline-flex; align-items: center; gap: 5px;
+    background: var(--card); color: var(--muted-foreground); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 8px; font: 600 11.5px/1.2 var(--font-sans, ui-sans-serif, sans-serif); cursor: pointer;
+  }
+  .drawbar button:hover { border-color: var(--chart-1); color: var(--foreground); }
+  .drawbar button.on { border-color: var(--chart-1); color: var(--foreground); background: var(--secondary); }
+  .drawbar .draw-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+  .draw-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--border); }
+  .draw-swatch.white { background: #fff; }
+  .draw-swatch.black { background: #000; }
+  .stage.draw-mode svg, .stage.draw-mode .node { cursor: crosshair; }
   .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
   .graph-wrap { display: block; }
   .stage {
@@ -216,8 +230,23 @@
     <section id="tab-graph">
       <div class="card">
         <h2>How the code connects</h2>
-        <p class="note" id="graph-note">Boxes are files. Arrows are parsed imports, test imports, file writes, file reads and CI steps. Drag a box to move it, click a box to isolate its neighbourhood, drag the background to pan, scroll to zoom. Moved boxes stay where you put them in this browser (↺ resets).</p>
+        <p class="note" id="graph-note">Boxes are files. Arrows are parsed imports, test imports, file writes, file reads and CI steps. Drag a box to move it, click a box to isolate its neighbourhood, drag the background to pan, scroll to zoom. Choose a drawing tool to sketch lines, arrows, rectangles and circles; ↺ clears drawings and resets moved boxes.</p>
         <div class="toggles" id="toggles"></div>
+        <div class="drawbar" id="drawbar" role="toolbar" aria-label="Drawing tools">
+          <span class="draw-label">Draw</span>
+          <button type="button" data-tool="select" class="on" aria-pressed="true">Select</button>
+          <button type="button" data-tool="line" aria-pressed="false">Line</button>
+          <button type="button" data-tool="arrow" aria-pressed="false">Arrow</button>
+          <button type="button" data-tool="rect" aria-pressed="false" title="Rectangle">Rect</button>
+          <button type="button" data-tool="circle" aria-pressed="false">Circle</button>
+          <span class="draw-sep"></span>
+          <button type="button" data-color="#ffffff" class="on" aria-pressed="true"><i class="draw-swatch white"></i>White</button>
+          <button type="button" data-color="#000000" aria-pressed="false"><i class="draw-swatch black"></i>Black</button>
+          <span class="draw-sep"></span>
+          <button type="button" data-width="2" aria-pressed="false">Thin</button>
+          <button type="button" data-width="4" class="on" aria-pressed="true">Medium</button>
+          <button type="button" data-width="8" aria-pressed="false">Thick</button>
+        </div>
         <div class="graph-wrap">
           <div class="stage" id="stage">
             <svg id="svg" role="img" aria-label="Dependency graph of repository files"></svg>
@@ -225,7 +254,7 @@
               <button id="zin" title="Zoom in">+</button>
               <button id="zout" title="Zoom out">−</button>
               <button id="zfit" title="Fit">⤢</button>
-              <button id="zreset" title="Reset moved boxes">↺</button>
+              <button id="zreset" title="Reset moved boxes and clear drawings">↺</button>
             </div>
           </div>
         </div>
@@ -445,6 +474,12 @@
   var NS = "http://www.w3.org/2000/svg";
   var view = { x: 0, y: 0, w: 900, h: 600 };
   var layout = null;
+  var drawTool = null;
+  var drawColor = "#ffffff";
+  var drawWidth = 4;
+  var drawings = [];
+  var drawing = null;
+  var drawLayer = null;
 
   /* saved box positions, kept per branch */
   var savedPositions = {};
@@ -612,6 +647,7 @@
     if (existing) existing.remove();
 
     if (!layout.positions.size) {
+      drawLayer = null;
       svg.setAttribute("viewBox", "0 0 100 100");
       var empty = document.createElement("div");
       empty.className = "empty";
@@ -625,6 +661,11 @@
     var nodeGroup = document.createElementNS(NS, "g");
     svg.appendChild(edgeGroup);
     svg.appendChild(nodeGroup);
+    drawLayer = document.createElementNS(NS, "g");
+    drawLayer.setAttribute("id", "drawLayer");
+    drawLayer.setAttribute("pointer-events", "none");
+    svg.appendChild(drawLayer);
+    renderDrawings();
 
     layout.edges.forEach(function (edge) {
       var a = layout.positions.get(edge.from), b = layout.positions.get(edge.to);
@@ -831,7 +872,10 @@
     dragging = null;
     svg.classList.remove("dragging");
   });
-  svg.addEventListener("click", function () { select(null); });
+  svg.addEventListener("click", function () {
+    if (suppressClick) { suppressClick = false; return; }
+    select(null);
+  });
 
   document.getElementById("zin").addEventListener("click", function () { zoom(0.85); });
   document.getElementById("zout").addEventListener("click", function () { zoom(1.18); });
@@ -840,6 +884,8 @@
   if (resetButton) {
     resetButton.addEventListener("click", function () {
       savedPositions = {};
+      drawings = [];
+      drawing = null;
       try { localStorage.removeItem(layoutKey()); } catch (err) {}
       draw();
     });
@@ -849,6 +895,165 @@
     view.w *= factor; view.h *= factor;
     view.x = cx - view.w / 2; view.y = cy - view.h / 2;
     svg.setAttribute("viewBox", [view.x, view.y, view.w, view.h].join(" "));
+  }
+
+  /* drawing over the graph */
+  var drawBar = document.getElementById("drawbar");
+
+  function syncDrawBar() {
+    if (!drawBar) return;
+    Array.prototype.forEach.call(drawBar.querySelectorAll("button"), function (button) {
+      var active = false;
+      if (button.dataset.tool) active = button.dataset.tool === "select" ? drawTool === null : button.dataset.tool === drawTool;
+      else if (button.dataset.color) active = button.dataset.color === drawColor;
+      else if (button.dataset.width) active = Number(button.dataset.width) === drawWidth;
+      button.classList.toggle("on", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    stage.classList.toggle("draw-mode", drawTool !== null);
+  }
+
+  function svgPoint(event) {
+    var rect = svg.getBoundingClientRect();
+    return {
+      x: view.x + (event.clientX - rect.left) / rect.width * view.w,
+      y: view.y + (event.clientY - rect.top) / rect.height * view.h
+    };
+  }
+
+  function shapeElement(shape) {
+    var g = document.createElementNS(NS, "g");
+    g.setAttribute("class", "drawing");
+    g.setAttribute("data-tool", shape.tool);
+    g.setAttribute("data-color", shape.color);
+    g.setAttribute("data-width", String(shape.width));
+    var color = shape.color, width = shape.width;
+    function stroke(el, fill) {
+      el.setAttribute("stroke", color);
+      el.setAttribute("stroke-width", width);
+      el.setAttribute("fill", fill || "none");
+      el.setAttribute("stroke-linecap", "round");
+      el.setAttribute("stroke-linejoin", "round");
+      return el;
+    }
+    var x1 = shape.x1, y1 = shape.y1, x2 = shape.x2, y2 = shape.y2;
+    if (shape.tool === "line" || shape.tool === "arrow") {
+      var line = document.createElementNS(NS, "line");
+      line.setAttribute("x1", x1.toFixed(1));
+      line.setAttribute("y1", y1.toFixed(1));
+      line.setAttribute("x2", x2.toFixed(1));
+      line.setAttribute("y2", y2.toFixed(1));
+      g.appendChild(stroke(line));
+      if (shape.tool === "arrow") {
+        var dx = x2 - x1, dy = y2 - y1, len = Math.sqrt(dx * dx + dy * dy);
+        if (len > 0.01) {
+          var ux = dx / len, uy = dy / len;
+          var head = Math.max(10, width * 2.2), wing = head * 0.45;
+          var bx = x2 - ux * head, by = y2 - uy * head;
+          var tip = document.createElementNS(NS, "polygon");
+          tip.setAttribute("points", [
+            x2.toFixed(1) + "," + y2.toFixed(1),
+            (bx + uy * wing).toFixed(1) + "," + (by - ux * wing).toFixed(1),
+            (bx - uy * wing).toFixed(1) + "," + (by + ux * wing).toFixed(1)
+          ].join(" "));
+          tip.setAttribute("fill", color);
+          tip.setAttribute("stroke", color);
+          tip.setAttribute("stroke-width", "0");
+          g.appendChild(tip);
+        }
+      }
+    } else if (shape.tool === "rect") {
+      var rect = document.createElementNS(NS, "rect");
+      rect.setAttribute("x", Math.min(x1, x2).toFixed(1));
+      rect.setAttribute("y", Math.min(y1, y2).toFixed(1));
+      rect.setAttribute("width", Math.abs(x2 - x1).toFixed(1));
+      rect.setAttribute("height", Math.abs(y2 - y1).toFixed(1));
+      g.appendChild(stroke(rect));
+    } else if (shape.tool === "circle") {
+      var ellipse = document.createElementNS(NS, "ellipse");
+      ellipse.setAttribute("cx", ((x1 + x2) / 2).toFixed(1));
+      ellipse.setAttribute("cy", ((y1 + y2) / 2).toFixed(1));
+      ellipse.setAttribute("rx", (Math.abs(x2 - x1) / 2).toFixed(1));
+      ellipse.setAttribute("ry", (Math.abs(y2 - y1) / 2).toFixed(1));
+      g.appendChild(stroke(ellipse));
+    }
+    return g;
+  }
+
+  function renderDrawings() {
+    if (!drawLayer) return;
+    drawLayer.innerHTML = "";
+    drawings.forEach(function (shape) {
+      drawLayer.appendChild(shapeElement(shape));
+    });
+  }
+
+  function updateDrawPreview() {
+    if (!drawing || !drawLayer) return;
+    var preview = shapeElement(drawing.shape);
+    if (drawing.preview && drawing.preview.parentNode) drawing.preview.parentNode.replaceChild(preview, drawing.preview);
+    else drawLayer.appendChild(preview);
+    drawing.preview = preview;
+  }
+
+  function onDrawDown(event) {
+    if (drawTool === null || (event.button !== undefined && event.button !== 0)) return;
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    var point = svgPoint(event);
+    drawing = {
+      startX: event.clientX, startY: event.clientY,
+      shape: { tool: drawTool, color: drawColor, width: drawWidth, x1: point.x, y1: point.y, x2: point.x, y2: point.y },
+      preview: null
+    };
+    updateDrawPreview();
+    try { svg.setPointerCapture(event.pointerId); } catch (err) {}
+  }
+
+  function onDrawMove(event) {
+    if (!drawing) return;
+    event.stopImmediatePropagation();
+    var point = svgPoint(event);
+    drawing.shape.x2 = point.x;
+    drawing.shape.y2 = point.y;
+    updateDrawPreview();
+  }
+
+  function finishDraw(event, commit) {
+    if (!drawing) return;
+    var shape = drawing.shape;
+    var moved = Math.abs(event.clientX - drawing.startX) + Math.abs(event.clientY - drawing.startY) > 3;
+    if (drawing.preview && drawing.preview.parentNode) drawing.preview.parentNode.removeChild(drawing.preview);
+    drawing = null;
+    if (commit && moved) drawings.push(shape);
+    renderDrawings();
+    suppressClick = true;
+    setTimeout(function () { suppressClick = false; }, 0);
+  }
+
+  svg.addEventListener("pointerdown", onDrawDown, true);
+  svg.addEventListener("pointermove", onDrawMove, true);
+  svg.addEventListener("pointerup", function (event) {
+    if (!drawing) return;
+    event.stopImmediatePropagation();
+    finishDraw(event, true);
+  }, true);
+  svg.addEventListener("pointercancel", function (event) {
+    if (!drawing) return;
+    event.stopImmediatePropagation();
+    finishDraw(event, false);
+  }, true);
+  if (drawBar) {
+    Array.prototype.forEach.call(drawBar.querySelectorAll("button"), function (button) {
+      button.addEventListener("click", function () {
+        if (button.dataset.tool) drawTool = button.dataset.tool === "select" ? null : button.dataset.tool;
+        else if (button.dataset.color) drawColor = button.dataset.color;
+        else if (button.dataset.width) drawWidth = Number(button.dataset.width);
+        syncDrawBar();
+      });
+    });
+    syncDrawBar();
   }
 
   /* ------------------------------------------------------------ sidebars */
@@ -1002,6 +1207,8 @@
     query = "";
     input.value = "";
     activeKind = null;
+    drawings = [];
+    drawing = null;
     loadSavedPositions();
     renderHeader();
     renderBranchBar();
