@@ -227,5 +227,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: RUBBER_RADIUS_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=93d99508d9b3e89a93883da4a8b496d6283d437754812a93725709028e4b3bef; exit=0; EXPECT=matched; output-sha256=e476409f7d139c345de82f4c7dfe3dbb3e606f5b83dba890f75c9f5c91f0cd6b; output-bytes=5130; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] Z2: numeric radius + Rubber eraser pushed/deployed by Repository map workflow and verified live on Pages
-  EVIDENCE: pending
+- [x] Z2: numeric radius + Rubber eraser pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pushed 17dc6f9; Repository map run 50845913225 succeeded (map + deploy) and committed bot maps f6da3f5 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): tools select/free/line/arrow/rect/circle/rubber; Width input min=1 max=20 initial=4 and Rubber input min=1 max=20 initial=8; Draw panel opens/closes; freehand width 5 produced 1 shape with 4 polyline points; Rubber radius 7 produced mask eraser stroke-width 14; reset cleared drawings and erasers (0/0). Local Z1 automatic evidence exit=0: mask cuts drawn ink only, 104 pytest tests pass, dock geometry unchanged.
