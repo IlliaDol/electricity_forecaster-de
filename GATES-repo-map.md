@@ -243,5 +243,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: ARROW_DISTINCT_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=ddf8d316192d207f0580b8548994066d052e000dce470d54e42247e450c44b43; exit=0; EXPECT=matched; output-sha256=02ccefaab5147c4322e80b25b241f0b91a8dd834d5faa00807313e783fa101a0; output-bytes=5307; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] AB2: distinct arrowhead change pushed/deployed by Repository map workflow and verified live on Pages
-  EVIDENCE: pending
+- [x] AB2: distinct arrowhead change pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pushed 8267af0; Repository map run 50848109046 succeeded (map + deploy) and committed bot maps 2377ad3 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED) with liveCopy.arrowUpdated=true (project-map/repo-map contain head = Math.min(len, Math.max(14, width * 2.8)) and polygon.arrowhead); all drawing/freehand/rubber/drag/search/geometry checks still pass. Local AB1 automatic evidence exit=0: screenshot shows larger arrowhead with shaft ending at base; 105 pytest tests pass.
