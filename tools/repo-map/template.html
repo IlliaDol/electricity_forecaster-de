@@ -76,7 +76,7 @@
   .graph-wrap { display: block; }
   .stage {
     position: relative; background: var(--secondary); border: 1px solid var(--border);
-    border-radius: var(--radius, 10px); overflow: hidden; height: 560px; touch-action: none;
+    border-radius: var(--radius, 10px); overflow: hidden; height: clamp(620px, 80vh, 860px); touch-action: none;
   }
   .stage svg { display: block; width: 100%; height: 100%; cursor: grab; }
   .stage svg.dragging { cursor: grabbing; }
@@ -94,8 +94,8 @@
 
   .node rect { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
   .node text { pointer-events: none; }
-  .node .label { fill: var(--foreground); font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.6px; font-weight: 640; }
-  .node .sub { fill: var(--muted-foreground); font-family: var(--font-sans, ui-sans-serif, sans-serif); font-size: 9.4px; }
+  .node .label { fill: var(--foreground); font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.2px; font-weight: 640; }
+  .node .sub { fill: var(--muted-foreground); font-family: var(--font-sans, ui-sans-serif, sans-serif); font-size: 9.8px; }
   .node { cursor: grab; transition: opacity .12s ease; }
   .node:active { cursor: grabbing; }
   .node.dim { opacity: .18; }
@@ -451,8 +451,8 @@
   function layoutKey() {
     var title = (DATA.meta && DATA.meta.title) || "repo";
     return BRANCHES
-      ? "repo-map-layout:" + title + ":" + activeBranch
-      : "repo-map-layout:" + title;
+      ? "repo-map-layout:v2:" + title + ":" + activeBranch
+      : "repo-map-layout:v2:" + title;
   }
   function loadSavedPositions() {
     try { savedPositions = JSON.parse(localStorage.getItem(layoutKey()) || "{}") || {}; }
@@ -526,7 +526,7 @@
     });
     rows.forEach(function (row) { row.sort(); });
 
-    var W = 176, H = 54, GX = 28, GY = 76;
+    var W = 188, H = 64, GX = 24, GY = 38;
     for (var pass = 0; pass < 3; pass++) {
       rows.forEach(function (row, d) {
         var bary = new Map();
@@ -655,23 +655,23 @@
 
       var label = document.createElementNS(NS, "text");
       label.setAttribute("class", "label");
-      label.setAttribute("x", 10);
-      label.setAttribute("y", 21);
+      label.setAttribute("x", 11);
+      label.setAttribute("y", 23);
       label.textContent = cut(node.label, 25);
       group.appendChild(label);
 
       var sub = document.createElementNS(NS, "text");
       sub.setAttribute("class", "sub");
-      sub.setAttribute("x", 10);
-      sub.setAttribute("y", 37);
+      sub.setAttribute("x", 11);
+      sub.setAttribute("y", 40);
       sub.textContent = cut(node.dir || node.sub, 30);
       group.appendChild(sub);
 
       if (node.dir && node.sub) {
         var extra = document.createElementNS(NS, "text");
         extra.setAttribute("class", "sub");
-        extra.setAttribute("x", 10);
-        extra.setAttribute("y", 48);
+        extra.setAttribute("x", 11);
+        extra.setAttribute("y", 54);
         extra.textContent = cut(node.sub, 30);
         group.appendChild(extra);
       }

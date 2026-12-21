@@ -118,6 +118,18 @@ def test_runtime_flow_overview_tracks_current_workflow_and_outputs():
         assert stale not in file_map, stale
 
 
+def test_graph_template_uses_bigger_boxes_stage_and_typography():
+    template = (TOOLS / "template.html").read_text(encoding="utf-8")
+
+    assert "var W = 188, H = 64, GX = 24, GY = 38;" in template
+    assert "height: clamp(620px, 80vh, 860px);" in template
+    assert "font-size: 12.2px; font-weight: 640;" in template
+    assert "font-size: 9.8px;" in template
+    assert 'label.setAttribute("y", 23);' in template
+    assert 'sub.setAttribute("y", 40);' in template
+    assert 'extra.setAttribute("y", 54);' in template
+
+
 def test_vendored_tools_are_self_contained():
     script = (TOOLS / "repo_map.py").read_text(encoding="utf-8")
     builder = (TOOLS / "build_project_map.py").read_text(encoding="utf-8")

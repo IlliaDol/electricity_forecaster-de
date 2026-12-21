@@ -144,3 +144,16 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] P2: runtime-flow sync pushed and deployed; live project-map Runtime flow shows current pipeline
   EVIDENCE: pushed 14a59f5; Repository map push run 50827321075: map job succeeded and committed maps 101b62f (pulled), first deploy attempt failed transiently with "Found 0 artifact(s)" from deploy-pages@v4, and rerunning failed jobs succeeded (status completed, conclusion success; updatedAt 2026-12-21T14:55:18Z). Live https://illiadol.github.io/electricity_forecaster-de/project-map.html is byte-identical to raw main and local (234,787 bytes), payload head 14a59f5; its Runtime flow tab contains gbdt.py, forecast.json, repo-map.yml, workflow_run, Hourly price forecast, cron 0 * * * * and "maintained by hand in docs/file-map.html", with no stale guard / crons 0 16 / two UTC crons text.
+
+- [x] Q1: graph boxes visibly enlarged in project-map/repo-map with bigger type and text fitting inside; CDP geometry assertions pass
+  CHECK: "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && echo BOX_GEOMETRY_PASSED
+  EXPECT: BOX_GEOMETRY_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=44bfb313592be4cd68a0444a786d72e85626a22398e402061cb6f13ba723e449; exit=0; EXPECT=matched; output-sha256=36cd27449f04a012452e64a88de676ed5b19f89b0849afe9d675e21714a9b302; output-bytes=2415; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [x] Q2: vendored and skill templates identical; full tests, toolchain check and regenerated maps pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_vendored_toolchain.py" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && echo BOX_TOOLCHAIN_PASSED
+  EXPECT: BOX_TOOLCHAIN_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=29f7392fae8d8df855eb728d0c91043c505958c5343840dbe77d447d737978cf; exit=0; EXPECT=matched; output-sha256=62b23a18f110e7796e8235b96b606d36095602c64293f8aac59ff9360f3e06b0; output-bytes=1773; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] Q3: bigger-box maps pushed and deployed; live project-map graph boxes measured/enlarged
+  EVIDENCE: pending

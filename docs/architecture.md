@@ -481,7 +481,7 @@ Remaining risks:
 
 ## Implementation status and next step
 
-V1 plus the owner-requested extensions plus hourly scheduling is implemented and verified offline: 98 tests pass
+V1 plus the owner-requested extensions plus hourly scheduling is implemented and verified offline: 99 tests pass
 with `python -m pytest -q`, and a live `python forecast.py` run generates `README.md`,
 `forecast.png` and `forecast.json` from live Energy-Charts data.
 
