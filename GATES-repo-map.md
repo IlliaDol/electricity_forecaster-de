@@ -307,5 +307,5 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
   EXPECT: RUNTIME_FLOW_LABELS_FIXED_PASSED
   EVIDENCE: automatic-evidence=v1; definition-sha256=d5a2d45538af0de3a8912259e30fae8cd883e554b795f7026f585974e5c80a28; exit=0; EXPECT=matched; output-sha256=0838746948391c44092a6956396356283f786e7d57670acf57cc66022fa2dcab; output-bytes=7553; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
 
-- [ ] AJ2: runtime-flow label fixes pushed/deployed by Repository map workflow and verified live on Pages
-  EVIDENCE: pending
+- [x] AJ2: runtime-flow label fixes pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pushed a088487; Repository map run 50860064735 succeeded (map + deploy) and committed bot maps 32d211e (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): live runtime-flow labels Recommendation x=285 y=384 text-anchor=middle on recommend->chart horizontal edge and Forecast x=46 y=340 on gbdt->chart vertical edge; all footer/lede/font/graph/drawing/search/double-click/drag checks still pass. Local AJ1 automatic evidence exit=0: rendered screenshot inspected showing both labels clear of boxes/connectors; pm_cdp_final and pytest assert coordinates; 107 pytest tests, verify_repo_pages, verify_local_footers and verify_graph_boxes pass.
