@@ -262,6 +262,16 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
         assert "click/search isolation" in text
 
 
+def test_graph_drag_suppresses_text_selection():
+    template = (TOOLS / "template.html").read_text(encoding="utf-8")
+
+    assert ".stage svg, .stage svg * { -webkit-user-select: none; user-select: none; }" in template
+    assert template.count("if (window.getSelection) window.getSelection().removeAllRanges();") == 2
+    assert 'group.addEventListener("pointerdown"' in template
+    assert 'svg.addEventListener("pointerdown"' in template
+    assert "event.preventDefault();" in template
+
+
 def test_vendored_tools_are_self_contained():
     script = (TOOLS / "repo_map.py").read_text(encoding="utf-8")
     builder = (TOOLS / "build_project_map.py").read_text(encoding="utf-8")

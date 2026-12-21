@@ -110,6 +110,7 @@
     border-radius: var(--radius, 10px); overflow: hidden; height: clamp(620px, 80vh, 860px); touch-action: none;
   }
   .stage svg { display: block; width: 100%; height: 100%; cursor: grab; }
+  .stage svg, .stage svg * { -webkit-user-select: none; user-select: none; }
   .stage svg.dragging { cursor: grabbing; }
   .stage .empty {
     position: absolute; inset: 0; display: grid; place-items: center;
@@ -809,6 +810,8 @@
       group.addEventListener("pointerdown", function (event) {
         if (event.button !== undefined && event.button !== 0) return;
         event.stopPropagation();
+        event.preventDefault();
+        if (window.getSelection) window.getSelection().removeAllRanges();
         var origin = layout.positions.get(id);
         nodeDrag = {
           id: id, group: group,
@@ -920,6 +923,8 @@
   }, { passive: false });
 
   svg.addEventListener("pointerdown", function (event) {
+    event.preventDefault();
+    if (window.getSelection) window.getSelection().removeAllRanges();
     dragging = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y };
     svg.classList.add("dragging");
     svg.setPointerCapture(event.pointerId);

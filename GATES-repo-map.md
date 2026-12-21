@@ -229,3 +229,11 @@ Scope: add `git branch -a` listing with the current branch marked, per-branch pa
 
 - [x] Z2: numeric radius + Rubber eraser pushed/deployed by Repository map workflow and verified live on Pages
   EVIDENCE: pushed 17dc6f9; Repository map run 50845913225 succeeded (map + deploy) and committed bot maps f6da3f5 (pulled). Live final_live_check.mjs passed (LIVE_ALL_PASSED): tools select/free/line/arrow/rect/circle/rubber; Width input min=1 max=20 initial=4 and Rubber input min=1 max=20 initial=8; Draw panel opens/closes; freehand width 5 produced 1 shape with 4 polyline points; Rubber radius 7 produced mask eraser stroke-width 14; reset cleared drawings and erasers (0/0). Local Z1 automatic evidence exit=0: mask cuts drawn ink only, 104 pytest tests pass, dock geometry unchanged.
+
+- [x] AA1: real mouse drag over graph labels moves the box without selecting/hovering other block text; local checks pass
+  CHECK: "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 "C:\Users\illya\AppData\Local\Temp\opencode\verify_repo_pages.py" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\pm_cdp_final.mjs" && "C:\Program Files\nodejs\node.exe" "C:\Users\illya\AppData\Local\Temp\opencode\verify_graph_boxes.mjs" && "C:\Users\illya\AppData\Local\Python\pythoncore-3.14-64\python.exe" -X utf8 -m pytest -q && echo DRAG_NO_TEXT_SELECTION_PASSED
+  EXPECT: DRAG_NO_TEXT_SELECTION_PASSED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=6b1b92d499c4297a4ff5eb562331808616803f2c930afda26079fc7e21b01af8; exit=0; EXPECT=matched; output-sha256=d0e7b370701e6310fb0f3cb9667015edab2f1838698a13e89b3992059a038aaf; output-bytes=5315; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\illya\electricity_forecaster-de; path=9b13fa260204/53 entries
+
+- [ ] AA2: drag text-selection fix pushed/deployed by Repository map workflow and verified live on Pages
+  EVIDENCE: pending
