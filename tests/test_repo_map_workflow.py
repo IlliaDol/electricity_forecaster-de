@@ -191,15 +191,15 @@ def test_graph_template_uses_bigger_boxes_stage_and_typography():
 
     assert "var W = 220, H = 84, GX = 24, GY = 56, SIDE = 130;" in template
     assert "height: clamp(620px, 80vh, 860px);" in template
-    assert "font-size: 19px; font-weight: 640;" in template
-    assert "font-size: 11.6px; font-weight: 500;" in template
-    assert "font-size: 14.6px;" in template
-    assert 'svgEl("text", { "class": "label", x: 11, y: 25 }, group)' in template
-    assert 'svgEl("text", { "class": "dir", x: 11, y: 43 }, group)' in template
-    assert 'svgEl("text", { "class": "sub", x: 11, y: 66 }, group)' in template
-    assert "cut(node.label, 18)" in template
+    assert "font-size: 22px; font-weight: 640;" in template
+    assert "font-size: 14px; font-weight: 500;" in template
+    assert "font-size: 16.6px;" in template
+    assert 'svgEl("text", { "class": "label", x: 11, y: 28 }, group)' in template
+    assert 'svgEl("text", { "class": "dir", x: 11, y: 49 }, group)' in template
+    assert 'svgEl("text", { "class": "sub", x: 11, y: 75 }, group)' in template
+    assert "cut(node.label, 15)" in template
     assert "cut(nodeDir(node), 31)" in template
-    assert "cut(nodeSubtitle(node), 29)" in template
+    assert "cut(nodeSubtitle(node), 25)" in template
     assert "function nodeDir(node)" in template
     assert "function nodeSubtitle(node)" in template
     assert "var NODES = [], EDGES = [], BY_ID = new Map(), NOTE = {}, GRAPH_META = {};" in template
@@ -233,17 +233,18 @@ def test_graph_layout_uses_three_zone_columns_badges_and_shortcuts():
     assert "function boundsOf(positions)" in template
     assert "b.minY -= 64;" in template
     assert r'var titles = { test: "Tests", code: "Code \u00b7 read top to bottom", file: "Files \u00b7 read and written" };' in template
+    assert "bounds.maxX += 28;" in template
     assert "function addColumnTitles()" in template
     assert "toggle shows or hides the test files" in template
     assert "var spans = {};" in template
     assert "spans[zone].min = Math.min(spans[zone].min, p.x); spans[zone].max = Math.max(spans[zone].max, p.x + p.w);" in template
     assert 'svgEl("text", { "class": "zone-label", x: (span.min + span.max) / 2, y: layout.bounds.minY + 30 }, svg).textContent = titles[zone];' in template
-    assert ".zone-label { fill: #8fa8c2; font-family: var(--font-mono, ui-monospace, monospace); font-size: 17px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; pointer-events: none; text-anchor: middle; }" in template
+    assert ".zone-label { fill: #8fa8c2; font-family: var(--font-mono, ui-monospace, monospace); font-size: 20px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; pointer-events: none; text-anchor: middle; }" in template
     assert "function addTestBadge(group, position, id)" in template
     assert 'svgEl("rect", { "class": "badge", x: position.w - 84, y: position.h - 9, width: 76, height: 18, rx: 9 }, group);' in template
     assert "if (!count) return;" in template
     assert ".node rect.badge, .node.k-module rect.badge, .node.k-entry rect.badge { fill: #10251c; stroke: #4ade80; stroke-width: 1.2; }" in template
-    assert ".node .badge-text { fill: #6fe39b; font: 650 12.5px var(--font-sans, ui-sans-serif, sans-serif); text-anchor: middle; }" in template
+    assert ".node .badge-text { fill: #6fe39b; font: 650 14px var(--font-sans, ui-sans-serif, sans-serif); text-anchor: middle; }" in template
     assert "function isShortcut(edge)" in template
     assert 'if (edge.kind === "import" && isShortcut(edge)) path.classList.add("shortcut");' in template
     assert 'if (edge.kind === "test" && layout.primary.get(edge.from) !== edge.to) {' in template
