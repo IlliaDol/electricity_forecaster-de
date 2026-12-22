@@ -703,7 +703,7 @@
   }
 
   function computeLayout() {
-    var W = 220, H = 84, GX = 24, GY = 56, SIDE = 130;
+    var W = 242, H = 84, GX = 12, GY = 56, SIDE = 86;
     var ids = DATA.graph.ids.filter(function (id) { return BY_ID.has(id); }).sort();
     var known = new Set(ids);
     /* Positions come from ALL edges, so ticking an edge type never reshuffles the boxes. */
@@ -1323,9 +1323,9 @@
       group.dataset.id = id;
       if (MAIN_FILES.has(id)) group.classList.add("main-file");
       svgEl("rect", { width: position.w, height: position.h, rx: 9 }, group);
-      svgEl("text", { "class": "label", x: 11, y: 28 }, group).textContent = cut(node.label, 15);
+      svgEl("text", { "class": "label", x: 11, y: 28 }, group).textContent = cut(node.label, 17);
       svgEl("text", { "class": "dir", x: 11, y: 49 }, group).textContent = cut(nodeDir(node), 31);
-      svgEl("text", { "class": "sub", x: 11, y: 75 }, group).textContent = cut(nodeSubtitle(node), 25);
+      svgEl("text", { "class": "sub", x: 11, y: 75 }, group).textContent = cut(nodeSubtitle(node), 29);
       svgEl("title", {}, group).textContent = node.id + (node.sub ? "\n" + node.sub : "");
       addTestBadge(group, position, id);
 

@@ -189,7 +189,7 @@ def test_runtime_flow_overview_tracks_current_workflow_and_outputs():
 def test_graph_template_uses_bigger_boxes_stage_and_typography():
     template = (TOOLS / "template.html").read_text(encoding="utf-8")
 
-    assert "var W = 220, H = 84, GX = 24, GY = 56, SIDE = 130;" in template
+    assert "var W = 242, H = 84, GX = 12, GY = 56, SIDE = 86;" in template
     assert "height: clamp(620px, 80vh, 860px);" in template
     assert "font-size: 22px; font-weight: 640;" in template
     assert "font-size: 14px; font-weight: 500;" in template
@@ -197,9 +197,9 @@ def test_graph_template_uses_bigger_boxes_stage_and_typography():
     assert 'svgEl("text", { "class": "label", x: 11, y: 28 }, group)' in template
     assert 'svgEl("text", { "class": "dir", x: 11, y: 49 }, group)' in template
     assert 'svgEl("text", { "class": "sub", x: 11, y: 75 }, group)' in template
-    assert "cut(node.label, 15)" in template
+    assert "cut(node.label, 17)" in template
     assert "cut(nodeDir(node), 31)" in template
-    assert "cut(nodeSubtitle(node), 25)" in template
+    assert "cut(nodeSubtitle(node), 29)" in template
     assert "function nodeDir(node)" in template
     assert "function nodeSubtitle(node)" in template
     assert "var NODES = [], EDGES = [], BY_ID = new Map(), NOTE = {}, GRAPH_META = {};" in template
