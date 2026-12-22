@@ -191,7 +191,7 @@ def test_graph_template_uses_bigger_boxes_stage_and_typography():
 
     assert "var W = 242, H = 84, GX = 12, GY = 56, SIDE = 86;" in template
     assert "height: clamp(620px, 80vh, 860px);" in template
-    assert "font-size: 22px; font-weight: 640;" in template
+    assert "font-size: 20px; font-weight: 640;" in template
     assert "font-size: 14px; font-weight: 500;" in template
     assert "font-size: 16.6px;" in template
     assert 'svgEl("text", { "class": "label", x: 11, y: 28 }, group)' in template
