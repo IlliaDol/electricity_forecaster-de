@@ -71,8 +71,9 @@ map and GitHub. The generated graph uses a three-column layout (code flow in the
 and read files on the right, test files shown on the left by default with a toggle) with Manhattan orthogonal
 arrows, faint shortcut imports, dashed read arrows, test-count badges and hover details for edge
 kind/line/imported symbols; dragging a box re-routes its arrows, and clicking or double-clicking a
-box or searching a file isolates it with its direct connections (double-clicking the background
-fits the view);
+box or searching a file isolates it with its direct connections (the highlight persists while
+panning the background and clears when that box is clicked again or another box is clicked;
+double-clicking the background fits the view);
 a bottom-left Draw button opens a compact drawing toolbar (white/black/red; freehand, line, arrow,
 rectangle, circle and rubber eraser that only erases existing strokes; numeric radius 1-20 for
 drawing and rubber) over the graph, and Reset clears drawings plus moved boxes.
@@ -294,9 +295,10 @@ change.
   `docs/project-map.html`; the shared template lays the graph out in three columns (code flow in
   the middle, files on the right, tests shown on the left by default with a toggle) with Manhattan orthogonal
   arrows, faint shortcut imports, dashed read arrows, test-count badges and hover edge details; it
-  isolates a box and its direct connections on click, double-click or search, re-routes arrows while
-  dragging, fits the view on a background double-click, and keeps drawings in a browser overlay
-  cleared by Reset. None of these tools touch forecast data.
+  isolates a box and its direct connections on click, double-click or search, keeps that highlight
+  while panning the background (clearing it on a repeat or different box click), re-routes arrows
+  while dragging, fits the view on a background double-click, and keeps drawings in a browser
+  overlay cleared by Reset. None of these tools touch forecast data.
 - **No leakage.** Every evaluation trains only on data strictly before its target day; the live
   forecast trains only through the day before the forecast day. Wind/solar/load features are
   day-ahead forecasts known at the same auction as the prices, not realized production.

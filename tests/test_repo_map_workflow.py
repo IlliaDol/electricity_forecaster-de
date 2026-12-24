@@ -471,6 +471,20 @@ def test_graph_double_click_isolates_box_and_fits_background():
     assert "double-click the background to fit" in template
 
 
+def test_graph_background_pan_keeps_box_highlight():
+    template = (TOOLS / "template.html").read_text(encoding="utf-8")
+
+    assert "select(null)" not in template
+    assert "select(selected === id ? null : id);" in template
+    assert "select(id);" in template
+    click_start = template.index('svg.addEventListener("click"')
+    dbl_start = template.index('svg.addEventListener("dblclick"')
+    click_handler = template[click_start:dbl_start]
+    assert "select(" not in click_handler
+    assert "if (suppressClick) { suppressClick = false; }" in click_handler
+    assert "panning the background" in template
+
+
 def test_vendored_tools_are_self_contained():
     script = (TOOLS / "repo_map.py").read_text(encoding="utf-8")
     builder = (TOOLS / "build_project_map.py").read_text(encoding="utf-8")
