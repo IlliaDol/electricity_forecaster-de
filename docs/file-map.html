@@ -382,13 +382,14 @@
         <div class="row"><code>test_cli.py</code><span class="arrow">→</span><code>cli</code>, <code>gbdt</code>, <code>model</code>, <code>prices</code>, <code>forecast.py</code></div>
         <div class="row"><code>test_workflow.py</code><span class="arrow">→</span><code>.github/workflows/ci.yml</code>, <code>forecast.yml</code></div>
         <div class="row"><code>test_repo_map_workflow.py</code><span class="arrow">→</span><code>tools/repo-map/</code>, <code>docs/index.html</code>, <code>docs/prices.html</code></div>
+        <div class="row"><code>test_benchmark.py</code><span class="arrow">→</span><code>scripts/benchmark.py</code>, <code>prices</code></div>
       </div>
       <div class="panel">
         <h3>Workflow → repo</h3>
-        <div class="row"><code>ci.yml</code><span class="arrow">→</span>PR / main push; <code>uv sync --frozen</code>, Ruff, mypy, pytest (<code>contents: read</code>)</div>
+        <div class="row"><code>ci.yml</code><span class="arrow">→</span>PR / main push; <code>uv sync --locked</code>, Ruff, mypy, pytest (<code>contents: read</code>)</div>
         <div class="row"><code>forecast.yml</code><span class="arrow">→</span>cron <code>0 5,12,13,17 * * *</code> UTC + main push + dispatch (serialized)</div>
-        <div class="row"><span class="arrow">→</span>restores <code>.cache/api</code>, runs <code>uv sync --frozen --no-dev</code>, <code>forecast.py --output-dir _forecast --cache-dir .cache/api</code></div>
-        <div class="row"><span class="arrow">→</span>copies docs + forecast outputs into <code>_site/</code>; builds <code>repo-map.html</code>, <code>repo-map.main.html</code>, <code>project-map.html</code></div>
+        <div class="row"><span class="arrow">→</span>restores <code>.cache/api</code>, runs <code>uv sync --locked --no-dev</code>, <code>forecast.py --output-dir _forecast --cache-dir .cache/api</code></div>
+        <div class="row"><span class="arrow">→</span>copies docs + forecast outputs into <code>_site/</code>; builds <code>repo-map.html</code>, <code>repo-map.main.html</code>, <code>project-map.html --forecast-json _site/forecast.json</code></div>
         <div class="row"><span class="arrow">→</span>sanity-checks routes and <code>forecast.json</code> schema; deploys Pages artifact (no <code>contents: write</code>, zero commits)</div>
       </div>
     </div>
@@ -457,7 +458,7 @@
         </div>
         <div class="file">
           <div class="file-name">config.py</div>
-          <p>Immutable <code>Settings</code> dataclass and <code>DEFAULT_SETTINGS</code>: zone, history, folds, band, API and renewables URLs, retry attempts/backoff, renewables toggle. No logic beyond validation.</p>
+          <p>Immutable <code>Settings</code> dataclass and <code>DEFAULT_SETTINGS</code>: zone, history, window, folds, outlook, band, Energy-Charts/SMARD base URLs, price filter and regions, cache dir/TTL, retry attempts/backoff, renewables toggle. No logic beyond validation; parsing and timeout constants stay in <code>prices.py</code>.</p>
           <div class="chips"><span class="chip conn">feeds → prices.py</span><span class="chip conn">feeds → cli.py</span></div>
         </div>
         <div class="file">
@@ -549,13 +550,18 @@
           <p>Pins repo-map duplicate-branch skip, configurable build dirs, vendored tools, live page same-origin data, dynamic provenance/degraded banner, metrics table, footer links and map template contracts.</p>
           <div class="chips"><span class="chip conn test">tests → tools/repo-map/, docs/</span></div>
         </div>
+        <div class="file">
+          <div class="file-name">test_benchmark.py</div>
+          <p>Offline benchmark smoke test from a CSV snapshot: runs <code>scripts/benchmark.py</code> and verifies the Markdown + JSON summaries.</p>
+          <div class="chips"><span class="chip conn test">tests → scripts/benchmark.py, prices</span></div>
+        </div>
       </div>
 
       <div class="folder">
         <h3>.github/workflows/</h3>
         <div class="file">
           <div class="file-name">ci.yml</div>
-          <p>PR and main push CI: uv setup, frozen sync, Ruff check/format, mypy forecaster+scripts, pytest with warnings as errors; contents: read; SHA-pinned actions.</p>
+          <p>PR and main push CI: uv setup, locked sync, Ruff check/format, mypy forecaster+scripts, pytest with warnings as errors; contents: read; SHA-pinned actions.</p>
           <div class="chips"><span class="chip">uses → pyproject.toml, uv.lock</span><span class="chip">runs → tests/</span><span class="chip">runs → forecaster, scripts</span></div>
         </div>
         <div class="file">
@@ -574,13 +580,13 @@
         </div>
         <div class="file">
           <div class="file-name">build_project_map.py</div>
-          <p>Stdlib builder: combines repo-map data, the runtime flow from file-map.html, architecture sections and file/health/notes panels into project-map.html; accepts --docs-dir and --out for _site/ builds.</p>
+          <p>Stdlib builder: combines repo-map data, the runtime flow from file-map.html, architecture sections and file/health/notes panels into project-map.html; accepts --docs-dir, --out and --forecast-json for _site/ builds.</p>
           <div class="chips"><span class="chip conn">reads → repo-map.html, file-map.html, architecture.html</span><span class="chip conn out">writes → _site/project-map.html</span></div>
         </div>
         <div class="file">
           <div class="file-name">template.html</div>
           <p>Shared page shell and client script: three-column graph layout (code flow in the middle, written/read files on the right, tests shown on the left by default with a toggle), test-count badges, faint shortcut imports, dashed read arrows, Manhattan orthogonal routed arrows with hover edge details, A* arrow re-routing while dragging, click/double-click/search direct-neighbour isolation (highlight persists while panning the background and clears on a repeat or different box click; double-click background to fit), bottom-left Draw button that opens drawing tools (select/freehand/line/arrow/rect/circle/rubber; white/black/red; 1-20 numeric radius for drawing and rubber; rubber only erases existing strokes), Reset and branch selector.</p>
-          <div class="chips"><span class="chip conn">read by → repo_map.py, build_project_map.py</span><span class="chip">kept in sync with → repo-map skill asset</span></div>
+          <div class="chips"><span class="chip conn">read by → repo_map.py, build_project_map.py</span></div>
         </div>
       </div>
 
@@ -588,7 +594,7 @@
         <h3>docs/</h3>
         <div class="file">
           <div class="file-name">architecture.md</div>
-          <p>Written design: problem, usage, invariants, module ownership, data flow, load-bearing decisions, tradeoffs, benchmark, resolved decisions and risks, status.</p>
+          <p>Prose design notes: problem, data sources and fallbacks, forecast and evaluation, CLI and Settings, module ownership, CI/CD and Pages, live pages and toolchain.</p>
           <div class="chips"><span class="chip">reference only · no runtime import</span></div>
         </div>
         <div class="file">
@@ -608,7 +614,7 @@
         </div>
         <div class="file">
           <div class="file-name">prices.html</div>
-          <p>Interactive price graph: hourly published history, model forecast with asymmetric 95% band, provenance/degraded banner, expanded backtest metrics table, cheapest window, 3-day speculative outlook line, lower-confidence per-day table, hover/pan/zoom and shared Berlin-time footer.</p>
+          <p>Interactive price graph: hourly published history, model forecast with asymmetric 95% band, provenance/degraded banner, expanded backtest metrics table, cheapest window, multi-day speculative outlook line, lower-confidence per-day table, hover/pan/zoom and shared Berlin-time footer.</p>
           <div class="chips"><span class="chip conn">reads → ./forecast.json</span><span class="chip">deployed by → forecast.yml</span></div>
         </div>
         <div class="file">
@@ -627,19 +633,9 @@
           <div class="chips"><span class="chip conn out">written by → repo_map.py --branches</span></div>
         </div>
         <div class="file">
-          <div class="file-name">repo-map.origin-main.html</div>
-          <p>Removed from the live site: remote-tracking duplicates are skipped when the local branch exists.</p>
-          <div class="chips"><span class="chip conn out">not emitted by → repo_map.py --branches</span></div>
-        </div>
-        <div class="file">
           <div class="file-name">repo-map.notes.json</div>
           <p>Human notes sidecar: title, intro, reading order, per-file notes and sections embedded into repo-map*.html and project-map.html.</p>
           <div class="chips"><span class="chip conn">embedded into → repo-map*.html, project-map.html</span></div>
-        </div>
-        <div class="file">
-          <div class="file-name">.nojekyll</div>
-          <p>Empty marker so GitHub Pages serves <code>docs/</code> directly without Jekyll processing.</p>
-          <div class="chips"><span class="chip">GitHub Pages marker</span></div>
         </div>
       </div>
 
@@ -647,7 +643,7 @@
   </section>
 
   <footer class="foot">
-    <span id="stamp" class="fine" data-updated="2026-12-21T15:46+01:00">-</span>
+    <span id="stamp" class="fine" data-updated="2026-12-26T17:45+01:00">-</span>
     <nav>
       <a href="index.html">Summary</a>
       <a href="prices.html">Price graph</a>
