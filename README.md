@@ -7,7 +7,7 @@ An automated forecast for German/Luxembourg (DE-LU) day-ahead electricity prices
 - a lower-confidence speculative 3-day outlook after the forecast day (plain SARIMAX, mean only, dotted on the price graph and summarised in a separate per-day table);
 - a 14-fold rolling-origin backtest against naive and SARIMAX baselines (plus the GBDT when features cover every fold).
 
-**Updated:** 2026-12-26 05:55 CET
+**Updated:** 2026-12-26 12:30 CET
 
 ## Tomorrow at a glance
 
