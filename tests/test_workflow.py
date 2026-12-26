@@ -31,14 +31,14 @@ def test_ci_triggers_permissions_and_toolchain_steps():
     assert "permissions:\n  contents: read" in text
     assert "contents: write" not in text
     for needed in (
-        "uv sync --frozen",
+        "uv sync --locked",
         "uv run ruff check .",
         "uv run ruff format --check .",
         "uv run mypy forecaster scripts",
         "uv run pytest -q -W error::FutureWarning -W error::DeprecationWarning",
     ):
         assert needed in text, needed
-    assert "uv sync --frozen --no-dev" not in text
+    assert "uv sync --locked --no-dev" not in text
     assert "timeout-minutes: 15" in text
 
 
@@ -76,7 +76,7 @@ def test_forecast_caches_api_runs_pipeline_and_builds_site():
         in text
     )
     assert (
-        "python3 tools/repo-map/build_project_map.py --docs-dir _site --out _site/project-map.html"
+        "python3 tools/repo-map/build_project_map.py --docs-dir _site --out _site/project-map.html --forecast-json _site/forecast.json"
         in text
     )
 

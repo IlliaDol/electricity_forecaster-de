@@ -135,7 +135,6 @@ def test_backtest_scores_both_models_on_the_same_hours():
     assert 0.0 <= sarima_score.coverage_95 <= 1.0
     assert sarima_score.mean_width_ct_kwh is not None
     assert sarima_score.mean_width_ct_kwh >= 0.0
-    assert result.score_for("naive") == result.scores[0].rmse_ct_kwh
 
 
 def test_backtest_requires_enough_complete_days():

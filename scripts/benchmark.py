@@ -29,6 +29,7 @@ if str(ROOT) not in sys.path:
 from forecaster.config import DEFAULT_TIMEZONE, Settings  # noqa: E402
 from forecaster.gbdt import (  # noqa: E402
     ConformalCalibration,
+    GBDTDataError,
     apply_band,
     calibrate_band,
     gbdt_raw_predictions,
@@ -299,12 +300,11 @@ def evaluate(
                 features,
                 target_hours,
                 confidence=0.95,
-                max_train_days=None,
                 params=None,
                 feature_columns=None,
                 timezone=timezone,
             )
-        except ValueError:
+        except GBDTDataError:
             continue
         records.append(
             {

@@ -122,7 +122,6 @@ def _load_prices(settings: Settings, now: datetime, warnings: list[str]) -> tupl
 def _load_features(
     settings: Settings,
     now: datetime,
-    prices: pd.Series,
     future_hours: pd.DatetimeIndex,
     warnings: list[str],
 ) -> tuple[pd.DataFrame | None, str]:
@@ -189,6 +188,33 @@ def _build_outlook(
     )
 
 
+def _sarimax_target_forecast(
+    settings: Settings,
+    prices: pd.Series,
+    future_hours: pd.DatetimeIndex,
+) -> Forecast:
+    """Fit SARIMAX through the target day, tolerating a lag day before it."""
+    train = sarimax_window(prices, future_hours[0], timezone=settings.timezone)
+    if train.empty:
+        raise DataError("no published prices available for the SARIMAX forecast")
+    horizon = pd.date_range(
+        start=train.index[-1] + pd.Timedelta(hours=1),
+        end=future_hours[-1],
+        freq="1h",
+    )
+    fitted = sarimax_forecast(train, len(horizon), spec=DEFAULT_SPEC, confidence=settings.band)
+    if not fitted.mean.index.equals(horizon):
+        raise DataError("SARIMAX forecast index does not match the target horizon")
+    chosen = fitted.mean.index.isin(future_hours)
+    if int(chosen.sum()) != len(future_hours):
+        raise DataError("SARIMAX forecast does not cover the target day hours")
+    return Forecast(
+        mean=fitted.mean[chosen],
+        lower=fitted.lower[chosen],
+        upper=fitted.upper[chosen],
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the pipeline once; return 0 on success, 1 on expected failure."""
     args = build_parser().parse_args(argv)
@@ -202,15 +228,11 @@ def main(argv: list[str] | None = None) -> int:
         if not days:
             raise DataError("no complete day found in fetched prices")
 
-        forecast_day = days[-1]
         tomorrow = now.date() + timedelta(days=1)
-        if forecast_day != tomorrow:
-            # Before the day-ahead auction publishes tomorrow, forecast tomorrow
-            # (the first unpublished day) so the recommendation can still use it.
-            forecast_day = forecast_day + timedelta(days=1)
+        forecast_day = max(days[-1], tomorrow)
         future_hours = berlin_day_hours(forecast_day, settings.timezone)
 
-        features, features_source = _load_features(settings, now, prices, future_hours, warnings)
+        features, features_source = _load_features(settings, now, future_hours, warnings)
 
         gbdt_backtest = None
         model_used = "SARIMAX"
@@ -248,12 +270,7 @@ def main(argv: list[str] | None = None) -> int:
                 features_source = "none"
                 gbdt_backtest = None
         if model_used == "SARIMAX":
-            forecast = sarimax_forecast(
-                sarimax_window(prices, future_hours[0], timezone=settings.timezone),
-                len(future_hours),
-                spec=DEFAULT_SPEC,
-                confidence=settings.band,
-            )
+            forecast = _sarimax_target_forecast(settings, prices, future_hours)
         if not forecast.mean.index.equals(future_hours):
             raise DataError("forecast index does not match target day hours")
 

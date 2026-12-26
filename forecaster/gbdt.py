@@ -8,7 +8,7 @@ for that hour, which are known before the day-ahead auction.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
 import numpy as np
@@ -66,11 +66,14 @@ DEFAULT_GBDT_PARAMS: dict[str, Any] = {
     "early_stopping": False,
     "random_state": 0,
 }
-DEFAULT_MAX_TRAIN_DAYS: int | None = None
 # Fixed fallback widening when calibration residuals are insufficient.
 BAND_WIDEN = 1.35
-CONFORMAL_WINDOW_FOLDS = 14
 MIN_CALIBRATION_HOURS = 24
+MIN_BACKTEST_COMPLETE_DAYS = max(1, MIN_TRAIN_HOURS // 24)
+
+
+class GBDTDataError(ValueError):
+    """Raised when historical feature or training data are insufficient for GBDT."""
 
 
 @dataclass(frozen=True)
@@ -284,7 +287,6 @@ def build_feature_frame(
     row_features = daily_features.reindex(local_dates)
     for column in daily_features.columns:
         frame[column] = row_features[column].to_numpy(dtype=float)
-    frame["mean_28d"] = frame["mean_28d"].fillna(frame["mean_14d"])
 
     for name in ("lag1d", "lag2d", "lag7d", "lag14d"):
         frame[name] = frame[name].fillna(frame["mean_1d"]).fillna(frame["mean_3d"])
@@ -303,7 +305,6 @@ def _fit_predictions(
     target_hours: pd.DatetimeIndex,
     *,
     confidence: float,
-    max_train_days: int | None,
     params: dict[str, Any] | None,
     feature_columns: list[str] | None,
     timezone: str = DEFAULT_TIMEZONE,
@@ -318,15 +319,11 @@ def _fit_predictions(
     frame = build_feature_frame(prices, fundamentals, target_hours, timezone=timezone)
     target = frame.reindex(target_hours)
     if target[columns].isna().any().any():
-        raise ValueError("features do not cover the forecast hours")
+        raise GBDTDataError("features do not cover the forecast hours")
 
     train = frame.loc[frame.index < target_hours[0]].dropna(subset=["y"] + columns)
-    if max_train_days is not None:
-        first = target_hours[0].date() - timedelta(days=max_train_days)
-        cutoff = pd.Timestamp(first.isoformat(), tz=timezone)
-        train = train.loc[train.index >= cutoff]
     if len(train) < MIN_TRAIN_HOURS:
-        raise ValueError("not enough training rows for the GBDT forecast")
+        raise GBDTDataError("not enough training rows for the GBDT forecast")
 
     x_train = train[columns].to_numpy(dtype=float)
     y_train = train["y"].to_numpy(dtype=float)
@@ -348,7 +345,6 @@ def gbdt_raw_predictions(
     target_hours: pd.DatetimeIndex,
     *,
     confidence: float = 0.95,
-    max_train_days: int | None = DEFAULT_MAX_TRAIN_DAYS,
     params: dict[str, Any] | None = None,
     feature_columns: list[str] | None = None,
     timezone: str = DEFAULT_TIMEZONE,
@@ -359,7 +355,6 @@ def gbdt_raw_predictions(
         fundamentals,
         target_hours,
         confidence=confidence,
-        max_train_days=max_train_days,
         params=params,
         feature_columns=feature_columns,
         timezone=timezone,
@@ -391,7 +386,6 @@ def gbdt_forecast(
     target_hours: pd.DatetimeIndex,
     *,
     confidence: float = 0.95,
-    max_train_days: int | None = DEFAULT_MAX_TRAIN_DAYS,
     params: dict[str, Any] | None = None,
     feature_columns: list[str] | None = None,
     band_calibration: ConformalCalibration | None = None,
@@ -408,7 +402,6 @@ def gbdt_forecast(
         fundamentals,
         target_hours,
         confidence=confidence,
-        max_train_days=max_train_days,
         params=params,
         feature_columns=feature_columns,
         timezone=timezone,
@@ -437,7 +430,6 @@ def gbdt_backtest_report(
     *,
     folds: int,
     confidence: float = 0.95,
-    max_train_days: int | None = DEFAULT_MAX_TRAIN_DAYS,
     params: dict[str, Any] | None = None,
     feature_columns: list[str] | None = None,
     calibration_skip_day: date | None = None,
@@ -455,7 +447,8 @@ def gbdt_backtest_report(
     if not (0.0 < confidence < 1.0):
         raise ValueError("confidence must be between 0 and 1")
     days = complete_days(prices, timezone)
-    if len(days) < folds + 1:
+    minimum_days = max(folds + 1, MIN_BACKTEST_COMPLETE_DAYS + 1)
+    if len(days) < minimum_days:
         raise ValueError("not enough complete days for the GBDT backtest")
 
     actual_parts: list[np.ndarray] = []
@@ -478,12 +471,11 @@ def gbdt_backtest_report(
                 fundamentals,
                 target_hours,
                 confidence=confidence,
-                max_train_days=max_train_days,
                 params=params,
                 feature_columns=feature_columns,
                 timezone=timezone,
             )
-        except ValueError:
+        except GBDTDataError:
             skipped += 1
             continue
         actual_parts.append(actual)
@@ -525,27 +517,3 @@ def gbdt_backtest_report(
         calibration_hours=int(calibration_hours),
         skipped_folds=skipped,
     )
-
-
-def gbdt_backtest_score(
-    prices: pd.Series,
-    fundamentals: pd.DataFrame,
-    *,
-    folds: int,
-    confidence: float = 0.95,
-    max_train_days: int | None = DEFAULT_MAX_TRAIN_DAYS,
-    params: dict[str, Any] | None = None,
-    feature_columns: list[str] | None = None,
-    timezone: str = DEFAULT_TIMEZONE,
-) -> ModelScore:
-    """Pooled score of the GBDT forecast over the last ``folds`` complete days."""
-    return gbdt_backtest_report(
-        prices,
-        fundamentals,
-        folds=folds,
-        confidence=confidence,
-        max_train_days=max_train_days,
-        params=params,
-        feature_columns=feature_columns,
-        timezone=timezone,
-    ).score

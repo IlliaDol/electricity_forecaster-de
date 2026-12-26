@@ -76,6 +76,8 @@ def test_repo_map_and_project_map_write_directly_into_site_dir(tmp_path):
     assert (site / "repo-map.html").exists()
     assert not (site / "repo-map.origin-main.html").exists()
     assert not (ROOT / "docs" / "repo-map.html").exists()
+    forecast_json = site / "forecast.json"
+    forecast_json.write_text(json.dumps({"updated_at": "2026-12-26T16:46+01:00"}), encoding="utf-8")
 
     built_project = subprocess.run(
         [
@@ -85,6 +87,8 @@ def test_repo_map_and_project_map_write_directly_into_site_dir(tmp_path):
             str(site),
             "--out",
             str(site / "project-map.html"),
+            "--forecast-json",
+            str(forecast_json),
         ],
         cwd=ROOT,
         capture_output=True,
@@ -99,6 +103,7 @@ def test_repo_map_and_project_map_write_directly_into_site_dir(tmp_path):
     assert '<a href="prices.html">Price graph</a>' in project
     assert '<a href="project-map.html">Project map</a>' in project
     assert 'id="stamp"' in project
+    assert 'data-updated="2026-12-26T16:46+01:00"' in project
     assert "How the code connects" not in project
 
 
@@ -270,7 +275,6 @@ def test_docs_describe_turnaround_and_runtime_flow():
     notes = json.loads((docs / "repo-map.notes.json").read_text(encoding="utf-8"))
     assert notes["graph"]["forecaster/cli.py"]
     assert notes["intro"]
-    assert (ROOT / "docs" / ".nojekyll").exists()
 
 
 def test_vendored_tools_are_self_contained():

@@ -75,6 +75,51 @@ def fake_backtest(prices, *, folds, spec=None, exog=None, confidence=0.95, timez
     )
 
 
+def make_backtest_spy(seen):
+    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, confidence=0.95, timezone=None):
+        seen["backtest_exog"] = exog
+        return fake_backtest(
+            prices_arg,
+            folds=folds,
+            spec=spec,
+            exog=exog,
+            confidence=confidence,
+            timezone=timezone,
+        )
+
+    return backtest_spy
+
+
+def make_report_spy(*, seen=None, score=None, calibration=None, calibration_hours=None):
+    def report_spy(
+        prices_arg,
+        fundamentals,
+        *,
+        folds,
+        confidence=0.95,
+        calibration_skip_day=None,
+        timezone=None,
+    ):
+        if seen is not None:
+            seen["gbdt_report"] = {
+                "prices": prices_arg,
+                "fundamentals": fundamentals,
+                "folds": folds,
+                "confidence": confidence,
+                "calibration_skip_day": calibration_skip_day,
+                "timezone": timezone,
+            }
+        return GBDTBacktest(
+            score=score or ModelScore("GBDT", 1.1, 0.9),
+            calibration=calibration or ConformalCalibration(0.5, 1.5),
+            calibration_hours=(
+                (folds - 1) * 24 if calibration_hours is None else calibration_hours
+            ),
+        )
+
+    return report_spy
+
+
 def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     monkeypatch, tmp_path, capsys
 ):
@@ -128,39 +173,11 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
             timezone=timezone,
         )
 
-    def gbdt_report_spy(
-        prices_arg,
-        fundamentals,
-        *,
-        folds,
-        confidence=0.95,
-        calibration_skip_day=None,
-        timezone=None,
-    ):
-        seen["gbdt_report"] = {
-            "prices": prices_arg,
-            "fundamentals": fundamentals,
-            "folds": folds,
-            "confidence": confidence,
-            "calibration_skip_day": calibration_skip_day,
-            "timezone": timezone,
-        }
-        return GBDTBacktest(
-            score=ModelScore("GBDT", 1.1, 0.9, 0.3, 0.94, 1.8),
-            calibration=ConformalCalibration(1.5, 2.5),
-            calibration_hours=(folds - 1) * 24,
-        )
-
-    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, confidence=0.95, timezone=None):
-        seen["backtest_exog"] = exog
-        return fake_backtest(
-            prices_arg,
-            folds=folds,
-            spec=spec,
-            exog=exog,
-            confidence=confidence,
-            timezone=timezone,
-        )
+    gbdt_report_spy = make_report_spy(
+        seen=seen,
+        score=ModelScore("GBDT", 1.1, 0.9, 0.3, 0.94, 1.8),
+        calibration=ConformalCalibration(1.5, 2.5),
+    )
 
     monkeypatch.setattr(cli, "datetime", FixedDateTime)
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
@@ -168,7 +185,7 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     monkeypatch.setattr(cli, "gbdt_forecast", gbdt_spy)
     monkeypatch.setattr(cli, "gbdt_backtest_report", gbdt_report_spy)
     monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
-    monkeypatch.setattr(cli, "backtest", backtest_spy)
+    monkeypatch.setattr(cli, "backtest", make_backtest_spy(seen))
 
     assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
@@ -282,22 +299,11 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch
             confidence=confidence,
         )
 
-    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, confidence=0.95, timezone=None):
-        seen["backtest_exog"] = exog
-        return fake_backtest(
-            prices_arg,
-            folds=folds,
-            spec=spec,
-            exog=exog,
-            confidence=confidence,
-            timezone=timezone,
-        )
-
     monkeypatch.setattr(cli, "datetime", MorningDateTime)
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
     monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: features)
     monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
-    monkeypatch.setattr(cli, "backtest", backtest_spy)
+    monkeypatch.setattr(cli, "backtest", make_backtest_spy(seen))
 
     assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
@@ -326,6 +332,43 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch
     assert "day-ahead features do not cover the needed hours" in captured.err
 
 
+def test_cli_main_tolerates_one_day_published_data_lag(monkeypatch, tmp_path, capsys):
+    chart = tmp_path / "forecast.png"
+    price_data = tmp_path / "forecast.json"
+    prices = make_prices(days=18)  # Dec 2 .. Dec 19; now is Dec 20 (one-day lag)
+    features = make_features(prices.index)
+    calls = []
+
+    def forecast_spy(train, steps, *, exog=None, future_exog=None, spec=None, confidence=0.95):
+        calls.append({"steps": steps, "exog": exog, "future_exog": future_exog})
+        return fake_sarimax_forecast(
+            train,
+            steps,
+            exog=exog,
+            future_exog=future_exog,
+            spec=spec,
+            confidence=confidence,
+        )
+
+    monkeypatch.setattr(cli, "datetime", FixedDateTime)
+    monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
+    monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: features)
+    monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
+    monkeypatch.setattr(cli, "backtest", fake_backtest)
+
+    assert cli.main(["--output-dir", str(tmp_path)]) == 0
+
+    assert chart.exists()
+    data = json.loads(price_data.read_text(encoding="utf-8"))
+    assert data["forecast_day"] == "2026-12-21"
+    assert data["recommendation"]["day"] == "2026-12-21"
+    assert data["recommendation"]["source"] == "forecast"
+    assert len(data["forecast"]) == 24
+    assert calls[0]["steps"] == 48
+    assert calls[1]["steps"] == 120
+    assert "day-ahead features do not cover the needed hours" in capsys.readouterr().err
+
+
 def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, capsys):
     chart = tmp_path / "forecast.png"
     prices = make_prices()
@@ -344,22 +387,11 @@ def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, 
             confidence=confidence,
         )
 
-    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, confidence=0.95, timezone=None):
-        seen["backtest_exog"] = exog
-        return fake_backtest(
-            prices_arg,
-            folds=folds,
-            spec=spec,
-            exog=exog,
-            confidence=confidence,
-            timezone=timezone,
-        )
-
     monkeypatch.setattr(cli, "datetime", FixedDateTime)
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
     monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: partial_features)
     monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
-    monkeypatch.setattr(cli, "backtest", backtest_spy)
+    monkeypatch.setattr(cli, "backtest", make_backtest_spy(seen))
 
     assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
@@ -425,7 +457,7 @@ def test_load_features_falls_back_to_smard_when_primary_fails(monkeypatch, capsy
     warnings: list[str] = []
 
     result, source = cli._load_features(
-        cli.Settings(), FixedDateTime.now(tz=None), prices, future_hours, warnings
+        cli.Settings(), FixedDateTime.now(tz=None), future_hours, warnings
     )
 
     assert result is not None
@@ -445,7 +477,7 @@ def test_load_features_tolerates_historical_gaps_when_future_is_covered(monkeypa
     monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: partial)
 
     result, source = cli._load_features(
-        cli.Settings(), FixedDateTime.now(tz=None), prices, future_hours, warnings
+        cli.Settings(), FixedDateTime.now(tz=None), future_hours, warnings
     )
 
     assert result is not None
@@ -481,25 +513,10 @@ def test_cli_partial_historical_gaps_keep_gbdt_and_record_provenance(monkeypatch
             timezone=timezone,
         )
 
-    def report_spy(
-        prices_arg,
-        fundamentals,
-        *,
-        folds,
-        confidence=0.95,
-        calibration_skip_day=None,
-        timezone=None,
-    ):
-        return GBDTBacktest(
-            score=ModelScore("GBDT", 1.1, 0.9),
-            calibration=ConformalCalibration(0.5, 1.5),
-            calibration_hours=48,
-        )
-
     monkeypatch.setattr(cli, "datetime", FixedDateTime)
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
     monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: partial)
-    monkeypatch.setattr(cli, "gbdt_backtest_report", report_spy)
+    monkeypatch.setattr(cli, "gbdt_backtest_report", make_report_spy(calibration_hours=48))
     monkeypatch.setattr(cli, "gbdt_forecast", gbdt_spy)
     monkeypatch.setattr(cli, "sarimax_forecast", fake_sarimax_forecast)
     monkeypatch.setattr(cli, "backtest", fake_backtest)
@@ -522,25 +539,10 @@ def test_cli_gbdt_failure_falls_back_to_sarimax_with_warning(monkeypatch, tmp_pa
     def failing_gbdt(*args, **kwargs):
         raise ValueError("not enough training rows for the GBDT forecast")
 
-    def report_spy(
-        prices_arg,
-        fundamentals,
-        *,
-        folds,
-        confidence=0.95,
-        calibration_skip_day=None,
-        timezone=None,
-    ):
-        return GBDTBacktest(
-            score=ModelScore("GBDT", 1.1, 0.9),
-            calibration=ConformalCalibration(0.5, 1.5),
-            calibration_hours=48,
-        )
-
     monkeypatch.setattr(cli, "datetime", FixedDateTime)
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
     monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: features)
-    monkeypatch.setattr(cli, "gbdt_backtest_report", report_spy)
+    monkeypatch.setattr(cli, "gbdt_backtest_report", make_report_spy(calibration_hours=48))
     monkeypatch.setattr(cli, "gbdt_forecast", failing_gbdt)
     monkeypatch.setattr(cli, "sarimax_forecast", fake_sarimax_forecast)
     monkeypatch.setattr(cli, "backtest", fake_backtest)

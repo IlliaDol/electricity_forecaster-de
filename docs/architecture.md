@@ -98,20 +98,22 @@ never receives bot commits for generated outputs.
 
 `forecaster/config.py` owns immutable `Settings` defaults (DE-LU, timezone,
 1095 history days, 3-hour window, 14 backtest folds, 3 outlook days, 95% band,
-endpoints/fallback filters, retry/backoff, cache dir/TTL, features toggle) and
-validates timezone/numeric bounds. `forecaster/cli.py` exposes `argparse` flags
-`--output-dir`, `--history-days`, `--window-hours`, `--backtest-folds`,
-`--outlook-days`, `--no-renewables`, `--cache-dir` and `--timezone`, wiring
-overrides into `Settings` while keeping `main(argv=None)` testable. The timezone
-flows through prices, model, GBDT, chart and CLI; `"Europe/Berlin"` is only the
-default constant in `config.py`.
+Energy-Charts/SMARD base URLs, price filter/regions, retry/backoff, cache
+dir/TTL, features toggle) and validates timezone/numeric bounds. Parsing and
+transport constants (unit factors, quarter/gap limits, request timeout, SMARD
+forecast production filters) stay in `forecaster/prices.py`. `forecaster/cli.py`
+exposes `argparse` flags `--output-dir`, `--history-days`, `--window-hours`,
+`--backtest-folds`, `--outlook-days`, `--no-renewables`, `--cache-dir` and
+`--timezone`, wiring overrides into `Settings` while keeping `main(argv=None)`
+testable. The timezone flows through prices, model, GBDT, chart and CLI;
+`"Europe/Berlin"` is only the default constant in `config.py`.
 
 ## Module ownership
 
 | Module | Owns | Does not |
 |---|---|---|
 | `config.py` | Immutable defaults and validation | Logic |
-| `prices.py` | Data contracts, shared payload validation, unit conversion, time axis, retries, SMARD fallback, disk cache | Modeling, files |
+| `prices.py` | Data contracts, shared payload validation, unit conversion, time axis, retries, SMARD fallback, disk cache | Modeling, forecast outputs |
 | `model.py` | Naive baseline, SARIMAX forecast/backtest, shared metric scoring | Network, files |
 | `gbdt.py` | Vectorized feature table, quantile predictions, asymmetric CQR, backtest report | Network, files, formatting |
 | `recommend.py` | Cheapest contiguous window and day-ahead-vs-forecast rule | Fetching, modeling, formatting |
@@ -123,7 +125,7 @@ default constant in `config.py`.
 ## CI/CD and Pages
 
 - `.github/workflows/ci.yml`: runs on `pull_request` and push to `main` with
-  `contents: read`; uv setup, `uv sync --frozen`, Ruff check/format,
+  `contents: read`; uv setup, `uv sync --locked`, Ruff check/format,
   `mypy forecaster scripts`, and pytest with warnings as errors. All actions are
   SHA-pinned.
 - `.github/workflows/forecast.yml`: triggers on schedule
@@ -138,15 +140,16 @@ default constant in `config.py`.
   provenance schema, then uploads/deploys the Pages artifact. It has no
   `contents: write` permission and makes zero git commits.
 - `tools/repo-map/repo_map.py --branches` skips remote-tracking duplicates when
-  a local branch of the same name exists, so `origin/main` no longer creates a
-  duplicate `repo-map.origin-main.html` page. `build_project_map.py` accepts
-  `--docs-dir` and `--out` so builds write directly into `_site/`.
+  a local branch of the same name exists, so no duplicate branch map is emitted.
+  `build_project_map.py` accepts `--docs-dir`, `--out` and `--forecast-json` so
+  builds write directly into `_site/` and read the deployed forecast timestamp.
 
 ## Live pages
 
-- `docs/index.html` and `docs/prices.html` fetch `./forecast.json` and
-  `./forecast.png` from the same origin (still supporting `?data=` / `?chart=`
-  overrides), never scrape `README.md` or `raw.githubusercontent.com`. They
+- `docs/index.html` reads `./forecast.json` and `./forecast.png` from the same
+  origin (supporting `?data=` / `?chart=` overrides), while `docs/prices.html`
+  reads `./forecast.json` and draws its SVG chart in the browser (supporting
+  `?data=`), never scraping `README.md` or `raw.githubusercontent.com`. They
   render `model_used`, `price_source`, `features_source`, a degraded warning
   banner listing `warnings`, the expanded backtest metrics table, live chart,
   recommendation, speculative outlook and the shared footer linking Summary,
@@ -157,7 +160,6 @@ default constant in `config.py`.
 
 `pyproject.toml` (Python >= 3.12) declares runtime dependencies (`requests`,
 `pandas`, `numpy`, `statsmodels`, `scikit-learn`, `matplotlib`) and dev
-dependencies (`pytest`, `pytest-cov`, `ruff`, `mypy`, `types-requests`);
-`uv.lock` pins resolution. `LICENSE` is MIT
-(© 2026 IlliaDol). Legacy gate ledgers, the README template, the requirements
-file and tracked generated artifacts are removed.
+dependencies (`pytest`, `ruff`, `mypy`, `types-requests`); `uv.lock` pins
+resolution. `LICENSE` is MIT (© 2026 IlliaDol). Legacy gate ledgers, the README
+template, the requirements file and tracked generated artifacts are removed.

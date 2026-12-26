@@ -115,7 +115,6 @@
   .draw-swatch.red { background: #ef4444; }
   .stage.draw-mode svg, .stage.draw-mode .node { cursor: crosshair; }
   .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-  .graph-wrap { display: block; }
   .stage {
     position: relative;
     background:
@@ -152,9 +151,6 @@
   .node .label { fill: #e7eef7; font-family: var(--font-mono, ui-monospace, monospace); font-size: 19px; font-weight: 640; }
   .node .dir { fill: #6e859c; font-family: var(--font-mono, ui-monospace, monospace); font-size: 14px; font-weight: 500; }
   .node .sub { fill: #97aac0; font-family: var(--font-sans, ui-sans-serif, sans-serif); font-size: 16.6px; }
-  .node.wide .label { font-size: 17.5px; }
-  .node.wide .dir { font-size: 11.2px; }
-  .node.wide .sub { font-size: 14.2px; }
   .node { cursor: grab; transition: opacity .12s ease; }
   .node:active { cursor: grabbing; }
   .node:hover rect { stroke-width: 2.3; }
@@ -167,18 +163,12 @@
   .node.sel rect { stroke-width: 3; }
   .node.sel .label { fill: #fff; }
   .zone-label { fill: #8fa8c2; font-family: var(--font-mono, ui-monospace, monospace); font-size: 20px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; pointer-events: none; text-anchor: middle; }
-  .zone-tick { stroke: #2b3d54; stroke-width: 1; pointer-events: none; }
   .edge { fill: none; stroke-width: 1.4; opacity: .78; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: opacity .13s ease; }
   .edge-test { stroke-dasharray: 4 3; stroke-width: 1.2; opacity: .56; }
   .edge.dim { opacity: .06; }
   .edge-test.dim { opacity: .045; }
   .edge.hot { opacity: 1; stroke-width: 2.1; }
   .edge-test.hot { opacity: 1; stroke-width: 1.8; }
-  .edge-arrow { opacity: .86; pointer-events: none; transition: opacity .13s ease; }
-  .edge-arrow-test { opacity: .72; }
-  .edge-arrow.dim { opacity: .06; }
-  .edge-arrow-test.dim { opacity: .045; }
-  .edge-arrow.hot { opacity: 1; }
   .edge-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: help; }
   .edge-read { stroke-dasharray: 8 4; }
   .edge.shortcut { opacity: .28; }
@@ -206,21 +196,7 @@
   .gtooltip .tt-main .arr { color: var(--muted-foreground); padding: 0 3px; }
   .gtooltip .tt-detail { margin-top: 3px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 10.6px; color: var(--muted-foreground); }
 
-  .side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius, 10px); padding: 12px; }
-  .panel h3 {
-    margin: 0 0 8px; font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase;
-    color: var(--muted-foreground); font-weight: 650;
-  }
-  .panel .big { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.5px; word-break: break-word; }
-  .panel .muted { color: var(--muted-foreground); font-size: 12px; }
-  .kv { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; }
-  .kv span:last-child { color: var(--muted-foreground); text-align: right; }
-  ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-  ul.plain li { font-size: 11.8px; color: var(--muted-foreground); word-break: break-word; }
-  ul.plain li code { color: var(--foreground); }
-
-  code, .mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: .93em; }
+  code { font-family: var(--font-mono, ui-monospace, monospace); font-size: .93em; }
   code { background: var(--code-background, var(--secondary)); padding: 1px 5px; border-radius: 4px; }
 
   /* files */
@@ -446,11 +422,6 @@
   function fmt(number) {
     return String(number).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
   }
-  function size(bytes) {
-    if (bytes < 1024) return bytes + " B";
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-    return (bytes / 1048576).toFixed(1) + " MB";
-  }
   function cut(text, limit) {
     text = String(text || "");
     return text.length > limit ? text.slice(0, limit - 1) + "…" : text;
@@ -461,12 +432,13 @@
   var graphNoteEl = document.getElementById("graph-note");
   var baseGraphNote = graphNoteEl.textContent;
 
-  function renderGraphNote() {
+  function renderGraphNote(extra) {
     graphNoteEl.textContent = baseGraphNote +
       (DATA.graph.truncated
         ? " Showing the highest-degree " + DATA.graph.ids.length + " files (cap " +
           DATA.graph.max + "); every file is still listed in the Files tab."
-        : "");
+        : "") +
+      (extra ? " " + extra : "");
   }
 
   function renderHeader() {
@@ -535,11 +507,17 @@
   var query = "";
   var input = document.getElementById("q");
   input.addEventListener("input", function () { query = input.value.trim().toLowerCase(); applyFilter(); });
+  function editingField(target) {
+    if (!target || !target.tagName) return false;
+    var tag = target.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  }
   document.addEventListener("keydown", function (event) {
-    if (event.key === "/" && document.activeElement !== input) {
+    if (editingField(event.target) && event.target !== input) return;
+    if (event.key === "/" && !editingField(event.target) && document.activeElement !== input) {
       event.preventDefault();
       input.focus();
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" && (event.target === input || !editingField(event.target))) {
       input.value = ""; query = ""; applyFilter();
     }
   });
@@ -642,13 +620,9 @@
 
   function refreshBounds() {
     if (!layout) return;
-    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    layout.positions.forEach(function (p) {
-      minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x + p.w); maxY = Math.max(maxY, p.y + p.h);
-    });
-    if (!layout.positions.size) { minX = 0; minY = 0; maxX = 400; maxY = 200; }
-    layout.bounds = { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+    var bounds = boundsOf(layout.positions);
+    bounds.maxX += 28; /* room for the wider Files column heading */
+    layout.bounds = bounds;
   }
 
   function visibleEdges() {
@@ -1364,6 +1338,7 @@
   }
 
   function paint() {
+    if (selected && (!layout || !layout.positions.has(selected))) selected = null;
     var hits = new Set(NODES.filter(matches).map(function (n) { return n.id; }));
     var visibleByQuery = new Set();
     if (query) {
@@ -1408,7 +1383,7 @@
     else if (edge.kind === "write") detail = "file write";
     else detail = edge.kind === "test" ? "test imports " : "imports ";
     if (edge.names) detail += "<b>" + esc(edge.names) + "</b>";
-    if (edge.line != null) detail += (edge.names ? " · " : "") + "line " + esc(edge.line);
+    if (edge.line != null) detail += " · line " + esc(edge.line);
     if (edge.inferred) detail += " · inferred";
     return '<span class="tt-kind" style="color:' + (EDGE_COLOR[edge.kind] || "#9fb1c6") + '">' +
       esc(EDGE_LABEL[edge.kind] || edge.kind) + '</span>' +
@@ -1443,44 +1418,16 @@
   }
 
   function select(id) {
-    selected = id;
-    if (layout) paint();
-    renderDetail();
-  }
-
-  function renderDetail() {
-    var host = document.getElementById("detail");
-    if (!host) return;
-    if (!selected) {
-      host.innerHTML = '<h3>Selection</h3><div class="muted">Click any box to see its imports, importers and notes.</div>';
+    if (id && (!layout || !layout.positions.has(id))) {
+      selected = null;
+      var node = BY_ID.get(id);
+      renderGraphNote("“" + (node ? node.label : id) + "” is not drawn in the graph; its card is listed under Files.");
+      if (layout) paint();
       return;
     }
-    var node = BY_ID.get(selected);
-    if (!node) return;
-    var outs = EDGES.filter(function (e) { return e.from === selected; });
-    var ins = EDGES.filter(function (e) { return e.to === selected; });
-    var html = '<h3>' + esc(node.kind) + "</h3>";
-    html += '<div class="big">' + esc(node.id) + "</div>";
-    html += '<div class="kv"><span>size</span><span>' + size(node.bytes) + " · " + fmt(node.lines) + " lines</span></div>";
-    if (node.defs && node.defs.length) {
-      html += '<div class="kv"><span>defines</span><span>' + esc(node.defs.slice(0, 5).join(", ")) + "</span></div>";
-    }
-    if (NOTE[selected]) {
-      html += '<p class="fnote">' + esc(NOTE[selected]) + "</p>";
-    }
-    html += '<h3 style="margin-top:10px">Imports ' + outs.length + "</h3>";
-    html += outs.length
-      ? '<ul class="plain">' + outs.map(function (e) {
-          return "<li>" + EDGE_LABEL[e.kind] + " <code>" + esc(BY_ID.get(e.to) ? BY_ID.get(e.to).label : e.to) + "</code></li>";
-        }).join("") + "</ul>"
-      : '<div class="muted">none</div>';
-    html += '<h3 style="margin-top:10px">Used by ' + ins.length + "</h3>";
-    html += ins.length
-      ? '<ul class="plain">' + ins.map(function (e) {
-          return "<li><code>" + esc(BY_ID.get(e.from) ? BY_ID.get(e.from).label : e.from) + "</code> " + EDGE_LABEL[e.kind] + "</li>";
-        }).join("") + "</ul>"
-      : '<div class="muted">none</div>';
-    host.innerHTML = html;
+    selected = id;
+    renderGraphNote();
+    if (layout) paint();
   }
 
   /* zoom, pan and box dragging */
@@ -1917,36 +1864,6 @@
   }
   syncDrawBar();
 
-  /* ------------------------------------------------------------ sidebars */
-  function renderSidePanels() {
-    var entries = document.getElementById("entries");
-    if (entries) {
-      entries.innerHTML = DATA.entrypoints.length
-        ? DATA.entrypoints.slice(0, 10).map(function (entry) {
-            return "<li><code>" + esc(entry.path) + "</code><br>" + esc(entry.how) + "</li>";
-          }).join("")
-        : "<li>none detected</li>";
-    }
-
-    var hosts = document.getElementById("hosts");
-    if (hosts) {
-      hosts.innerHTML = DATA.external.hosts.length
-        ? DATA.external.hosts.slice(0, 10).map(function (host) {
-            return "<li><code>" + esc(host.host) + "</code> · " + host.count + " file(s)</li>";
-          }).join("")
-        : "<li>no outbound hosts found</li>";
-    }
-
-    var env = document.getElementById("env");
-    if (env) {
-      env.innerHTML = DATA.external.env.length
-        ? DATA.external.env.slice(0, 12).map(function (variable) {
-            return "<li><code>" + esc(variable.name) + "</code> · " + variable.from.length + " file(s)</li>";
-          }).join("")
-        : "<li>no environment reads found</li>";
-    }
-  }
-
   /* ---------------------------------------------------------------- files */
   var kindOrder = ["module", "entry", "test", "ci", "config", "output", "doc", "other"];
   var activeKind = null;
@@ -2075,12 +1992,10 @@
     renderHeader();
     renderBranchBar();
     renderKindChips();
-    renderSidePanels();
     renderHealth();
     renderNotes();
     draw();
     renderFiles();
-    renderDetail();
   }
 
   /* ----------------------------------------------------------------- boot */
@@ -2127,12 +2042,10 @@
   renderHeader();
   renderBranchBar();
   renderKindChips();
-  renderSidePanels();
   renderHealth();
   renderNotes();
   draw();
   renderFiles();
-  renderDetail();
   initFooterStamp();
   window.addEventListener("resize", function () { if (layout) fit(); });
 })();

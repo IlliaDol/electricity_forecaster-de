@@ -13,11 +13,11 @@ from forecaster.gbdt import (
     FEATURE_COLUMNS,
     GBDT_MODEL,
     ConformalCalibration,
+    GBDTDataError,
     apply_band,
     build_feature_frame,
     calibrate_band,
     gbdt_backtest_report,
-    gbdt_backtest_score,
     gbdt_forecast,
     gbdt_raw_predictions,
 )
@@ -99,12 +99,8 @@ def test_build_feature_frame_has_all_features_and_expected_lag_values():
     assert frame.loc[probe, "std_14d_mean"] == pytest.approx(float(np.mean(prior_stds14)))
     rolling28 = daily.rolling(28, min_periods=14).mean()
     prior_key = pd.Timestamp(prev_day.isoformat(), tz="Europe/Berlin")
-    expected_mean28 = (
-        float(rolling28.loc[prior_key])
-        if prior_key in rolling28.index
-        else float(frame.loc[probe, "mean_14d"])
-    )
-    assert frame.loc[probe, "mean_28d"] == pytest.approx(expected_mean28)
+    assert prior_key in rolling28.index
+    assert frame.loc[probe, "mean_28d"] == pytest.approx(float(rolling28.loc[prior_key]))
     expected_total = (
         fundamentals.loc[probe, "wind_onshore_gw"] + fundamentals.loc[probe, "wind_offshore_gw"]
     )
@@ -403,13 +399,13 @@ def test_gbdt_backtest_report_skips_folds_without_target_features():
     assert report.calibration is None
 
 
-def test_gbdt_backtest_score_reports_pooled_rmse_and_validates_folds():
+def test_gbdt_backtest_report_scores_pooled_rmse_and_validates_folds():
     prices, fundamentals, _ = make_world(history_days=45, extra_days=1)
     last_day = max(prices.index.date)
     last_hours = berlin_day_hours(last_day)
     train = prices.loc[prices.index < last_hours[0]]
 
-    score = gbdt_backtest_score(prices, fundamentals, folds=1, params=FAST_PARAMS)
+    score = gbdt_backtest_report(prices, fundamentals, folds=1, params=FAST_PARAMS).score
 
     assert isinstance(score, ModelScore)
     assert score.model == GBDT_MODEL
@@ -422,11 +418,25 @@ def test_gbdt_backtest_score_reports_pooled_rmse_and_validates_folds():
     assert score.rmse_ct_kwh == pytest.approx(float(np.sqrt(np.mean(errors**2))))
 
     with pytest.raises(ValueError, match="folds"):
-        gbdt_backtest_score(prices, fundamentals, folds=0, params=FAST_PARAMS)
+        gbdt_backtest_report(prices, fundamentals, folds=0, params=FAST_PARAMS)
     with pytest.raises(ValueError, match="not enough complete days"):
-        gbdt_backtest_score(
+        gbdt_backtest_report(
             prices,
             fundamentals,
             folds=len(pd.unique(prices.index.date)),
             params=FAST_PARAMS,
         )
+
+
+def test_gbdt_backtest_report_requires_training_window_and_surfaces_param_errors():
+    short_prices, short_fundamentals, _ = make_world(history_days=10, extra_days=0)
+    with pytest.raises(ValueError, match="not enough complete days"):
+        gbdt_backtest_report(short_prices, short_fundamentals, folds=1, params=FAST_PARAMS)
+
+    prices, fundamentals, _ = make_world(history_days=45, extra_days=1)
+    with pytest.raises(ValueError):
+        gbdt_backtest_report(prices, fundamentals, folds=1, params={"max_iter": -1})
+
+
+def test_gbdt_data_errors_are_specific_value_errors():
+    assert issubclass(GBDTDataError, ValueError)

@@ -35,8 +35,6 @@ class SarimaSpec:
             raise ValueError("seasonal_order must be four non-negative integers")
 
 
-# Alias matching the architecture's "model spec" wording.
-ModelSpec = SarimaSpec
 DEFAULT_SPEC = SarimaSpec()
 
 
@@ -138,12 +136,6 @@ class BacktestResult:
     folds: int
     hours: int
     scores: tuple[ModelScore, ...]
-
-    def score_for(self, model: str) -> float:
-        for score in self.scores:
-            if score.model == model:
-                return score.rmse_ct_kwh
-        raise KeyError(model)
 
 
 def _future_index(train: pd.Series, steps: int) -> pd.DatetimeIndex:

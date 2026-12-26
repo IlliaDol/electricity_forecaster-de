@@ -52,10 +52,6 @@ def format_scores(backtest: BacktestResult) -> str:
     return "\n".join(lines)
 
 
-# Alias kept for callers that use the older formatter name.
-format_backtest_table = format_scores
-
-
 def _epoch_seconds(timestamp: pd.Timestamp) -> int:
     return int(timestamp.timestamp())
 

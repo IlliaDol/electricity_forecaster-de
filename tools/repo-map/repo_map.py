@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import io
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tokenize
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -398,13 +400,13 @@ def analyse_python(path: Path, rel: str, text: str):
         "parse_error": None,
     }
     for number, line in enumerate(text.splitlines(), 1):
-        if "TODO" in line or "FIXME" in line:
-            info["todos"] += 1
         for host in URL_RE.findall(line):
             if host.lower() not in IGNORED_HOSTS:
                 info["urls"].append({"host": host.lower(), "line": number})
         for name in ENV_RE.findall(line):
             info["env"].append({"name": name, "line": number})
+
+    info["todos"] = _todo_comment_count(text)
 
     try:
         tree = ast.parse(text)
@@ -434,6 +436,20 @@ def analyse_python(path: Path, rel: str, text: str):
             continue
         _record_io(node, info, consts, params)
     return info
+
+
+def _todo_comment_count(text: str) -> int:
+    """Count TODO/FIXME markers in real comment tokens, never in string literals."""
+    count = 0
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type == tokenize.COMMENT and (
+                "TODO" in token.string or "FIXME" in token.string
+            ):
+                count += 1
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        pass
+    return count
 
 
 def _record_import(node, info):
@@ -680,11 +696,29 @@ def parse_workflows(root: Path, files):
 
 def _workflow_regex(text):
     triggers, runs = [], []
-    for line in text.splitlines():
-        stripped = line.strip()
-        cron = re.search(r"cron:\s*['\"]?([^'\"\s]+)", stripped)
+    block_indent = None
+    for raw in text.splitlines():
+        indent = len(raw) - len(raw.lstrip(" "))
+        if block_indent is not None:
+            if not raw.strip():
+                continue
+            if indent > block_indent:
+                command = raw.strip()
+                if not command.startswith("#"):
+                    runs.append(command)
+                continue
+            block_indent = None
+        stripped = raw.strip()
+        cron = re.match(r"^-\s*cron:\s*(.+)$|^cron:\s*(.+)$", stripped)
         if cron:
-            triggers.append("cron " + cron.group(1))
+            value = (cron.group(1) or cron.group(2)).strip()
+            if value[:1] in {"'", '"'}:
+                quote = value[0]
+                end = value.find(quote, 1)
+                value = value[1:end] if end != -1 else value[1:]
+            value = re.sub(r"\s+#.*$", "", value).strip()
+            if value:
+                triggers.append("cron " + value)
             continue
         if re.match(r"^on:\s*\[", stripped):
             for item in re.findall(r"[A-Za-z_]+", stripped.split("[", 1)[1]):
@@ -696,9 +730,13 @@ def _workflow_regex(text):
         ):
             triggers.append(stripped.split(":", 1)[0])
             continue
-        run = re.match(r"^-?\s*run:\s*(.+)$", stripped)
+        run = re.match(r"^-?\s*run:\s*(.*)$", stripped)
         if run:
-            command = run.group(1).strip().strip("'\"|")
+            command = run.group(1).strip()
+            if re.fullmatch(r"[|>][+-]?\d*", command):
+                block_indent = indent
+                continue
+            command = command.strip("'\"|")
             if command:
                 runs.append(command)
     return sorted(set(triggers)), runs
@@ -952,12 +990,12 @@ def build_facts(root: Path, title=None, max_graph_nodes=120):
             flags.append(
                 {"kind": "large", "path": rel, "detail": f"{entry['size'] // 1024} KB source file"}
             )
-        if Path(rel).suffix.lower() in CODE_EXTS | {
-            ".yml",
-            ".yaml",
-            ".json",
-            ".env",
-        } and not is_test_path(rel):
+        name = Path(rel).name
+        if (
+            Path(rel).suffix.lower() in CODE_EXTS | {".yml", ".yaml", ".json"}
+            or name == ".env"
+            or name.startswith(".env.")
+        ) and not is_test_path(rel):
             flags.extend(_secret_flags(rel, read_text(entry["abs"])))
 
     git = git_info(root)
@@ -1215,18 +1253,27 @@ def branch_page_path(out: Path, name: str) -> Path:
     return out.with_name(f"{out.stem}.{_safe_branch_suffix(name)}{out.suffix}")
 
 
-def _worktree_facts(root, branch, *, title, max_graph_nodes, primary_branches, primary_notes):
-    """Scan one branch in a clean temporary worktree and remove it afterwards."""
-    tmp = tempfile.mkdtemp(prefix="repo-map-branch-")
-    worktree = Path(tmp) / "tree"
+def _run_git_worktree(root, *args):
     try:
-        add = subprocess.run(
-            ["git", "worktree", "add", "--detach", "--quiet", str(worktree), branch["ref"]],
+        return subprocess.run(
+            ["git", *args],
             cwd=str(root),
             capture_output=True,
             text=True,
             timeout=120,
             check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return subprocess.CompletedProcess(["git", *args], 1, "", str(exc))
+
+
+def _worktree_facts(root, branch, *, title, max_graph_nodes, primary_branches, primary_notes):
+    """Scan one branch in a clean temporary worktree and remove it afterwards."""
+    tmp = tempfile.mkdtemp(prefix="repo-map-branch-")
+    worktree = Path(tmp) / "tree"
+    try:
+        add = _run_git_worktree(
+            root, "worktree", "add", "--detach", "--quiet", str(worktree), branch["ref"]
         )
         if add.returncode != 0 or not worktree.is_dir():
             detail = (add.stderr or add.stdout or "").strip()
@@ -1244,14 +1291,7 @@ def _worktree_facts(root, branch, *, title, max_graph_nodes, primary_branches, p
             facts["notes"] = primary_notes
         return facts
     finally:
-        subprocess.run(
-            ["git", "worktree", "remove", "--force", str(worktree)],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
+        _run_git_worktree(root, "worktree", "remove", "--force", str(worktree))
         shutil.rmtree(tmp, ignore_errors=True)
 
 

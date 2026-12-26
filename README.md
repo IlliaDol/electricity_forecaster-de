@@ -50,7 +50,7 @@ and publishes a cheapest-window recommendation, machine-readable
    speculative 3-day SARIMAX outlook is produced after the forecast day.
 
 Scheduled runs use `.github/workflows/forecast.yml` at 05:00, 12:00, 13:00 and
-17:00 UTC plus manual dispatch and pushes to pipeline inputs. The workflow never
+17:00 UTC plus manual dispatch and pushes to `main`. The workflow never
 commits generated files: it assembles `_site/` from `docs/`, copies
 `forecast.json` and `forecast.png`, builds the interactive repository maps into
 `_site/`, and deploys the artifact to GitHub Pages. CI
