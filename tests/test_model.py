@@ -19,6 +19,7 @@ from forecaster.model import (
     naive_forecast,
     sarimax_forecast,
     sarimax_window,
+    score_predictions,
 )
 from forecaster.prices import berlin_day_hours, complete_days
 
@@ -122,6 +123,18 @@ def test_backtest_scores_both_models_on_the_same_hours():
         assert isinstance(score, ModelScore)
         assert np.isfinite(score.rmse_ct_kwh)
         assert score.rmse_ct_kwh >= 0.0
+        assert np.isfinite(score.mae_ct_kwh)
+        assert score.mae_ct_kwh >= 0.0
+    naive_score, sarima_score = result.scores
+    assert naive_score.pinball_loss_ct_kwh is None
+    assert naive_score.coverage_95 is None
+    assert naive_score.mean_width_ct_kwh is None
+    assert sarima_score.pinball_loss_ct_kwh is not None
+    assert sarima_score.pinball_loss_ct_kwh >= 0.0
+    assert sarima_score.coverage_95 is not None
+    assert 0.0 <= sarima_score.coverage_95 <= 1.0
+    assert sarima_score.mean_width_ct_kwh is not None
+    assert sarima_score.mean_width_ct_kwh >= 0.0
     assert result.score_for("naive") == result.scores[0].rmse_ct_kwh
 
 
@@ -271,3 +284,21 @@ def test_backtest_rejects_exog_that_does_not_cover_a_fold():
 
     with pytest.raises(ValueError, match="exog"):
         backtest(series, folds=2, spec=SMALL_SPEC, exog=exog)
+
+
+def test_backtest_rejects_invalid_confidence_and_scores_pinball_manually():
+    series = make_series(MIN_TRAIN_DAYS + 2)
+
+    with pytest.raises(ValueError, match="confidence"):
+        backtest(series, folds=2, spec=SMALL_SPEC, confidence=1.0)
+
+    actual = np.array([1.0, 2.0, 3.0, 4.0])
+    mean = np.array([1.5, 1.5, 3.5, 3.5])
+    lower = np.array([0.5, 0.5, 2.5, 2.5])
+    upper = np.array([2.5, 2.5, 4.5, 4.5])
+    score = score_predictions("test", actual, mean, lower=lower, upper=upper, confidence=0.95)
+    assert score.rmse_ct_kwh == pytest.approx(float(np.sqrt(np.mean((mean - actual) ** 2))))
+    assert score.mae_ct_kwh == pytest.approx(0.5)
+    assert score.coverage_95 == pytest.approx(1.0)
+    assert score.mean_width_ct_kwh == pytest.approx(2.0)
+    assert score.pinball_loss_ct_kwh is not None and score.pinball_loss_ct_kwh > 0.0

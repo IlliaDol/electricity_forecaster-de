@@ -70,10 +70,65 @@ class Forecast:
 
 @dataclass(frozen=True)
 class ModelScore:
-    """One model's pooled RMSE in ct/kWh."""
+    """One model's pooled backtest score in ct/kWh, with optional interval metrics."""
 
     model: str
     rmse_ct_kwh: float
+    mae_ct_kwh: float
+    pinball_loss_ct_kwh: float | None = None
+    coverage_95: float | None = None
+    mean_width_ct_kwh: float | None = None
+
+
+def _pinball_loss(actual: np.ndarray, forecast: np.ndarray, tau: float) -> float:
+    diff = actual - forecast
+    return float(np.mean(np.where(diff >= 0.0, tau * diff, (tau - 1.0) * diff)))
+
+
+def score_predictions(
+    model: str,
+    actual: np.ndarray,
+    mean: np.ndarray,
+    *,
+    lower: np.ndarray | None = None,
+    upper: np.ndarray | None = None,
+    confidence: float = 0.95,
+) -> ModelScore:
+    """Compute RMSE, MAE and, when bounds exist, pinball, coverage and mean width."""
+    actual_values = np.asarray(actual, dtype=float)
+    mean_values = np.asarray(mean, dtype=float)
+    if actual_values.shape != mean_values.shape:
+        raise ValueError("actual and mean must have the same shape")
+    if len(actual_values) == 0:
+        raise ValueError("score needs at least one hour")
+    error = mean_values - actual_values
+    rmse = float(np.sqrt(np.mean(error**2)))
+    mae = float(np.mean(np.abs(error)))
+    pinball = None
+    coverage = None
+    mean_width = None
+    if (lower is None) != (upper is None):
+        raise ValueError("lower and upper must be provided together")
+    if lower is not None and upper is not None:
+        lower_values = np.asarray(lower, dtype=float)
+        upper_values = np.asarray(upper, dtype=float)
+        if lower_values.shape != actual_values.shape or upper_values.shape != actual_values.shape:
+            raise ValueError("actual, lower and upper must have the same shape")
+        alpha = 1.0 - confidence
+        pinball = 0.5 * (
+            _pinball_loss(actual_values, lower_values, alpha / 2.0)
+            + _pinball_loss(actual_values, upper_values, 1.0 - alpha / 2.0)
+        )
+        coverage = float(np.mean((actual_values >= lower_values) & (actual_values <= upper_values)))
+        mean_width = float(np.mean(upper_values - lower_values))
+    return ModelScore(
+        model=model,
+        rmse_ct_kwh=rmse,
+        mae_ct_kwh=mae,
+        pinball_loss_ct_kwh=pinball,
+        coverage_95=coverage,
+        mean_width_ct_kwh=mean_width,
+    )
 
 
 @dataclass(frozen=True)
@@ -206,6 +261,7 @@ def backtest(
     folds: int,
     spec: SarimaSpec = DEFAULT_SPEC,
     exog: pd.DataFrame | None = None,
+    confidence: float = 0.95,
     timezone: str = DEFAULT_TIMEZONE,
 ) -> BacktestResult:
     """Rolling-origin backtest over the last ``folds`` complete local days.
@@ -216,6 +272,8 @@ def backtest(
     """
     if folds < 1:
         raise ValueError("folds must be a positive integer")
+    if not (0.0 < confidence < 1.0):
+        raise ValueError("confidence must be between 0 and 1")
     days = complete_days(prices, timezone)
     required_days = folds + MIN_TRAIN_DAYS
     if len(days) < required_days:
@@ -223,8 +281,11 @@ def backtest(
             f"backtest needs at least {required_days} complete days, found {len(days)}"
         )
 
-    naive_sq_errors: list[np.ndarray] = []
-    sarima_sq_errors: list[np.ndarray] = []
+    actual_parts: list[np.ndarray] = []
+    naive_parts: list[np.ndarray] = []
+    sarima_parts: list[np.ndarray] = []
+    lower_parts: list[np.ndarray] = []
+    upper_parts: list[np.ndarray] = []
     target_days = days[-folds:]
     total_hours = 0
 
@@ -253,25 +314,33 @@ def backtest(
             exog=train_exog,
             future_exog=target_exog,
             spec=spec,
+            confidence=confidence,
         )
         if not sarima_forecast.mean.index.equals(target_hours):
             raise ValueError("SARIMA forecast index does not match target day hours")
 
-        actual_values = actual.to_numpy(dtype=float)
-        naive_sq_errors.append(np.square(naive_pred.to_numpy(dtype=float) - actual_values))
-        sarima_sq_errors.append(
-            np.square(sarima_forecast.mean.to_numpy(dtype=float) - actual_values)
-        )
+        actual_parts.append(actual.to_numpy(dtype=float))
+        naive_parts.append(naive_pred.to_numpy(dtype=float))
+        sarima_parts.append(sarima_forecast.mean.to_numpy(dtype=float))
+        lower_parts.append(sarima_forecast.lower.to_numpy(dtype=float))
+        upper_parts.append(sarima_forecast.upper.to_numpy(dtype=float))
         total_hours += len(target_hours)
 
-    naive_rmse = float(np.sqrt(np.mean(np.concatenate(naive_sq_errors))))
-    sarima_rmse = float(np.sqrt(np.mean(np.concatenate(sarima_sq_errors))))
+    actual_all = np.concatenate(actual_parts)
+    naive_score = score_predictions(
+        NAIVE_MODEL, actual_all, np.concatenate(naive_parts), confidence=confidence
+    )
+    sarima_score = score_predictions(
+        SARIMA_MODEL,
+        actual_all,
+        np.concatenate(sarima_parts),
+        lower=np.concatenate(lower_parts),
+        upper=np.concatenate(upper_parts),
+        confidence=confidence,
+    )
 
     return BacktestResult(
         folds=len(target_days),
         hours=total_hours,
-        scores=(
-            ModelScore(model=NAIVE_MODEL, rmse_ct_kwh=naive_rmse),
-            ModelScore(model=SARIMA_MODEL, rmse_ct_kwh=sarima_rmse),
-        ),
+        scores=(naive_score, sarima_score),
     )

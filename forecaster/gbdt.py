@@ -16,7 +16,7 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from .config import DEFAULT_TIMEZONE
-from .model import Forecast, ModelScore
+from .model import Forecast, ModelScore, score_predictions
 from .prices import berlin_day_hours, complete_days
 
 GBDT_MODEL = "GBDT"
@@ -44,8 +44,6 @@ FUNDAMENTAL_FEATURES = [
     "residual_load_gw",
 ]
 # Prior-day price context: volatility, range, negative hours, 28-day level.
-# Validated on the 28-fold benchmark (5.278 -> 5.170) and 62 earlier held-out
-# days (3.636 -> 3.399, better on 40/62 days).
 PRICE_CONTEXT_COLUMNS = [
     "std_1d",
     "std_7d_mean",
@@ -59,7 +57,7 @@ PRICE_CONTEXT_COLUMNS = [
 FEATURE_COLUMNS = CALENDAR_COLUMNS + LAG_COLUMNS + PRICE_CONTEXT_COLUMNS + FUNDAMENTAL_FEATURES
 MIN_TRAIN_HOURS = 24 * 14
 
-DEFAULT_GBDT_PARAMS = {
+DEFAULT_GBDT_PARAMS: dict[str, Any] = {
     "max_iter": 350,
     "learning_rate": 0.06,
     "max_leaf_nodes": 31,
@@ -69,18 +67,71 @@ DEFAULT_GBDT_PARAMS = {
     "random_state": 0,
 }
 DEFAULT_MAX_TRAIN_DAYS: int | None = None
-# Fallback fixed calibration when no rolling backtest residuals are available:
-# the raw 2.5/97.5 quantile models under-cover (80.4% raw on the base GBDT,
-# 88.8% on the final price-context model) and are off-centre. Centring their
-# average half-width on the mean and widening by 1.35 lifts coverage to
-# 95.4% on the base GBDT and 96.1% on the final model (mean width 14.43 ct/kWh).
+# Fixed fallback widening when calibration residuals are insufficient.
 BAND_WIDEN = 1.35
-# Rolling additive conformal calibration (conformalized quantile regression):
-# on the final model over 28 folds, calibrating an additive offset on the
-# previous 14 out-of-sample days reached 95.8% coverage at 14.06 ct/kWh mean
-# width (vs 14.43 fixed; 25/28 days >= 90% covered).
 CONFORMAL_WINDOW_FOLDS = 14
-CONFORMAL_FLOOR_FRACTION = 0.5
+MIN_CALIBRATION_HOURS = 24
+
+
+@dataclass(frozen=True)
+class ConformalCalibration:
+    """Asymmetric additive conformal offsets for lower and upper bounds."""
+
+    lower_offset: float
+    upper_offset: float
+
+    def __post_init__(self) -> None:
+        if self.lower_offset < 0.0 or self.upper_offset < 0.0:
+            raise ValueError("conformal offsets must be non-negative")
+
+
+def _finite_sample_quantile(scores: np.ndarray, level: float) -> float | None:
+    """Finite-sample conformal quantile; None when the rank exceeds the sample."""
+    count = len(scores)
+    if count == 0:
+        return None
+    rank = int(np.ceil((count + 1) * level))
+    if rank > count:
+        return None
+    ordered = np.sort(scores)
+    return max(float(ordered[rank - 1]), 0.0)
+
+
+def calibrate_band(
+    lower_scores: np.ndarray,
+    upper_scores: np.ndarray,
+    *,
+    confidence: float = 0.95,
+    mode: str = "asymmetric",
+) -> ConformalCalibration | None:
+    """Calibrate separate (or symmetric) additive CQR offsets from signed scores.
+
+    ``lower_scores`` are ``lower_raw - actual`` and ``upper_scores`` are
+    ``actual - upper_raw``; coverage level per one-sided bound is
+    ``(1 + confidence) / 2`` for asymmetric calibration. Symmetric CQR is kept
+    only for benchmark comparison.
+    """
+    if not (0.0 < confidence < 1.0):
+        raise ValueError("confidence must be between 0 and 1")
+    if mode not in ("asymmetric", "symmetric"):
+        raise ValueError(f"unknown calibration mode: {mode!r}")
+    lower = np.asarray(lower_scores, dtype=float)
+    upper = np.asarray(upper_scores, dtype=float)
+    if len(lower) != len(upper):
+        raise ValueError("lower and upper calibration scores must have equal length")
+    if len(lower) < MIN_CALIBRATION_HOURS:
+        return None
+    if mode == "symmetric":
+        offset = _finite_sample_quantile(np.maximum(lower, upper), confidence)
+        if offset is None:
+            return None
+        return ConformalCalibration(lower_offset=offset, upper_offset=offset)
+    level = (1.0 + confidence) / 2.0
+    lower_offset = _finite_sample_quantile(lower, level)
+    upper_offset = _finite_sample_quantile(upper, level)
+    if lower_offset is None or upper_offset is None:
+        return None
+    return ConformalCalibration(lower_offset=lower_offset, upper_offset=upper_offset)
 
 
 def _hist_model(
@@ -91,6 +142,32 @@ def _hist_model(
         kwargs.update(params)
     kwargs.update(overrides)
     return HistGradientBoostingRegressor(**kwargs)
+
+
+def _local_frame(index: pd.DatetimeIndex, timezone: str) -> pd.DatetimeIndex:
+    if index.tz is not None:
+        return index.tz_convert(timezone)
+    return index
+
+
+def _credit_lag_matrix(
+    series: pd.Series,
+    day_index: pd.DatetimeIndex,
+    max_lag: int,
+) -> pd.DataFrame:
+    reindexed = series.reindex(day_index)
+    return pd.DataFrame(
+        {lag: reindexed.shift(lag) for lag in range(1, max_lag + 1)},
+        index=day_index,
+    )
+
+
+def _all_finite_mean(frame: pd.DataFrame) -> pd.Series:
+    return frame.mean(axis=1).where(frame.notna().all(axis=1))
+
+
+def _all_finite_std(frame: pd.DataFrame) -> pd.Series:
+    return frame.std(axis=1, ddof=0).where(frame.notna().all(axis=1))
 
 
 def build_feature_frame(
@@ -114,7 +191,7 @@ def build_feature_frame(
         start = min(start, extra_hours[0])
         end = max(end, extra_hours[-1])
     index = pd.date_range(start=start, end=end, freq="1h")
-    local_index = index.tz_convert(timezone) if index.tz is not None else index
+    local_index = _local_frame(index, timezone)
     y = prices.reindex(index)
 
     frame = pd.DataFrame(index=index)
@@ -129,85 +206,84 @@ def build_feature_frame(
     frame["month_sin"] = np.sin(2 * np.pi * month / 12.0)
     frame["month_cos"] = np.cos(2 * np.pi * month / 12.0)
 
-    hours = index.hour.to_numpy()
-    price_by = {
-        (ts.date(), ts.hour): float(value) for ts, value in prices.items() if pd.notna(value)
-    }
-    dates = index.date
+    # Vectorized same-calendar-hour lags keyed by local (date, hour).
+    valid = prices.loc[prices.notna()]
+    valid_local_index = _local_frame(valid.index, timezone)
+    valid_dates = valid_local_index.normalize()
+    if valid_dates.tz is not None:
+        valid_dates = valid_dates.tz_localize(None)
+    price_keys = pd.MultiIndex.from_arrays(
+        [valid_dates, valid_local_index.hour], names=["date", "hour"]
+    )
+    price_by_key = pd.Series(valid.to_numpy(dtype=float), index=price_keys)
+    price_by_key = price_by_key.loc[~price_by_key.index.duplicated(keep="last")]
+    local_dates = local_index.normalize()
+    if local_dates.tz is not None:
+        local_dates = local_dates.tz_localize(None)
+    row_hours = local_index.hour
     for name, lag_days in (("lag1d", 1), ("lag2d", 2), ("lag7d", 7), ("lag14d", 14)):
-        frame[name] = [
-            price_by.get((day - timedelta(days=lag_days), int(hour)), np.nan)
-            for day, hour in zip(dates, hours, strict=False)
-        ]
+        target_keys = pd.MultiIndex.from_arrays(
+            [local_dates - pd.Timedelta(days=lag_days), row_hours],
+            names=["date", "hour"],
+        )
+        frame[name] = price_by_key.reindex(target_keys).to_numpy(dtype=float)
 
-    daily_mean = prices.groupby(prices.index.normalize()).mean()
-    daily_std = prices.groupby(prices.index.normalize()).std()
-    daily_max = prices.groupby(prices.index.normalize()).max()
-    daily_min = prices.groupby(prices.index.normalize()).min()
-    daily_neg = (prices < 0).astype(float).groupby(prices.index.normalize()).sum()
+    # Vectorized daily statistics and rolling day context.
+    full_local_index = _local_frame(prices.index, timezone)
+    local_prices = pd.Series(prices.to_numpy(dtype=float), index=full_local_index)
+    local_dates_all = full_local_index.normalize()
+    if local_dates_all.tz is not None:
+        local_dates_all = local_dates_all.tz_localize(None)
+    grouped_dates = local_dates_all
+    daily_mean = local_prices.groupby(grouped_dates).mean()
+    daily_std = local_prices.groupby(grouped_dates).std()
+    daily_max = local_prices.groupby(grouped_dates).max()
+    daily_min = local_prices.groupby(grouped_dates).min()
+    daily_neg = (local_prices < 0).astype(float).groupby(grouped_dates).sum()
     daily_mean28 = daily_mean.rolling(28, min_periods=14).mean()
-    mean_by_date = {ts.date(): float(value) for ts, value in daily_mean.items()}
-    std_by_date = {ts.date(): float(value) for ts, value in daily_std.items()}
-    max_by_date = {ts.date(): float(value) for ts, value in daily_max.items()}
-    min_by_date = {ts.date(): float(value) for ts, value in daily_min.items()}
-    neg_by_date = {ts.date(): float(value) for ts, value in daily_neg.items()}
-    mean28_by_date = {
-        ts.date(): float(value) for ts, value in daily_mean28.items() if pd.notna(value)
-    }
 
-    stats: dict = {}
-    context: dict = {}
-    for day in dict.fromkeys(index.date):
-        means = [mean_by_date.get(day - timedelta(days=k), np.nan) for k in range(1, 15)]
-        stds7 = [std_by_date.get(day - timedelta(days=k), np.nan) for k in range(1, 8)]
-        stds14 = [std_by_date.get(day - timedelta(days=k), np.nan) for k in range(1, 15)]
-        m1 = means[0]
-        m3 = float(np.mean(means[:3])) if np.isfinite(means[:3]).all() else np.nan
-        m7 = float(np.mean(means[:7])) if np.isfinite(means[:7]).all() else np.nan
-        m14 = float(np.mean(means)) if np.isfinite(means).all() else np.nan
-        s7 = float(np.std(stds7)) if np.isfinite(stds7).all() else np.nan
-        stats[day] = (
-            m1,
-            m3,
-            m7,
-            m14,
-            s7,
-            m1 - m3 if np.isfinite(m3) else np.nan,
-            m1 - m7 if np.isfinite(m7) else np.nan,
-        )
-        prev_max = max_by_date.get(day - timedelta(days=1), np.nan)
-        prev_min = min_by_date.get(day - timedelta(days=1), np.nan)
-        context[day] = (
-            std_by_date.get(day - timedelta(days=1), np.nan),
-            float(np.mean(stds7)) if np.isfinite(stds7).all() else np.nan,
-            float(np.mean(stds14)) if np.isfinite(stds14).all() else np.nan,
-            prev_max,
-            prev_min,
-            neg_by_date.get(day - timedelta(days=1), np.nan),
-            prev_max - prev_min if np.isfinite(prev_max) and np.isfinite(prev_min) else np.nan,
-            mean28_by_date.get(day - timedelta(days=1), np.nan),
-        )
-    stats_array = np.array(
-        [stats.get(day, (np.nan,) * 7) for day in index.date],
-        dtype=float,
+    day_index = pd.date_range(local_dates[0], local_dates[-1], freq="D")
+    mean_lags = _credit_lag_matrix(daily_mean, day_index, 14)
+    std_lags = _credit_lag_matrix(daily_std, day_index, 14)
+    max_lags = _credit_lag_matrix(daily_max, day_index, 1)
+    min_lags = _credit_lag_matrix(daily_min, day_index, 1)
+    neg_lags = _credit_lag_matrix(daily_neg, day_index, 1)
+    mean28_lags = _credit_lag_matrix(daily_mean28, day_index, 1)
+
+    mean_1d = mean_lags[1]
+    mean_3d = _all_finite_mean(mean_lags[[1, 2, 3]])
+    mean_7d = _all_finite_mean(mean_lags[[1, 2, 3, 4, 5, 6, 7]])
+    mean_14d = _all_finite_mean(mean_lags[list(range(1, 15))])
+    std_1d = std_lags[1]
+    std_7d = _all_finite_std(std_lags[[1, 2, 3, 4, 5, 6, 7]])
+    std_7d_mean = _all_finite_mean(std_lags[[1, 2, 3, 4, 5, 6, 7]])
+    std_14d_mean = _all_finite_mean(std_lags[list(range(1, 15))])
+    max_1d = max_lags[1]
+    min_1d = min_lags[1]
+    range_1d = max_1d - min_1d
+    daily_features = pd.DataFrame(
+        {
+            "mean_1d": mean_1d,
+            "mean_3d": mean_3d,
+            "mean_7d": mean_7d,
+            "mean_14d": mean_14d,
+            "std_7d": std_7d,
+            "delta_1d_3d": mean_1d - mean_3d,
+            "delta_1d_7d": mean_1d - mean_7d,
+            "std_1d": std_1d,
+            "std_7d_mean": std_7d_mean,
+            "std_14d_mean": std_14d_mean,
+            "max_1d": max_1d,
+            "min_1d": min_1d,
+            "neg_1d": neg_lags[1],
+            "range_1d": range_1d,
+            "mean_28d": mean28_lags[1],
+        },
+        index=day_index,
     )
-    stat_columns = [
-        "mean_1d",
-        "mean_3d",
-        "mean_7d",
-        "mean_14d",
-        "std_7d",
-        "delta_1d_3d",
-        "delta_1d_7d",
-    ]
-    for position, name in enumerate(stat_columns):
-        frame[name] = stats_array[:, position]
-    context_array = np.array(
-        [context.get(day, (np.nan,) * len(PRICE_CONTEXT_COLUMNS)) for day in index.date],
-        dtype=float,
-    )
-    for position, name in enumerate(PRICE_CONTEXT_COLUMNS):
-        frame[name] = context_array[:, position]
+    row_features = daily_features.reindex(local_dates)
+    for column in daily_features.columns:
+        frame[column] = row_features[column].to_numpy(dtype=float)
     frame["mean_28d"] = frame["mean_28d"].fillna(frame["mean_14d"])
 
     for name in ("lag1d", "lag2d", "lag7d", "lag14d"):
@@ -228,11 +304,11 @@ def _fit_predictions(
     *,
     confidence: float,
     max_train_days: int | None,
-    params: dict | None,
+    params: dict[str, Any] | None,
     feature_columns: list[str] | None,
     timezone: str = DEFAULT_TIMEZONE,
-) -> tuple[pd.DatetimeIndex, np.ndarray, np.ndarray]:
-    """Fit mean and quantile models; return target index, mean and raw centred half-width."""
+) -> tuple[pd.DatetimeIndex, np.ndarray, np.ndarray, np.ndarray]:
+    """Fit mean and separate lower/upper quantile models; return raw predictions."""
     if not (0.0 < confidence < 1.0):
         raise ValueError("confidence must be between 0 and 1")
     if len(target_hours) == 0:
@@ -257,39 +333,28 @@ def _fit_predictions(
     x_target = target[columns].to_numpy(dtype=float)
 
     mean_model = _hist_model(params).fit(x_train, y_train)
-    mean = mean_model.predict(x_target)
+    mean = np.asarray(mean_model.predict(x_target), dtype=float)
     alpha = (1.0 - confidence) / 2.0
     lower_model = _hist_model(params, loss="quantile", quantile=alpha).fit(x_train, y_train)
     upper_model = _hist_model(params, loss="quantile", quantile=1.0 - alpha).fit(x_train, y_train)
-    raw_half = np.maximum(
-        (upper_model.predict(x_target) - lower_model.predict(x_target)) / 2.0, 0.0
-    )
-    return target_hours, np.asarray(mean, dtype=float), raw_half
+    lower_raw = np.asarray(lower_model.predict(x_target), dtype=float)
+    upper_raw = np.asarray(upper_model.predict(x_target), dtype=float)
+    return target_hours, mean, lower_raw, upper_raw
 
 
-def gbdt_forecast(
+def gbdt_raw_predictions(
     prices: pd.Series,
     fundamentals: pd.DataFrame,
     target_hours: pd.DatetimeIndex,
     *,
     confidence: float = 0.95,
     max_train_days: int | None = DEFAULT_MAX_TRAIN_DAYS,
-    params: dict | None = None,
+    params: dict[str, Any] | None = None,
     feature_columns: list[str] | None = None,
-    band_calibration: tuple[float, float] | None = None,
     timezone: str = DEFAULT_TIMEZONE,
-) -> Forecast:
-    """Fit three boosted-tree models (mean + quantile band) and forecast ``target_hours``.
-
-    Without ``band_calibration`` the centred quantile half-width is multiplied by
-    ``BAND_WIDEN``. With ``(floor, offset)`` from the rolling backtest, the half-width
-    is ``max(raw_half, floor) + offset`` (additive conformalized quantile regression).
-    """
-    if band_calibration is not None:
-        floor, offset = band_calibration
-        if floor < 0.0 or offset < 0.0:
-            raise ValueError("band calibration values must be non-negative")
-    target_hours, mean, raw_half = _fit_predictions(
+) -> tuple[pd.DatetimeIndex, np.ndarray, np.ndarray, np.ndarray]:
+    """Return target index, mean, and raw lower/upper quantile predictions."""
+    return _fit_predictions(
         prices,
         fundamentals,
         target_hours,
@@ -299,14 +364,56 @@ def gbdt_forecast(
         feature_columns=feature_columns,
         timezone=timezone,
     )
-    if band_calibration is None:
-        half = raw_half * BAND_WIDEN
-    else:
-        floor, offset = band_calibration
-        half = np.maximum(raw_half, floor) + offset
-    lower = mean - half
-    upper = mean + half
 
+
+def apply_band(
+    mean: np.ndarray,
+    lower_raw: np.ndarray,
+    upper_raw: np.ndarray,
+    *,
+    calibration: ConformalCalibration | None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Apply asymmetric offsets or the fixed widening fallback to raw quantiles."""
+    base_lower = np.minimum(lower_raw, mean)
+    base_upper = np.maximum(upper_raw, mean)
+    if calibration is None:
+        lower = mean - (mean - base_lower) * BAND_WIDEN
+        upper = mean + (base_upper - mean) * BAND_WIDEN
+        return lower, upper
+    lower = base_lower - calibration.lower_offset
+    upper = base_upper + calibration.upper_offset
+    return lower, upper
+
+
+def gbdt_forecast(
+    prices: pd.Series,
+    fundamentals: pd.DataFrame,
+    target_hours: pd.DatetimeIndex,
+    *,
+    confidence: float = 0.95,
+    max_train_days: int | None = DEFAULT_MAX_TRAIN_DAYS,
+    params: dict[str, Any] | None = None,
+    feature_columns: list[str] | None = None,
+    band_calibration: ConformalCalibration | None = None,
+    timezone: str = DEFAULT_TIMEZONE,
+) -> Forecast:
+    """Fit mean and separate quantile models and forecast ``target_hours``.
+
+    With ``band_calibration`` separate additive lower/upper offsets apply to
+    the raw quantile bounds; without it the asymmetric raw widths are widened
+    by ``BAND_WIDEN`` as a safe fallback.
+    """
+    target_hours, mean, lower_raw, upper_raw = _fit_predictions(
+        prices,
+        fundamentals,
+        target_hours,
+        confidence=confidence,
+        max_train_days=max_train_days,
+        params=params,
+        feature_columns=feature_columns,
+        timezone=timezone,
+    )
+    lower, upper = apply_band(mean, lower_raw, upper_raw, calibration=band_calibration)
     return Forecast(
         mean=pd.Series(mean, index=target_hours, name="mean"),
         lower=pd.Series(lower, index=target_hours, name="lower"),
@@ -316,11 +423,12 @@ def gbdt_forecast(
 
 @dataclass(frozen=True)
 class GBDTBacktest:
-    """Pooled GBDT backtest score and its out-of-sample conformal band calibration."""
+    """Pooled GBDT score, asymmetric conformal calibration, and skipped folds."""
 
     score: ModelScore
-    calibration: tuple[float, float] | None
+    calibration: ConformalCalibration | None
     calibration_hours: int
+    skipped_folds: int = 0
 
 
 def gbdt_backtest_report(
@@ -330,63 +438,93 @@ def gbdt_backtest_report(
     folds: int,
     confidence: float = 0.95,
     max_train_days: int | None = DEFAULT_MAX_TRAIN_DAYS,
-    params: dict | None = None,
+    params: dict[str, Any] | None = None,
     feature_columns: list[str] | None = None,
     calibration_skip_day: date | None = None,
     timezone: str = DEFAULT_TIMEZONE,
 ) -> GBDTBacktest:
-    """Pooled RMSE over the last ``folds`` complete days plus additive CQR calibration.
+    """Pooled score over usable folds and asymmetric CQR calibration offsets.
 
-    Calibration scores (``|error| - max(raw_half, floor)``) come from the out-of-sample
-    backtest folds; ``calibration_skip_day`` excludes the forecast day itself when its
-    published prices are already part of the backtest (post-auction run).
+    Folds whose target hours lack features (or that have too few training rows)
+    are skipped; calibration scores come from the remaining out-of-sample folds.
+    ``calibration_skip_day`` excludes the forecast day itself from calibration
+    when its published prices are already part of the backtest.
     """
     if folds < 1:
         raise ValueError("folds must be a positive integer")
+    if not (0.0 < confidence < 1.0):
+        raise ValueError("confidence must be between 0 and 1")
     days = complete_days(prices, timezone)
     if len(days) < folds + 1:
         raise ValueError("not enough complete days for the GBDT backtest")
-    squared: list[np.ndarray] = []
-    abs_errors: list[np.ndarray] = []
-    raw_halves: list[np.ndarray] = []
+
+    actual_parts: list[np.ndarray] = []
+    mean_parts: list[np.ndarray] = []
+    lower_parts: list[np.ndarray] = []
+    upper_parts: list[np.ndarray] = []
+    lower_scores: list[np.ndarray] = []
+    upper_scores: list[np.ndarray] = []
+    skipped = 0
+
     for day in days[-folds:]:
         target_hours = berlin_day_hours(day, timezone)
         actual = prices.reindex(target_hours).to_numpy(dtype=float)
         if np.isnan(actual).any():
             raise ValueError(f"missing published values for backtest day {day.isoformat()}")
         train_prices = prices.loc[prices.index < target_hours[0]]
-        target_hours, mean, raw_half = _fit_predictions(
-            train_prices,
-            fundamentals,
-            target_hours,
-            confidence=confidence,
-            max_train_days=max_train_days,
-            params=params,
-            feature_columns=feature_columns,
-            timezone=timezone,
-        )
-        error = mean - actual
-        squared.append(error**2)
+        try:
+            target_hours, mean, lower_raw, upper_raw = _fit_predictions(
+                train_prices,
+                fundamentals,
+                target_hours,
+                confidence=confidence,
+                max_train_days=max_train_days,
+                params=params,
+                feature_columns=feature_columns,
+                timezone=timezone,
+            )
+        except ValueError:
+            skipped += 1
+            continue
+        actual_parts.append(actual)
+        mean_parts.append(mean)
+        lower_parts.append(lower_raw)
+        upper_parts.append(upper_raw)
         if calibration_skip_day is None or day != calibration_skip_day:
-            abs_errors.append(np.abs(error))
-            raw_halves.append(raw_half)
-    rmse = float(np.sqrt(np.mean(np.concatenate(squared))))
-    score = ModelScore(model=GBDT_MODEL, rmse_ct_kwh=rmse)
+            lower_scores.append(lower_raw - actual)
+            upper_scores.append(actual - upper_raw)
 
-    calibration: tuple[float, float] | None = None
-    hours = 0
-    if abs_errors:
-        abs_all = np.concatenate(abs_errors)
-        half_all = np.concatenate(raw_halves)
-        hours = int(len(abs_all))
-        if hours >= 24:
-            floor = max(0.5, CONFORMAL_FLOOR_FRACTION * float(np.median(half_all)))
-            scores = abs_all - np.maximum(half_all, floor)
-            rank = int(np.ceil((hours + 1) * confidence))
-            if rank <= hours:
-                offset = max(float(np.sort(scores)[rank - 1]), 0.0)
-                calibration = (float(floor), float(offset))
-    return GBDTBacktest(score=score, calibration=calibration, calibration_hours=hours)
+    if not actual_parts:
+        raise ValueError("no usable folds for the GBDT backtest")
+
+    actual_all = np.concatenate(actual_parts)
+    mean_all = np.concatenate(mean_parts)
+    lower_all = np.concatenate(lower_parts)
+    upper_all = np.concatenate(upper_parts)
+    score = score_predictions(
+        GBDT_MODEL,
+        actual_all,
+        mean_all,
+        lower=lower_all,
+        upper=upper_all,
+        confidence=confidence,
+    )
+
+    calibration_hours = sum(len(part) for part in lower_scores)
+    calibration = None
+    if lower_scores:
+        calibration = calibrate_band(
+            np.concatenate(lower_scores),
+            np.concatenate(upper_scores),
+            confidence=confidence,
+            mode="asymmetric",
+        )
+    return GBDTBacktest(
+        score=score,
+        calibration=calibration,
+        calibration_hours=int(calibration_hours),
+        skipped_folds=skipped,
+    )
 
 
 def gbdt_backtest_score(
@@ -396,11 +534,11 @@ def gbdt_backtest_score(
     folds: int,
     confidence: float = 0.95,
     max_train_days: int | None = DEFAULT_MAX_TRAIN_DAYS,
-    params: dict | None = None,
+    params: dict[str, Any] | None = None,
     feature_columns: list[str] | None = None,
     timezone: str = DEFAULT_TIMEZONE,
 ) -> ModelScore:
-    """Pooled RMSE of the GBDT forecast over the last ``folds`` complete days."""
+    """Pooled score of the GBDT forecast over the last ``folds`` complete days."""
     return gbdt_backtest_report(
         prices,
         fundamentals,

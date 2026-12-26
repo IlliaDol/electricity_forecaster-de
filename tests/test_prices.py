@@ -671,6 +671,179 @@ def test_fetch_renewables_smard_uses_forecast_filters_and_gw_columns():
     assert [call["url"] for call in session.calls] == expected_urls
 
 
+def test_fetch_prices_cache_reuses_historical_and_refreshes_recent_after_ttl(tmp_path):
+    settings = Settings(
+        history_days=500,
+        cache_dir=str(tmp_path / "cache"),
+        cache_ttl_seconds=3600.0,
+        request_attempts=1,
+        request_backoff_seconds=0.0,
+    )
+    payload_2025 = make_payload(pd.Timestamp("2025-12-31 22:00", tz="Europe/Berlin"), [100.0] * 8)
+    payload_2026 = make_payload(pd.Timestamp("2026-01-01 00:00", tz="Europe/Berlin"), [200.0] * 8)
+    first_session = FakeSession(FakeResponse(payload_2025), FakeResponse(payload_2026))
+
+    series = fetch_prices(settings, now=NOW, session=first_session)
+
+    assert len(first_session.calls) == 2
+    assert first_session.calls[0]["params"]["start"] == "2025-01-01"
+    assert first_session.calls[0]["params"]["end"] == "2025-12-31"
+    assert first_session.calls[1]["params"]["start"] == "2026-01-01"
+    assert first_session.calls[1]["params"]["end"] == "2026-12-21"
+    assert series.tolist() == pytest.approx([10.0, 10.0, 20.0, 20.0])
+    assert list((tmp_path / "cache").glob("*.json"))
+
+    cached_session = FakeSession()
+    cached = fetch_prices(settings, now=NOW, session=cached_session)
+    assert cached_session.calls == []
+    assert cached.equals(series)
+
+    stale_settings = Settings(
+        history_days=500,
+        cache_dir=str(tmp_path / "cache"),
+        cache_ttl_seconds=0.0,
+        request_attempts=1,
+        request_backoff_seconds=0.0,
+    )
+    payload_2026_new = make_payload(
+        pd.Timestamp("2026-01-01 00:00", tz="Europe/Berlin"), [300.0] * 8
+    )
+    refresh_session = FakeSession(FakeResponse(payload_2026_new))
+
+    refreshed = fetch_prices(stale_settings, now=NOW, session=refresh_session)
+
+    assert len(refresh_session.calls) == 1
+    assert refresh_session.calls[0]["params"]["start"] == "2026-01-01"
+    assert refreshed.tolist() == pytest.approx([10.0, 10.0, 30.0, 30.0])
+
+
+def test_fetch_renewables_cache_reuses_and_refreshes_after_ttl(tmp_path):
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+    settings = Settings(
+        history_days=60,
+        cache_dir=str(tmp_path / "cache"),
+        cache_ttl_seconds=3600.0,
+        request_attempts=1,
+        request_backoff_seconds=0.0,
+    )
+
+    def payloads(offset: float) -> list[dict]:
+        return [
+            forecast_payload(start, [1000.0 + offset] * 8, production_type="solar"),
+            forecast_payload(start, [2000.0 + offset] * 8, production_type="wind_onshore"),
+            forecast_payload(start, [3000.0 + offset] * 8, production_type="wind_offshore"),
+            forecast_payload(start, [4000.0 + offset] * 8, production_type="load"),
+        ]
+
+    first_session = FakeSession(*(FakeResponse(p) for p in payloads(0.0)))
+    frame = fetch_renewables(settings, now=NOW, session=first_session)
+    assert len(first_session.calls) == 4
+    assert frame.iloc[0].tolist() == pytest.approx([1.0, 2.0, 3.0, 4.0])
+
+    cached_session = FakeSession()
+    cached = fetch_renewables(settings, now=NOW, session=cached_session)
+    assert cached_session.calls == []
+    assert cached.equals(frame)
+
+    stale_settings = Settings(
+        history_days=60,
+        cache_dir=str(tmp_path / "cache"),
+        cache_ttl_seconds=0.0,
+        request_attempts=1,
+        request_backoff_seconds=0.0,
+    )
+    refresh_session = FakeSession(*(FakeResponse(p) for p in payloads(100.0)))
+    refreshed = fetch_renewables(stale_settings, now=NOW, session=refresh_session)
+    assert len(refresh_session.calls) == 4
+    assert refreshed.iloc[0].tolist() == pytest.approx([1.1, 2.1, 3.1, 4.1])
+
+
+def test_fetch_prices_smard_cache_refreshes_only_recent_slices(tmp_path):
+    settings = Settings(
+        history_days=21,
+        cache_dir=str(tmp_path / "cache"),
+        cache_ttl_seconds=3600.0,
+        request_attempts=1,
+        request_backoff_seconds=0.0,
+    )
+    starts = [
+        pd.Timestamp("2026-12-01 00:00", tz="Europe/Berlin"),
+        pd.Timestamp("2026-12-08 00:00", tz="Europe/Berlin"),
+        pd.Timestamp("2026-12-15 00:00", tz="Europe/Berlin"),
+    ]
+    values = [100.0, 200.0, 300.0]
+    first_outcomes = [FakeResponse(smard_index(starts))]
+    for start, value in zip(starts, values, strict=True):
+        first_outcomes.append(FakeResponse(smard_chunk(start, [value] * 168)))
+    first_session = FakeSession(*first_outcomes)
+
+    series = fetch_prices_smard(settings, now=NOW, session=first_session)
+
+    assert len(first_session.calls) == 4
+    assert len(series) == 21 * 24
+    assert series.iloc[0] == pytest.approx(10.0)
+    assert series.iloc[-1] == pytest.approx(30.0)
+
+    cached_session = FakeSession()
+    cached = fetch_prices_smard(settings, now=NOW, session=cached_session)
+    assert cached_session.calls == []
+    assert cached.equals(series)
+
+    stale_settings = Settings(
+        history_days=21,
+        cache_dir=str(tmp_path / "cache"),
+        cache_ttl_seconds=0.0,
+        request_attempts=1,
+        request_backoff_seconds=0.0,
+    )
+    refresh_session = FakeSession(
+        FakeResponse(smard_index(starts)),
+        FakeResponse(smard_chunk(starts[-1], [400.0] * 168)),
+    )
+    refreshed = fetch_prices_smard(stale_settings, now=NOW, session=refresh_session)
+    assert len(refresh_session.calls) == 2
+    assert refresh_session.calls[0]["url"].endswith("/index_hour.json")
+    assert refresh_session.calls[1]["url"].endswith(
+        f"/4169_DE-LU_hour_{int(starts[-1].timestamp() * 1000)}.json"
+    )
+    assert refreshed.iloc[0] == pytest.approx(10.0)
+    assert refreshed.iloc[-1] == pytest.approx(40.0)
+
+
+def test_cache_read_and_write_failures_warn_and_fetch_live(tmp_path, capsys):
+    cache_dir = tmp_path / "cache"
+    settings = Settings(
+        history_days=60,
+        cache_dir=str(cache_dir),
+        request_attempts=1,
+        request_backoff_seconds=0.0,
+    )
+    payload = load_payload()
+    first = fetch_prices(settings, now=NOW, session=FakeSession(FakeResponse(payload)))
+    assert len(first) == 8
+    for cache_file in cache_dir.glob("*.json"):
+        cache_file.write_text("{not-json", encoding="utf-8")
+
+    second_session = FakeSession(FakeResponse(payload))
+    second = fetch_prices(settings, now=NOW, session=second_session)
+
+    assert len(second_session.calls) == 1
+    assert second.equals(first)
+    assert "cache read failed" in capsys.readouterr().err
+
+    blocked = tmp_path / "blocked-cache"
+    blocked.write_text("file, not a directory", encoding="utf-8")
+    blocked_settings = Settings(
+        history_days=60,
+        cache_dir=str(blocked),
+        request_attempts=1,
+        request_backoff_seconds=0.0,
+    )
+    third = fetch_prices(blocked_settings, now=NOW, session=FakeSession(FakeResponse(payload)))
+    assert len(third) == 8
+    assert "cache write failed" in capsys.readouterr().err
+
+
 def test_settings_reject_invalid_retry_values():
     with pytest.raises(ValueError):
         Settings(request_attempts=0)

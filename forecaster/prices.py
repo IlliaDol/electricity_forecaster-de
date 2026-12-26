@@ -7,9 +7,13 @@ Only this module performs network I/O.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
+import sys
 import time
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -220,6 +224,69 @@ def _local_now(now: datetime | None, tz: ZoneInfo) -> datetime:
     return now.astimezone(tz)
 
 
+def _cache_path(settings: Settings, url: str, params: dict) -> Path | None:
+    if settings.cache_dir is None:
+        return None
+    canonical = json.dumps(
+        {"url": url, "params": params},
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    key = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return Path(settings.cache_dir) / f"{key}.json"
+
+
+def _cache_read(
+    settings: Settings,
+    url: str,
+    params: dict,
+    *,
+    immutable: bool,
+) -> Any | None:
+    path = _cache_path(settings, url, params)
+    if path is None or not path.exists():
+        return None
+    try:
+        envelope = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(envelope, dict) or "payload" not in envelope:
+            raise ValueError("invalid cache envelope")
+        if not immutable:
+            if settings.cache_ttl_seconds <= 0.0:
+                return None
+            saved_at = float(envelope.get("saved_at", 0.0))
+            if time.time() - saved_at > settings.cache_ttl_seconds:
+                return None
+        return envelope["payload"]
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"warning: cache read failed for {url}: {exc}", file=sys.stderr)
+        return None
+
+
+def _cache_write(
+    settings: Settings,
+    url: str,
+    params: dict,
+    payload: Any,
+) -> None:
+    path = _cache_path(settings, url, params)
+    if path is None:
+        return
+    temporary = path.with_name(f"{path.name}.{time.time_ns()}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        envelope = {"saved_at": time.time(), "url": url, "params": params, "payload": payload}
+        temporary.write_text(json.dumps(envelope, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(path)
+    except (OSError, TypeError, ValueError) as exc:
+        print(f"warning: cache write failed for {url}: {exc}", file=sys.stderr)
+        if temporary.exists():
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
+
+
 def _get_json(
     url: str,
     params: dict,
@@ -227,8 +294,12 @@ def _get_json(
     session: requests.Session | None,
     settings: Settings,
     label: str,
+    cache_immutable: bool = False,
 ) -> Any:
-    """GET a JSON payload, retrying timeouts, connection errors, HTTP 429 and 5xx."""
+    """GET a JSON payload with disk caching, retries and exponential backoff."""
+    cached = _cache_read(settings, url, params, immutable=cache_immutable)
+    if cached is not None:
+        return cached
     get = session.get if session is not None else requests.get
     attempts = settings.request_attempts
     delay = settings.request_backoff_seconds
@@ -238,7 +309,9 @@ def _get_json(
         try:
             response = get(url, params=params, timeout=REQUEST_TIMEOUT_SECONDS)
             response.raise_for_status()
-            return response.json()
+            payload = response.json()
+            _cache_write(settings, url, params, payload)
+            return payload
         except requests.HTTPError as exc:
             status = exc.response.status_code if exc.response is not None else None
             last_error = exc
@@ -258,6 +331,56 @@ def _get_json(
     raise DataError(f"{label} request failed after {attempts} attempt(s): {last_error}")
 
 
+def _ec_year_chunks(
+    start: date,
+    end: date,
+    today: date,
+) -> list[tuple[date, date, bool]]:
+    """Split an Energy-Charts date range into stable calendar-year chunks.
+
+    Chunks ending at least two days before ``today`` are immutable history;
+    chunks touching recent/today/tomorrow data refresh under the cache TTL.
+    """
+    cutoff = today - timedelta(days=2)
+    chunks: list[tuple[date, date, bool]] = []
+    for year in range(start.year, end.year + 1):
+        chunk_start = date(year, 1, 1)
+        chunk_end = end if year == end.year else date(year, 12, 31)
+        chunks.append((chunk_start, chunk_end, chunk_end <= cutoff))
+    return chunks
+
+
+def _combine_ec_payloads(
+    payloads: list[Any], *, timestamp_key: str, value_key: str, label: str
+) -> dict:
+    if not payloads:
+        raise DataError(f"{label} returned no payloads")
+    first = payloads[0]
+    if not isinstance(first, dict):
+        raise DataError(f"{label} returned an unexpected payload")
+    combined = dict(first)
+    merged_timestamps: list = []
+    merged_values: list = []
+    for payload in payloads:
+        if (
+            not isinstance(payload, dict)
+            or not isinstance(payload.get(timestamp_key), list)
+            or not isinstance(payload.get(value_key), list)
+        ):
+            raise DataError(f"{label} returned an unexpected payload shape")
+        merged_timestamps.extend(payload[timestamp_key])
+        merged_values.extend(payload[value_key])
+    combined[timestamp_key] = merged_timestamps
+    combined[value_key] = merged_values
+    return combined
+
+
+def _filter_window(series: pd.Series, start: date, end: date, timezone: str) -> pd.Series:
+    start_ts = pd.Timestamp(start.isoformat(), tz=timezone)
+    end_ts = pd.Timestamp((end + timedelta(days=1)).isoformat(), tz=timezone)
+    return series.loc[(series.index >= start_ts) & (series.index < end_ts)]
+
+
 def fetch_prices(
     settings: Settings = DEFAULT_SETTINGS,
     *,
@@ -268,6 +391,35 @@ def fetch_prices(
     tz = ZoneInfo(settings.timezone)
     now = _local_now(now, tz)
     start, end = request_dates(settings, now.date())
+    if settings.cache_dir is not None:
+        chunks = _ec_year_chunks(start, end, now.date())
+        payloads = [
+            _get_json(
+                settings.api_url,
+                {
+                    "bzn": settings.bzn,
+                    "start": chunk_start.isoformat(),
+                    "end": chunk_end.isoformat(),
+                },
+                session=session,
+                settings=settings,
+                label="price API",
+                cache_immutable=immutable,
+            )
+            for chunk_start, chunk_end, immutable in chunks
+        ]
+        payload = _combine_ec_payloads(
+            payloads,
+            timestamp_key="unix_seconds",
+            value_key="price",
+            label="price API",
+        )
+        return _filter_window(
+            parse_payload(payload, timezone=settings.timezone),
+            start,
+            end,
+            settings.timezone,
+        )
     params = {
         "bzn": settings.bzn,
         "start": start.isoformat(),
@@ -293,30 +445,53 @@ def fetch_renewables(
     tz = ZoneInfo(settings.timezone)
     now = _local_now(now, tz)
     start, end = request_dates(settings, now.date())
+    chunks = _ec_year_chunks(start, end, now.date()) if settings.cache_dir is not None else []
     series: list[pd.Series] = []
 
     for production_type in RENEWABLE_TYPES:
-        params = {
+        base_params = {
             "country": settings.renewables_country,
             "production_type": production_type,
             "forecast_type": EXPECTED_FORECAST_TYPE,
-            "start": start.isoformat(),
-            "end": end.isoformat(),
         }
-        payload = _get_json(
-            settings.renewables_url,
-            params,
-            session=session,
-            settings=settings,
-            label=f"renewables API ({production_type})",
-        )
-        series.append(
-            parse_renewables_payload(
-                payload,
-                production_type=production_type,
-                timezone=settings.timezone,
+        if settings.cache_dir is not None:
+            payloads = [
+                _get_json(
+                    settings.renewables_url,
+                    {
+                        **base_params,
+                        "start": chunk_start.isoformat(),
+                        "end": chunk_end.isoformat(),
+                    },
+                    session=session,
+                    settings=settings,
+                    label=f"renewables API ({production_type})",
+                    cache_immutable=immutable,
+                )
+                for chunk_start, chunk_end, immutable in chunks
+            ]
+            payload = _combine_ec_payloads(
+                payloads,
+                timestamp_key="unix_seconds",
+                value_key="forecast_values",
+                label=f"renewables API ({production_type})",
             )
+        else:
+            payload = _get_json(
+                settings.renewables_url,
+                {**base_params, "start": start.isoformat(), "end": end.isoformat()},
+                session=session,
+                settings=settings,
+                label=f"renewables API ({production_type})",
+            )
+        parsed = parse_renewables_payload(
+            payload,
+            production_type=production_type,
+            timezone=settings.timezone,
         )
+        if settings.cache_dir is not None:
+            parsed = _filter_window(parsed, start, end, settings.timezone)
+        series.append(parsed)
 
     frame = pd.concat(series, axis=1, join="inner")
     if frame.isna().any().any():
@@ -369,13 +544,17 @@ def _fetch_smard_hourly_series(
         raise DataError(f"SMARD {label} index has no chunks for the requested window")
 
     points: dict[int, float] = {}
+    cutoff = pd.Timestamp(local_now.date() - timedelta(days=2), tz=settings.timezone)
     for raw_ts in selected:
+        chunk_ts = pd.to_datetime(raw_ts, unit="ms", utc=True).tz_convert(settings.timezone)
+        immutable = chunk_ts + SMARD_WEEK <= cutoff
         chunk = _get_json(
             f"{base}/{filter_id}/{region}/{filter_id}_{region}_hour_{raw_ts}.json",
             {},
             session=session,
             settings=settings,
             label=f"SMARD {label} chunk {raw_ts}",
+            cache_immutable=immutable,
         )
         if not isinstance(chunk, dict) or not isinstance(chunk.get("series"), list):
             raise DataError(f"SMARD {label} chunk {raw_ts} has an unexpected shape")

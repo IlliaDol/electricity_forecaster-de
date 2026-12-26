@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from .model import BacktestResult, Forecast
+from .model import BacktestResult, Forecast, ModelScore
 from .recommend import Recommendation
 
 PLACEHOLDERS = ("updated_at", "recommendation", "backtest_table", "forecast_day")
@@ -29,16 +29,30 @@ def format_recommendation(rec: Recommendation) -> str:
     )
 
 
+def _format_metric(value: float | None, *, percent: bool = False) -> str:
+    if value is None:
+        return "—"
+    if percent:
+        return f"{value * 100:.1f}%"
+    return f"{value:.2f}"
+
+
 def format_scores(backtest: BacktestResult) -> str:
-    """Markdown table with one RMSE row per model."""
+    """Markdown table with RMSE, MAE, pinball, coverage and width per model."""
     lines = [
         f"Backtest over {backtest.folds} folds ({backtest.hours} evaluated hours):",
         "",
-        "| Model | RMSE (ct/kWh) |",
-        "|---|---:|",
+        "| Model | RMSE (ct/kWh) | MAE (ct/kWh) | Pinball (ct/kWh) | 95% coverage | Mean width (ct/kWh) |",
+        "|---|---:|---:|---:|---:|---:|",
     ]
     for score in backtest.scores:
-        lines.append(f"| {score.model} | {score.rmse_ct_kwh:.2f} |")
+        lines.append(
+            f"| {score.model} | {_format_metric(score.rmse_ct_kwh)} "
+            f"| {_format_metric(score.mae_ct_kwh)} "
+            f"| {_format_metric(score.pinball_loss_ct_kwh)} "
+            f"| {_format_metric(score.coverage_95, percent=True)} "
+            f"| {_format_metric(score.mean_width_ct_kwh)} |"
+        )
     return "\n".join(lines)
 
 
@@ -68,6 +82,23 @@ def _forecast_rows(forecast: Forecast) -> list[list]:
     ]
 
 
+def _score_payload(score: ModelScore) -> dict:
+    return {
+        "model": score.model,
+        "rmse_ct_kwh": round(float(score.rmse_ct_kwh), 2),
+        "mae_ct_kwh": round(float(score.mae_ct_kwh), 2),
+        "pinball_loss_ct_kwh": (
+            None
+            if score.pinball_loss_ct_kwh is None
+            else round(float(score.pinball_loss_ct_kwh), 2)
+        ),
+        "coverage_95": (None if score.coverage_95 is None else round(float(score.coverage_95), 4)),
+        "mean_width_ct_kwh": (
+            None if score.mean_width_ct_kwh is None else round(float(score.mean_width_ct_kwh), 2)
+        ),
+    }
+
+
 def build_price_data(
     *,
     prices: pd.Series,
@@ -76,6 +107,11 @@ def build_price_data(
     backtest: BacktestResult,
     updated_at: datetime,
     forecast_day: date,
+    model_used: str,
+    price_source: str,
+    features_source: str,
+    degraded: bool,
+    warnings: list[str],
     outlook: Forecast | None = None,
 ) -> dict:
     """Machine-readable snapshot for the live price page (epoch seconds, ct/kWh)."""
@@ -84,6 +120,11 @@ def build_price_data(
     return {
         "updated_at": updated_at.isoformat(timespec="minutes"),
         "forecast_day": forecast_day.isoformat(),
+        "model_used": model_used,
+        "price_source": price_source,
+        "features_source": features_source,
+        "degraded": bool(degraded),
+        "warnings": list(warnings),
         "recommendation": {
             "day": window.start.date().isoformat(),
             "start": _epoch_seconds(window.start),
@@ -95,10 +136,7 @@ def build_price_data(
         "backtest": {
             "folds": backtest.folds,
             "hours": backtest.hours,
-            "scores": [
-                {"model": score.model, "rmse_ct_kwh": round(float(score.rmse_ct_kwh), 2)}
-                for score in backtest.scores
-            ],
+            "scores": [_score_payload(score) for score in backtest.scores],
         },
         "history": [
             [_epoch_seconds(timestamp), round(float(value), 2)]

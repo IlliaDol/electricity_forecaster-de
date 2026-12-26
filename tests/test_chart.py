@@ -62,7 +62,35 @@ def test_build_chart_shows_last_history_forecast_band_and_window():
     assert len(ax.collections) >= 1
     assert len(ax.patches) >= 1
     assert ax.get_title().startswith("DE-LU day-ahead")
+    assert "GBDT forecast" in ax.get_title()
     assert ax.get_legend() is not None
+    labels = [text.get_text() for text in ax.get_legend().get_texts()]
+    assert "GBDT forecast" in labels
+    assert ax.get_xlabel() == "Europe/Berlin time"
+    plt.close(fig)
+
+
+def test_build_chart_names_actual_model_and_degraded_fallback():
+    observed_hours, forecast_hours, prices, forecast, recommendation, updated_at = (
+        make_chart_inputs()
+    )
+
+    fig = build_chart(
+        prices,
+        forecast,
+        recommendation,
+        updated_at=updated_at,
+        model_used="SARIMAX",
+        degraded=True,
+        timezone="UTC",
+    )
+
+    ax = fig.axes[0]
+    assert "SARIMAX forecast" in ax.get_title()
+    assert "degraded fallback" in ax.get_title()
+    labels = [text.get_text() for text in ax.get_legend().get_texts()]
+    assert "SARIMAX forecast (degraded)" in labels
+    assert ax.get_xlabel() == "UTC time"
     plt.close(fig)
 
 

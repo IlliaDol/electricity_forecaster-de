@@ -36,8 +36,8 @@ def make_backtest() -> BacktestResult:
         folds=2,
         hours=48,
         scores=(
-            ModelScore("naive", 1.234),
-            ModelScore("SARIMA", 0.987),
+            ModelScore("naive", 1.234, 0.912),
+            ModelScore("SARIMA", 0.987, 0.744, 0.456, 0.96, 2.345),
         ),
     )
 
@@ -63,9 +63,12 @@ def test_format_scores_renders_markdown_table():
 
     assert "2 folds" in table
     assert "48 evaluated hours" in table
-    assert "| Model | RMSE (ct/kWh) |" in table
-    assert "| naive | 1.23 |" in table
-    assert "| SARIMA | 0.99 |" in table
+    assert (
+        "| Model | RMSE (ct/kWh) | MAE (ct/kWh) | Pinball (ct/kWh) | 95% coverage | Mean width (ct/kWh) |"
+        in table
+    )
+    assert "| naive | 1.23 | 0.91 | — | — | — |" in table
+    assert "| SARIMA | 0.99 | 0.74 | 0.46 | 96.0% | 2.35 |" in table
 
 
 def test_render_readme_fills_all_placeholders():
@@ -128,11 +131,21 @@ def test_build_price_data_exports_history_forecast_and_recommendation():
         backtest=make_backtest(),
         updated_at=datetime(2026, 12, 20, 18, 0, tzinfo=ZoneInfo("Europe/Berlin")),
         forecast_day=date(2027, 1, 1),
+        model_used="GBDT",
+        price_source="Energy-Charts",
+        features_source="Energy-Charts",
+        degraded=False,
+        warnings=[],
         outlook=outlook,
     )
 
     assert data["updated_at"] == "2026-12-20T18:00+01:00"
     assert data["forecast_day"] == "2027-01-01"
+    assert data["model_used"] == "GBDT"
+    assert data["price_source"] == "Energy-Charts"
+    assert data["features_source"] == "Energy-Charts"
+    assert data["degraded"] is False
+    assert data["warnings"] == []
     assert data["recommendation"]["day"] == "2026-12-21"
     assert data["recommendation"]["start"] == int(
         pd.Timestamp("2026-12-21 13:00", tz="Europe/Berlin").timestamp()
@@ -147,8 +160,22 @@ def test_build_price_data_exports_history_forecast_and_recommendation():
         "folds": 2,
         "hours": 48,
         "scores": [
-            {"model": "naive", "rmse_ct_kwh": 1.23},
-            {"model": "SARIMA", "rmse_ct_kwh": 0.99},
+            {
+                "model": "naive",
+                "rmse_ct_kwh": 1.23,
+                "mae_ct_kwh": 0.91,
+                "pinball_loss_ct_kwh": None,
+                "coverage_95": None,
+                "mean_width_ct_kwh": None,
+            },
+            {
+                "model": "SARIMA",
+                "rmse_ct_kwh": 0.99,
+                "mae_ct_kwh": 0.74,
+                "pinball_loss_ct_kwh": 0.46,
+                "coverage_95": 0.96,
+                "mean_width_ct_kwh": 2.35,
+            },
         ],
     }
     assert len(data["history"]) == 24
@@ -170,8 +197,20 @@ def test_build_price_data_exports_history_forecast_and_recommendation():
         backtest=make_backtest(),
         updated_at=datetime(2026, 12, 20, 18, 0, tzinfo=ZoneInfo("Europe/Berlin")),
         forecast_day=date(2027, 1, 1),
+        model_used="SARIMAX",
+        price_source="SMARD",
+        features_source="SMARD",
+        degraded=True,
+        warnings=["Energy-Charts price API unavailable; falling back to SMARD"],
     )
     assert without_outlook["outlook"] == []
+    assert without_outlook["model_used"] == "SARIMAX"
+    assert without_outlook["price_source"] == "SMARD"
+    assert without_outlook["features_source"] == "SMARD"
+    assert without_outlook["degraded"] is True
+    assert without_outlook["warnings"] == [
+        "Energy-Charts price API unavailable; falling back to SMARD"
+    ]
 
 
 def test_project_template_has_all_placeholders_and_renders():

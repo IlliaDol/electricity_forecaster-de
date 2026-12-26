@@ -107,16 +107,21 @@ def _write_outputs(
                 temporary.unlink()
 
 
-def _load_prices(settings: Settings, now: datetime) -> pd.Series:
-    """Fetch prices from Energy-Charts, falling back to SMARD when it is unavailable."""
+def _warn(message: str, warnings: list[str]) -> None:
+    print(f"warning: {message}", file=sys.stderr)
+    warnings.append(message)
+
+
+def _load_prices(settings: Settings, now: datetime, warnings: list[str]) -> tuple[pd.Series, str]:
+    """Fetch prices from Energy-Charts, falling back to SMARD when unavailable."""
     try:
-        return fetch_prices(settings, now=now)
+        return fetch_prices(settings, now=now), "Energy-Charts"
     except DataError as exc:
-        print(
-            f"warning: Energy-Charts price API unavailable ({exc}); falling back to SMARD",
-            file=sys.stderr,
+        _warn(
+            f"Energy-Charts price API unavailable ({exc}); falling back to SMARD",
+            warnings,
         )
-        return fetch_prices_smard(settings, now=now)
+        return fetch_prices_smard(settings, now=now), "SMARD"
 
 
 def _load_features(
@@ -124,33 +129,36 @@ def _load_features(
     now: datetime,
     prices: pd.Series,
     future_hours: pd.DatetimeIndex,
-) -> pd.DataFrame | None:
-    """Fetch day-ahead features; return None when disabled, failing or incomplete."""
+    warnings: list[str],
+) -> tuple[pd.DataFrame | None, str]:
+    """Fetch day-ahead features, requiring coverage only for the target day.
+
+    Historical gaps are tolerated because GBDT training drops incomplete rows;
+    missing target-day coverage still falls back to SARIMAX with a warning.
+    """
     if not settings.use_renewables:
-        return None
+        return None, "none"
     try:
         features = fetch_renewables(settings, now=now)
+        source = "Energy-Charts"
     except DataError as exc:
-        print(
-            f"warning: Energy-Charts day-ahead features unavailable ({exc}); trying SMARD",
-            file=sys.stderr,
+        _warn(
+            f"Energy-Charts day-ahead features unavailable ({exc}); trying SMARD",
+            warnings,
         )
         try:
             features = fetch_renewables_smard(settings, now=now)
+            source = "SMARD"
         except DataError as fallback_exc:
-            print(
-                f"warning: day-ahead features unavailable: {fallback_exc}",
-                file=sys.stderr,
-            )
-            return None
-    needed = pd.Index(future_hours).union(prices.index[prices.index <= future_hours[-1]])
-    if features.reindex(needed).isna().any().any():
-        print(
-            "warning: day-ahead features do not cover the needed hours; running without them",
-            file=sys.stderr,
+            _warn(f"day-ahead features unavailable: {fallback_exc}", warnings)
+            return None, "none"
+    if features.reindex(pd.DatetimeIndex(future_hours)).isna().any().any():
+        _warn(
+            "day-ahead features do not cover the needed hours; running without them",
+            warnings,
         )
-        return None
-    return features
+        return None, "none"
+    return features, source
 
 
 def _build_outlook(
@@ -192,8 +200,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         settings = _settings_from_args(args)
         output_dir = args.output_dir if args.output_dir is not None else ROOT
+        warnings: list[str] = []
         now = datetime.now(ZoneInfo(settings.timezone))
-        prices = _load_prices(settings, now)
+        prices, price_source = _load_prices(settings, now, warnings)
         days = complete_days(prices, settings.timezone)
         if not days:
             raise DataError("no complete day found in fetched prices")
@@ -206,27 +215,44 @@ def main(argv: list[str] | None = None) -> int:
             forecast_day = forecast_day + timedelta(days=1)
         future_hours = berlin_day_hours(forecast_day, settings.timezone)
 
-        features = _load_features(settings, now, prices, future_hours)
+        features, features_source = _load_features(settings, now, prices, future_hours, warnings)
 
         gbdt_backtest = None
+        model_used = "SARIMAX"
         if features is not None:
-            gbdt_backtest = gbdt_backtest_report(
-                prices,
-                features,
-                folds=settings.backtest_folds,
-                confidence=settings.band,
-                calibration_skip_day=forecast_day,
-                timezone=settings.timezone,
-            )
-            forecast = gbdt_forecast(
-                prices,
-                features,
-                future_hours,
-                confidence=settings.band,
-                band_calibration=gbdt_backtest.calibration,
-                timezone=settings.timezone,
-            )
-        else:
+            try:
+                gbdt_backtest = gbdt_backtest_report(
+                    prices,
+                    features,
+                    folds=settings.backtest_folds,
+                    confidence=settings.band,
+                    calibration_skip_day=forecast_day,
+                    timezone=settings.timezone,
+                )
+                if gbdt_backtest.skipped_folds:
+                    _warn(
+                        "GBDT backtest skipped "
+                        f"{gbdt_backtest.skipped_folds} fold(s) without complete features",
+                        warnings,
+                    )
+                forecast = gbdt_forecast(
+                    prices,
+                    features,
+                    future_hours,
+                    confidence=settings.band,
+                    band_calibration=gbdt_backtest.calibration,
+                    timezone=settings.timezone,
+                )
+                model_used = "GBDT"
+            except ValueError as exc:
+                _warn(
+                    f"GBDT forecast unavailable ({exc}); falling back to SARIMAX",
+                    warnings,
+                )
+                features = None
+                features_source = "none"
+                gbdt_backtest = None
+        if model_used == "SARIMAX":
             forecast = sarimax_forecast(
                 sarimax_window(prices, future_hours[0], timezone=settings.timezone),
                 len(future_hours),
@@ -236,12 +262,14 @@ def main(argv: list[str] | None = None) -> int:
         if not forecast.mean.index.equals(future_hours):
             raise DataError("forecast index does not match target day hours")
 
+        degraded = price_source == "SMARD" or features_source == "SMARD" or model_used == "SARIMAX"
         backtest_exog = features[list(SARIMAX_EXOG_COLUMNS)] if features is not None else None
         backtest_result = backtest(
             prices,
             folds=settings.backtest_folds,
             spec=DEFAULT_SPEC,
             exog=backtest_exog,
+            confidence=settings.band,
             timezone=settings.timezone,
         )
         if gbdt_backtest is not None:
@@ -270,6 +298,8 @@ def main(argv: list[str] | None = None) -> int:
             forecast,
             recommendation,
             updated_at=now,
+            model_used=model_used,
+            degraded=degraded,
             timezone=settings.timezone,
         )
         price_data = build_price_data(
@@ -279,6 +309,11 @@ def main(argv: list[str] | None = None) -> int:
             backtest=backtest_result,
             updated_at=now,
             forecast_day=forecast_day,
+            model_used=model_used,
+            price_source=price_source,
+            features_source=features_source,
+            degraded=degraded,
+            warnings=warnings,
             outlook=outlook,
         )
         price_json = json.dumps(price_data, separators=(",", ":"), ensure_ascii=False)

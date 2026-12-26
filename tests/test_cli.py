@@ -10,10 +10,11 @@ from datetime import date, datetime
 import matplotlib
 
 matplotlib.use("Agg")
+import numpy as np
 import pandas as pd
 
 from forecaster import cli
-from forecaster.gbdt import GBDTBacktest
+from forecaster.gbdt import ConformalCalibration, GBDTBacktest
 from forecaster.model import BacktestResult, Forecast, ModelScore
 from forecaster.prices import DataError, berlin_day_hours
 
@@ -63,11 +64,14 @@ def fake_gbdt_forecast(
     return Forecast(mean=mean, lower=mean - 1.0, upper=mean + 1.0)
 
 
-def fake_backtest(prices, *, folds, spec=None, exog=None, timezone=None):
+def fake_backtest(prices, *, folds, spec=None, exog=None, confidence=0.95, timezone=None):
     return BacktestResult(
         folds=folds,
         hours=folds * 24,
-        scores=(ModelScore("naive", 1.5), ModelScore("SARIMA", 1.2)),
+        scores=(
+            ModelScore("naive", 1.5, 1.1),
+            ModelScore("SARIMA", 1.2, 0.8, 0.4, 0.95, 2.0),
+        ),
     )
 
 
@@ -154,14 +158,21 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
             "timezone": timezone,
         }
         return GBDTBacktest(
-            score=ModelScore("GBDT", 1.1),
-            calibration=(1.5, 2.5),
+            score=ModelScore("GBDT", 1.1, 0.9, 0.3, 0.94, 1.8),
+            calibration=ConformalCalibration(1.5, 2.5),
             calibration_hours=(folds - 1) * 24,
         )
 
-    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, timezone=None):
+    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, confidence=0.95, timezone=None):
         seen["backtest_exog"] = exog
-        return fake_backtest(prices_arg, folds=folds, spec=spec, exog=exog, timezone=timezone)
+        return fake_backtest(
+            prices_arg,
+            folds=folds,
+            spec=spec,
+            exog=exog,
+            confidence=confidence,
+            timezone=timezone,
+        )
 
     monkeypatch.setattr(cli, "datetime", FixedDateTime)
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
@@ -185,6 +196,11 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     assert price_data.exists()
     data = json.loads(price_data.read_text(encoding="utf-8"))
     assert data["forecast_day"] == "2026-12-21"
+    assert data["model_used"] == "GBDT"
+    assert data["price_source"] == "Energy-Charts"
+    assert data["features_source"] == "Energy-Charts"
+    assert data["degraded"] is False
+    assert data["warnings"] == []
     assert data["recommendation"]["day"] == "2026-12-21"
     assert data["recommendation"]["hours"] == 3
     assert data["recommendation"]["source"] == "day-ahead"
@@ -192,9 +208,30 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
         "folds": 14,
         "hours": 336,
         "scores": [
-            {"model": "naive", "rmse_ct_kwh": 1.5},
-            {"model": "SARIMA", "rmse_ct_kwh": 1.2},
-            {"model": "GBDT", "rmse_ct_kwh": 1.1},
+            {
+                "model": "naive",
+                "rmse_ct_kwh": 1.5,
+                "mae_ct_kwh": 1.1,
+                "pinball_loss_ct_kwh": None,
+                "coverage_95": None,
+                "mean_width_ct_kwh": None,
+            },
+            {
+                "model": "SARIMA",
+                "rmse_ct_kwh": 1.2,
+                "mae_ct_kwh": 0.8,
+                "pinball_loss_ct_kwh": 0.4,
+                "coverage_95": 0.95,
+                "mean_width_ct_kwh": 2.0,
+            },
+            {
+                "model": "GBDT",
+                "rmse_ct_kwh": 1.1,
+                "mae_ct_kwh": 0.9,
+                "pinball_loss_ct_kwh": 0.3,
+                "coverage_95": 0.94,
+                "mean_width_ct_kwh": 1.8,
+            },
         ],
     }
     assert len(data["history"]) == len(prices)
@@ -210,7 +247,7 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     assert seen["gbdt"]["fundamentals"].equals(features)
     assert seen["gbdt"]["target_hours"].equals(berlin_day_hours(date(2026, 12, 21)))
     assert seen["gbdt"]["confidence"] == 0.95
-    assert seen["gbdt"]["band_calibration"] == (1.5, 2.5)
+    assert seen["gbdt"]["band_calibration"] == ConformalCalibration(1.5, 2.5)
     assert seen["gbdt_report"]["prices"].equals(prices)
     assert seen["gbdt_report"]["fundamentals"].equals(features)
     assert seen["gbdt_report"]["folds"] == 14
@@ -265,9 +302,16 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch
             confidence=confidence,
         )
 
-    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, timezone=None):
+    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, confidence=0.95, timezone=None):
         seen["backtest_exog"] = exog
-        return fake_backtest(prices_arg, folds=folds, spec=spec, exog=exog, timezone=timezone)
+        return fake_backtest(
+            prices_arg,
+            folds=folds,
+            spec=spec,
+            exog=exog,
+            confidence=confidence,
+            timezone=timezone,
+        )
 
     monkeypatch.setattr(cli, "datetime", MorningDateTime)
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
@@ -282,6 +326,14 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch
     assert "Forecast day: 2026-12-21" in readme.read_text(encoding="utf-8")
     data = json.loads(price_data.read_text(encoding="utf-8"))
     assert data["recommendation"]["source"] == "forecast"
+    assert data["model_used"] == "SARIMAX"
+    assert data["price_source"] == "Energy-Charts"
+    assert data["features_source"] == "none"
+    assert data["degraded"] is True
+    assert any(
+        "day-ahead features do not cover the needed hours" in warning
+        for warning in data["warnings"]
+    )
     assert len(data["forecast"]) == 24 and len(data["outlook"]) == 72
     primary_call, outlook_call = seen["calls"]
     assert primary_call == {"steps": 24, "exog": None, "future_exog": None}
@@ -315,9 +367,16 @@ def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, 
             confidence=confidence,
         )
 
-    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, timezone=None):
+    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, confidence=0.95, timezone=None):
         seen["backtest_exog"] = exog
-        return fake_backtest(prices_arg, folds=folds, spec=spec, exog=exog, timezone=timezone)
+        return fake_backtest(
+            prices_arg,
+            folds=folds,
+            spec=spec,
+            exog=exog,
+            confidence=confidence,
+            timezone=timezone,
+        )
 
     monkeypatch.setattr(cli, "datetime", FixedDateTime)
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
@@ -336,6 +395,10 @@ def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, 
     assert seen["calls"][1]["exog"] is None
     assert seen["backtest_exog"] is None
     assert "day-ahead features do not cover the needed hours" in capsys.readouterr().err
+    data = json.loads((tmp_path / "forecast.json").read_text(encoding="utf-8"))
+    assert data["model_used"] == "SARIMAX"
+    assert data["features_source"] == "none"
+    assert data["degraded"] is True
 
 
 def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, capsys):
@@ -367,6 +430,12 @@ def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, cap
     assert "trying SMARD" in err
     assert "day-ahead features unavailable" in err
     assert (tmp_path / "forecast.json").exists()
+    data = json.loads((tmp_path / "forecast.json").read_text(encoding="utf-8"))
+    assert data["model_used"] == "SARIMAX"
+    assert data["price_source"] == "SMARD"
+    assert data["features_source"] == "none"
+    assert data["degraded"] is True
+    assert data["warnings"]
 
 
 def test_load_features_falls_back_to_smard_when_primary_fails(monkeypatch, capsys):
@@ -380,12 +449,141 @@ def test_load_features_falls_back_to_smard_when_primary_fails(monkeypatch, capsy
 
     monkeypatch.setattr(cli, "fetch_renewables", failing_primary)
     monkeypatch.setattr(cli, "fetch_renewables_smard", lambda settings, *, now=None: features)
+    warnings: list[str] = []
 
-    result = cli._load_features(cli.Settings(), FixedDateTime.now(tz=None), prices, future_hours)
+    result, source = cli._load_features(
+        cli.Settings(), FixedDateTime.now(tz=None), prices, future_hours, warnings
+    )
 
     assert result is not None
     assert result.equals(features)
+    assert source == "SMARD"
+    assert warnings
     assert "trying SMARD" in capsys.readouterr().err
+
+
+def test_load_features_tolerates_historical_gaps_when_future_is_covered(monkeypatch):
+    prices = make_prices()
+    future_hours = berlin_day_hours(date(2026, 12, 21))
+    partial_history = prices.index[prices.index >= prices.index[24]]
+    partial = make_features(partial_history).reindex(prices.index)
+    warnings: list[str] = []
+
+    monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: partial)
+
+    result, source = cli._load_features(
+        cli.Settings(), FixedDateTime.now(tz=None), prices, future_hours, warnings
+    )
+
+    assert result is not None
+    assert source == "Energy-Charts"
+    assert warnings == []
+    assert not result.reindex(future_hours).isna().any().any()
+    assert result.reindex(prices.index[:24]).isna().all().all()
+
+
+def test_cli_partial_historical_gaps_keep_gbdt_and_record_provenance(monkeypatch, tmp_path):
+    template = make_template(tmp_path)
+    prices = make_prices()
+    features = make_features(prices.index)
+    partial = features.copy()
+    partial.iloc[:24] = np.nan
+    seen = {}
+
+    def gbdt_spy(
+        prices_arg,
+        fundamentals,
+        target_hours,
+        *,
+        confidence=0.95,
+        band_calibration=None,
+        timezone=None,
+    ):
+        seen["gbdt"] = True
+        return fake_gbdt_forecast(
+            prices_arg,
+            fundamentals,
+            target_hours,
+            confidence=confidence,
+            band_calibration=band_calibration,
+            timezone=timezone,
+        )
+
+    def report_spy(
+        prices_arg,
+        fundamentals,
+        *,
+        folds,
+        confidence=0.95,
+        calibration_skip_day=None,
+        timezone=None,
+    ):
+        return GBDTBacktest(
+            score=ModelScore("GBDT", 1.1, 0.9),
+            calibration=ConformalCalibration(0.5, 1.5),
+            calibration_hours=48,
+        )
+
+    monkeypatch.setattr(cli, "datetime", FixedDateTime)
+    monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
+    monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: partial)
+    monkeypatch.setattr(cli, "gbdt_backtest_report", report_spy)
+    monkeypatch.setattr(cli, "gbdt_forecast", gbdt_spy)
+    monkeypatch.setattr(cli, "sarimax_forecast", fake_sarimax_forecast)
+    monkeypatch.setattr(cli, "backtest", fake_backtest)
+    monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
+
+    assert cli.main(["--output-dir", str(tmp_path)]) == 0
+
+    data = json.loads((tmp_path / "forecast.json").read_text(encoding="utf-8"))
+    assert seen["gbdt"] is True
+    assert data["model_used"] == "GBDT"
+    assert data["price_source"] == "Energy-Charts"
+    assert data["features_source"] == "Energy-Charts"
+    assert data["degraded"] is False
+    assert data["warnings"] == []
+
+
+def test_cli_gbdt_failure_falls_back_to_sarimax_with_warning(monkeypatch, tmp_path, capsys):
+    template = make_template(tmp_path)
+    prices = make_prices()
+    features = make_features(prices.index)
+
+    def failing_gbdt(*args, **kwargs):
+        raise ValueError("not enough training rows for the GBDT forecast")
+
+    def report_spy(
+        prices_arg,
+        fundamentals,
+        *,
+        folds,
+        confidence=0.95,
+        calibration_skip_day=None,
+        timezone=None,
+    ):
+        return GBDTBacktest(
+            score=ModelScore("GBDT", 1.1, 0.9),
+            calibration=ConformalCalibration(0.5, 1.5),
+            calibration_hours=48,
+        )
+
+    monkeypatch.setattr(cli, "datetime", FixedDateTime)
+    monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
+    monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: features)
+    monkeypatch.setattr(cli, "gbdt_backtest_report", report_spy)
+    monkeypatch.setattr(cli, "gbdt_forecast", failing_gbdt)
+    monkeypatch.setattr(cli, "sarimax_forecast", fake_sarimax_forecast)
+    monkeypatch.setattr(cli, "backtest", fake_backtest)
+    monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
+
+    assert cli.main(["--output-dir", str(tmp_path)]) == 0
+
+    data = json.loads((tmp_path / "forecast.json").read_text(encoding="utf-8"))
+    assert data["model_used"] == "SARIMAX"
+    assert data["features_source"] == "none"
+    assert data["degraded"] is True
+    assert any("GBDT forecast unavailable" in warning for warning in data["warnings"])
+    assert "falling back to SARIMAX" in capsys.readouterr().err
 
 
 def test_cli_main_turns_expected_data_error_into_exit_code_one(monkeypatch, tmp_path, capsys):

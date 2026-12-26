@@ -12,10 +12,14 @@ from forecaster.gbdt import (
     BAND_WIDEN,
     FEATURE_COLUMNS,
     GBDT_MODEL,
+    ConformalCalibration,
+    apply_band,
     build_feature_frame,
+    calibrate_band,
     gbdt_backtest_report,
     gbdt_backtest_score,
     gbdt_forecast,
+    gbdt_raw_predictions,
 )
 from forecaster.model import Forecast, ModelScore
 from forecaster.prices import berlin_day_hours
@@ -180,7 +184,11 @@ def test_gbdt_forecast_returns_ordered_band_and_ignores_target_day_prices():
     assert np.isfinite(forecast.mean.to_numpy()).all()
     assert (forecast.lower <= forecast.mean).all()
     assert (forecast.mean <= forecast.upper).all()
-    assert np.allclose(forecast.lower + forecast.upper, 2.0 * forecast.mean)
+    lower_width = (forecast.mean - forecast.lower).to_numpy()
+    upper_width = (forecast.upper - forecast.mean).to_numpy()
+    assert np.all(lower_width >= 0.0)
+    assert np.all(upper_width >= 0.0)
+    assert not np.allclose(lower_width, upper_width)
     assert forecast.mean.between(20.0, 100.0).all()
 
     truncated = prices.loc[prices.index < target_hours[0]]
@@ -225,30 +233,92 @@ def test_gbdt_forecast_validates_inputs_and_feature_coverage():
         )
 
 
-def test_gbdt_forecast_applies_additive_conformal_band_calibration():
+def test_gbdt_forecast_preserves_separate_raw_quantiles_and_widens_fallback():
     prices, fundamentals, target_day = make_world(history_days=45, extra_days=1)
     target_hours = berlin_day_hours(target_day)
 
-    base = gbdt_forecast(prices, fundamentals, target_hours, params=FAST_PARAMS)
-    raw_half = (base.upper - base.lower) / 2.0 / BAND_WIDEN
+    target, mean, lower_raw, upper_raw = gbdt_raw_predictions(
+        prices, fundamentals, target_hours, params=FAST_PARAMS
+    )
+    forecast = gbdt_forecast(prices, fundamentals, target_hours, params=FAST_PARAMS)
+
+    expected_lower = mean - np.maximum(mean - lower_raw, 0.0) * BAND_WIDEN
+    expected_upper = mean + np.maximum(upper_raw - mean, 0.0) * BAND_WIDEN
+    assert target.equals(target_hours)
+    assert np.allclose(forecast.lower.to_numpy(), expected_lower)
+    assert np.allclose(forecast.upper.to_numpy(), expected_upper)
+    assert not np.allclose(lower_raw, upper_raw)
+
+
+def test_gbdt_forecast_applies_asymmetric_conformal_band_calibration():
+    prices, fundamentals, target_day = make_world(history_days=45, extra_days=1)
+    target_hours = berlin_day_hours(target_day)
+    _, mean, lower_raw, upper_raw = gbdt_raw_predictions(
+        prices, fundamentals, target_hours, params=FAST_PARAMS
+    )
+    calibration = ConformalCalibration(lower_offset=1.0, upper_offset=2.5)
+
     calibrated = gbdt_forecast(
-        prices, fundamentals, target_hours, params=FAST_PARAMS, band_calibration=(1.0, 2.0)
+        prices,
+        fundamentals,
+        target_hours,
+        params=FAST_PARAMS,
+        band_calibration=calibration,
     )
 
-    assert np.allclose(calibrated.mean, base.mean)
-    assert np.allclose(
-        (calibrated.upper - calibrated.lower) / 2.0,
-        np.maximum(raw_half, 1.0) + 2.0,
-    )
-    assert np.allclose(calibrated.lower + calibrated.upper, 2.0 * calibrated.mean)
+    expected_lower = np.minimum(lower_raw, mean) - calibration.lower_offset
+    expected_upper = np.maximum(upper_raw, mean) + calibration.upper_offset
+    assert np.allclose(calibrated.lower.to_numpy(), expected_lower)
+    assert np.allclose(calibrated.upper.to_numpy(), expected_upper)
+    assert (calibrated.lower <= calibrated.mean).all()
+    assert (calibrated.mean <= calibrated.upper).all()
+    assert not np.allclose(calibrated.mean - calibrated.lower, calibrated.upper - calibrated.mean)
     with pytest.raises(ValueError, match="non-negative"):
-        gbdt_forecast(
-            prices,
-            fundamentals,
-            target_hours,
-            params=FAST_PARAMS,
-            band_calibration=(-1.0, 2.0),
-        )
+        ConformalCalibration(lower_offset=-1.0, upper_offset=2.0)
+    with pytest.raises(ValueError, match="non-negative"):
+        ConformalCalibration(lower_offset=1.0, upper_offset=-2.0)
+
+
+def test_apply_band_keeps_lower_le_mean_le_upper():
+    mean = np.array([10.0, 20.0])
+    lower_raw = np.array([15.0, 18.0])
+    upper_raw = np.array([8.0, 25.0])
+    calibration = ConformalCalibration(lower_offset=0.5, upper_offset=1.5)
+
+    lower, upper = apply_band(mean, lower_raw, upper_raw, calibration=calibration)
+
+    assert np.all(lower <= mean)
+    assert np.all(mean <= upper)
+    assert np.allclose(lower, np.minimum(lower_raw, mean) - 0.5)
+    assert np.allclose(upper, np.maximum(upper_raw, mean) + 1.5)
+
+
+def test_calibrate_band_asymmetric_offsets_are_separate_and_cover():
+    count = 100
+    actual = np.arange(count, dtype=float)
+    lower_raw = actual - np.linspace(-1.0, 3.0, count)
+    upper_raw = actual - np.linspace(5.0, -4.0, count)
+    lower_scores = lower_raw - actual
+    upper_scores = actual - upper_raw
+
+    calibration = calibrate_band(lower_scores, upper_scores, confidence=0.95)
+    symmetric = calibrate_band(lower_scores, upper_scores, confidence=0.95, mode="symmetric")
+
+    assert calibration is not None
+    assert calibration.lower_offset >= 0.0
+    assert calibration.upper_offset >= 0.0
+    assert calibration.lower_offset != calibration.upper_offset
+    lower = lower_raw - calibration.lower_offset
+    upper = upper_raw + calibration.upper_offset
+    coverage = float(np.mean((actual >= lower) & (actual <= upper)))
+    assert coverage >= 0.95
+    assert symmetric is not None
+    assert symmetric.lower_offset == symmetric.upper_offset
+    assert calibrate_band(lower_scores[:24], upper_scores[:24], confidence=0.95) is None
+    with pytest.raises(ValueError, match="confidence"):
+        calibrate_band(lower_scores, upper_scores, confidence=1.0)
+    with pytest.raises(ValueError, match="unknown calibration mode"):
+        calibrate_band(lower_scores, upper_scores, mode="other")
 
 
 def test_gbdt_backtest_report_returns_score_and_conformal_calibration():
@@ -258,10 +328,15 @@ def test_gbdt_backtest_report_returns_score_and_conformal_calibration():
 
     assert isinstance(report.score, ModelScore)
     assert report.score.model == GBDT_MODEL
+    assert report.score.mae_ct_kwh >= 0.0
+    assert report.score.pinball_loss_ct_kwh is not None
+    assert report.score.coverage_95 is not None
+    assert report.score.mean_width_ct_kwh is not None
     assert report.calibration_hours == 48
-    assert report.calibration is not None
-    floor, offset = report.calibration
-    assert floor >= 0.5 and offset >= 0.0
+    assert report.skipped_folds == 0
+    assert isinstance(report.calibration, ConformalCalibration)
+    assert report.calibration.lower_offset >= 0.0
+    assert report.calibration.upper_offset >= 0.0
     last_day = max(prices.index.date)
     skipped = gbdt_backtest_report(
         prices,
@@ -270,9 +345,24 @@ def test_gbdt_backtest_report_returns_score_and_conformal_calibration():
         params=FAST_PARAMS,
         calibration_skip_day=last_day,
     )
-    assert skipped.score == report.score
+    assert skipped.score.rmse_ct_kwh == report.score.rmse_ct_kwh
     assert skipped.calibration_hours == 24
-    assert skipped.calibration is not None
+    assert skipped.calibration is None
+
+
+def test_gbdt_backtest_report_skips_folds_without_target_features():
+    prices, fundamentals, _ = make_world(history_days=45, extra_days=1)
+    last_day = max(prices.index.date)
+    last_start = berlin_day_hours(last_day)[0]
+    partial = fundamentals.loc[fundamentals.index < last_start]
+
+    report = gbdt_backtest_report(prices, partial, folds=2, params=FAST_PARAMS)
+
+    assert report.score.model == GBDT_MODEL
+    assert np.isfinite(report.score.rmse_ct_kwh)
+    assert report.skipped_folds == 1
+    assert report.calibration_hours == 24
+    assert report.calibration is None
 
 
 def test_gbdt_backtest_score_reports_pooled_rmse_and_validates_folds():
@@ -285,6 +375,10 @@ def test_gbdt_backtest_score_reports_pooled_rmse_and_validates_folds():
 
     assert isinstance(score, ModelScore)
     assert score.model == GBDT_MODEL
+    assert score.mae_ct_kwh >= 0.0
+    assert score.pinball_loss_ct_kwh is not None
+    assert score.coverage_95 is not None
+    assert score.mean_width_ct_kwh is not None
     forecast = gbdt_forecast(train, fundamentals, last_hours, params=FAST_PARAMS)
     errors = forecast.mean.to_numpy() - prices.loc[last_hours].to_numpy()
     assert score.rmse_ct_kwh == pytest.approx(float(np.sqrt(np.mean(errors**2))))
