@@ -253,16 +253,18 @@ day is tomorrow, no wind/solar features are available (warning, plain SARIMA), a
 *is* the recommendation. Same code path, derived from the data.
 
 The forecast workflow is the only cloud caller: an hourly UTC cron (`0 * * * *`, at the top of each
-hour; Berlin is a whole-hour offset) plus manual dispatch, serialized with a concurrency group so
-runs do not overlap. Each run: write permission for repo contents, checkout, Python 3.12 with pip
-cache, install `requirements.txt`, run pytest, run `python forecast.py`, commit `forecast.png`,
-`README.md` and `forecast.json` only if they changed, `git pull --rebase origin main`, push. The
-Repository map workflow runs on pushes, after every successful Hourly price forecast run
-(`workflow_run`), and manual dispatch: it regenerates maps, commits changed map files, and deploys
-`docs/` to Pages on main when `ENABLE_PAGES=true` and maps changed. GitHub may delay scheduled runs
-(but never overlapping); day-ahead auction prices and forecasts republish around the daily auction,
-so hourly runs refresh timestamps every hour and incorporate new predictions whenever inputs
-change.
+hour; Berlin is a whole-hour offset), a push trigger for pipeline inputs (`forecast.py`,
+`forecaster/**`, `requirements.txt`, `README.template.md`, this workflow), and manual dispatch,
+serialized with a concurrency group so runs do not overlap. Each run: write permission for repo
+contents, checkout, Python 3.12 with pip cache, install `requirements.txt`, run pytest, run
+`python forecast.py`, commit `forecast.png`, `README.md` and `forecast.json` only if they changed,
+`git pull --rebase origin main`, push. The Repository map workflow runs on pushes, after every
+successful Hourly price forecast run (`workflow_run`), and manual dispatch: it regenerates maps,
+commits changed map files after `git pull --rebase`, and on main deploys `docs/` to Pages whenever
+`ENABLE_PAGES=true` and the map job succeeds — even when maps did not change — so static HTML and
+README updates ship automatically. GitHub may delay scheduled runs (but never overlapping);
+day-ahead auction prices and forecasts republish around the daily auction, so hourly runs refresh
+timestamps every hour and incorporate new predictions whenever inputs change.
 
 ### Load-bearing decisions
 
@@ -497,14 +499,17 @@ All five open questions from the first review were answered by the owner and imp
   defaults: 14 backtest folds (was 5), 14-fold rolling CQR calibration, 3 speculative outlook
   days (was 2), GBDT + prior-day price context.
 - **Hourly schedule (resolved).** The forecast workflow runs every hour (`cron: "0 * * * *"`, UTC;
-  Berlin is UTC+1 in winter, UTC+2 in summer) plus manual dispatch, with a serialized concurrency
-  group (`cancel-in-progress: false`) and `git pull --rebase` before push. Each run recalculates
-  the forecast; outputs are committed only when they changed (timestamps change hourly, so commits
-  are hourly). The Repository map workflow adds a `workflow_run` trigger so successful forecast
-  runs (which push with `GITHUB_TOKEN` and therefore do not trigger `on: push`) still refresh maps
-  and deploy Pages. Residual risk: GitHub may delay a scheduled start; prices/fundamentals only
-  republish around the daily auction, so prediction values change when inputs change even though
-  every hourly run refreshes the timestamp.
+  Berlin is UTC+1 in winter, UTC+2 in summer), on pushes to pipeline inputs (`forecast.py`,
+  `forecaster/**`, `requirements.txt`, `README.template.md`, the workflow itself), and on manual
+  dispatch, with a serialized concurrency group (`cancel-in-progress: false`) and
+  `git pull --rebase` before push. Each run recalculates the forecast; outputs are committed only
+  when they changed (timestamps change hourly, so commits are hourly). The Repository map workflow
+  runs on push, manual dispatch and a `workflow_run` trigger so successful forecast runs (which
+  push with `GITHUB_TOKEN` and therefore do not trigger `on: push`) still refresh maps; it deploys
+  Pages on main whenever the map job succeeds, even when maps did not change, so static HTML and
+  README edits ship without waiting for a map delta. Residual risk: GitHub may delay a scheduled
+  start; prices/fundamentals only republish around the daily auction, so prediction values change
+  when inputs change even though every hourly run refreshes the timestamp.
 - **API flakiness and unpublished tails (resolved).** Requests retry timeouts, connection errors,
   HTTP 429 and 5xx with exponential backoff (`request_attempts`, `request_backoff_seconds` in
   Settings); other 4xx and malformed JSON fail immediately. Quarter-hour gaps up to 3 hours are

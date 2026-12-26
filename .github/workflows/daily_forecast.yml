@@ -1,6 +1,14 @@
 name: Hourly price forecast
 
 on:
+  push:
+    branches: ["main"]
+    paths:
+      - "forecast.py"
+      - "forecaster/**"
+      - "requirements.txt"
+      - "README.template.md"
+      - ".github/workflows/daily_forecast.yml"
   schedule:
     - cron: "0 * * * *"  # every hour, at :00 UTC (Berlin is UTC+1 in winter, UTC+2 in summer)
   workflow_dispatch:

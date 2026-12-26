@@ -24,6 +24,22 @@ def test_workflow_schedules_hourly_and_allows_manual_dispatch():
     assert "concurrency:" in text and "cancel-in-progress: false" in text
 
 
+def test_workflow_reruns_automatically_when_pipeline_inputs_change():
+    text = load_text()
+
+    assert re.search(r"on:\s*\n\s*push:", text)
+    assert 'branches: ["main"]' in text
+    for path in (
+        "forecast.py",
+        "forecaster/**",
+        "requirements.txt",
+        "README.template.md",
+        ".github/workflows/daily_forecast.yml",
+    ):
+        assert f'      - "{path}"' in text
+    assert "docs/" not in text.split("jobs:", 1)[0]
+
+
 def test_workflow_runs_every_hour_without_a_guard():
     text = load_text()
 

@@ -353,7 +353,7 @@
         <text x="615" y="503" class="edge-label">saved by cli</text>
       </svg>
     </div>
-    <p class="note">Forecast workflow: hourly <code>0 * * * *</code> UTC + manual dispatch, serialized, commits changed <code>README.md</code> / <code>forecast.png</code> / <code>forecast.json</code> after <code>git pull --rebase</code>. Repository map workflow: push, <code>workflow_run</code> after successful Hourly price forecast runs, and manual dispatch; regenerates and commits changed maps, then deploys <code>docs/</code> on <code>main</code> when maps changed and <code>ENABLE_PAGES</code> is set. This Runtime flow diagram is maintained by hand in <code>docs/file-map.html</code>; the graph, file index, health and notes panels are generated from the repo on each map run, and this runtime flow is folded into <code>docs/project-map.html</code>.</p>
+    <p class="note">Forecast workflow: push to pipeline inputs, hourly <code>0 * * * *</code> UTC + manual dispatch, serialized, commits changed <code>README.md</code> / <code>forecast.png</code> / <code>forecast.json</code> after <code>git pull --rebase</code>. Repository map workflow: push, <code>workflow_run</code> after successful Hourly price forecast runs, and manual dispatch; regenerates and commits changed maps, then deploys <code>docs/</code> on <code>main</code> whenever <code>ENABLE_PAGES</code> is set (even if maps did not change). This Runtime flow diagram is maintained by hand in <code>docs/file-map.html</code>; the graph, file index, health and notes panels are generated from the repo on each map run, and this runtime flow is folded into <code>docs/project-map.html</code>.</p>
   </section>
 
   <section class="card runtime-flow">
@@ -391,7 +391,7 @@
         <div class="row"><span class="arrow">→</span>commits changed <code>README.md</code> + <code>forecast.png</code> + <code>forecast.json</code> (<code>pull --rebase</code> → push)</div>
         <div class="row"><code>repo-map.yml</code><span class="arrow">→</span>push / <code>workflow_run</code> after Hourly price forecast / dispatch</div>
         <div class="row"><span class="arrow">→</span>regenerates <code>docs/repo-map*.html</code> + <code>docs/project-map.html</code>; commits changed maps</div>
-        <div class="row"><span class="arrow">→</span>deploys <code>docs/</code> on <code>main</code> when maps changed and <code>ENABLE_PAGES</code> is set</div>
+        <div class="row"><span class="arrow">→</span>deploys <code>docs/</code> on <code>main</code> whenever <code>ENABLE_PAGES</code> is set (even if maps did not change)</div>
       </div>
     </div>
   </section>
@@ -562,7 +562,7 @@
         </div>
         <div class="file">
           <div class="file-name">repo-map.yml</div>
-          <p>Runs on push, workflow_run after successful Hourly price forecast runs, and manual dispatch: regenerates repo/project maps, commits changed maps, deploys docs/ on main when changed and ENABLE_PAGES is set.</p>
+          <p>Runs on push, workflow_run after successful Hourly price forecast runs, and manual dispatch: regenerates repo/project maps, commits changed maps (rebased before push), and deploys docs/ on main whenever ENABLE_PAGES is set, even when maps did not change.</p>
           <div class="chips"><span class="chip">runs → tools/repo-map/*</span><span class="chip conn out">commits → docs/repo-map*.html, docs/project-map.html</span><span class="chip conn out">deploys → docs/</span></div>
         </div>
       </div>

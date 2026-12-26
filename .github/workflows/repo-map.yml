@@ -59,12 +59,15 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "chore: update repository maps"
+          git pull --rebase origin "${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}"
           git push origin "HEAD:${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: map
-    if: vars.ENABLE_PAGES == 'true' && needs.map.outputs.changed == 'true' && ((github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main') || (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'))
+    # Deploy on every successful main update, even when generated maps did not change,
+    # so static HTML and README changes ship automatically too.
+    if: vars.ENABLE_PAGES == 'true' && ((github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main') || (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -75,7 +78,7 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - name: Check out latest maps
+      - name: Check out latest docs
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_run' && format('refs/heads/{0}', github.event.workflow_run.head_branch) || github.ref }}

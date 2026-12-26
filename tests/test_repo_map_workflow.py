@@ -63,8 +63,10 @@ def test_workflow_commits_only_generated_maps_and_pushes_if_changed():
     assert "git diff --cached --quiet" in text
     assert "github-actions[bot]" in text
     assert 'git commit -m "chore: update repository maps"' in text
+    assert "git pull --rebase origin \"${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}\"" in text
     push_line = "git push origin \"HEAD:${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}\""
     assert push_line in text
+    assert text.index("git pull --rebase origin") < text.index(push_line)
 
 
 def test_workflow_deploys_the_docs_folder_to_github_pages_from_main():
@@ -73,7 +75,8 @@ def test_workflow_deploys_the_docs_folder_to_github_pages_from_main():
     deploy_at = text.index("\n  deploy:\n")
     deploy = text[deploy_at:]
     assert "needs: map" in deploy
-    assert "if: vars.ENABLE_PAGES == 'true' && needs.map.outputs.changed == 'true' && ((github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main') || (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'))" in deploy
+    assert "if: vars.ENABLE_PAGES == 'true' && ((github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main') || (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'))" in deploy
+    assert "needs.map.outputs.changed == 'true'" not in deploy
     assert "environment:\n      name: github-pages" in deploy
     assert "url: ${{ steps.deployment.outputs.page_url }}" in deploy
     assert "pages: write" in deploy
