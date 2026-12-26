@@ -123,6 +123,44 @@ def test_build_feature_frame_has_all_features_and_expected_lag_values():
     )
 
 
+def test_build_feature_frame_vectorized_dst_and_gaps_match_reference():
+    start_day = date(2026, 10, 15)
+    all_days = [start_day + timedelta(days=offset) for offset in range(20)]
+    index = pd.DatetimeIndex(np.concatenate([berlin_day_hours(day).to_numpy() for day in all_days]))
+    hours = index.hour.to_numpy(dtype=float)
+    prices = pd.Series(
+        60.0 + 10.0 * np.sin(2 * np.pi * (hours - 7.0) / 24.0),
+        index=index,
+        name="ct_kwh",
+    )
+    funds = pd.DataFrame(
+        {
+            "solar_gw": 1.0,
+            "wind_onshore_gw": 2.0,
+            "wind_offshore_gw": 0.5,
+            "load_gw": 40.0,
+        },
+        index=index,
+    )
+    missing_day = date(2026, 10, 20)
+    prices = prices.loc[prices.index.date != missing_day]
+
+    frame = build_feature_frame(prices, funds)
+
+    probe = pd.Timestamp("2026-10-26 12:00", tz="Europe/Berlin")
+    prev = pd.Timestamp("2026-10-25 12:00", tz="Europe/Berlin")
+    assert frame.loc[probe, "lag1d"] == pytest.approx(float(prices.loc[prev]))
+    fallback_probe = pd.Timestamp("2026-10-26 02:00", tz="Europe/Berlin")
+    fallback_prev = pd.Timestamp("2026-10-25 01:00", tz="UTC").tz_convert("Europe/Berlin")
+    expected_last = float(prices.loc[fallback_prev])
+    assert frame.loc[fallback_probe, "lag1d"] == pytest.approx(expected_last)
+    after_gap = pd.Timestamp("2026-10-22 12:00", tz="Europe/Berlin")
+    assert np.isnan(frame.loc[after_gap, "std_7d"])
+    assert np.isnan(frame.loc[after_gap, "std_7d_mean"])
+    assert frame.loc[probe, "hour"] == 12.0
+    assert np.isfinite(frame.loc[probe, "wind_total_gw"])
+
+
 def test_build_feature_frame_rejects_missing_fundamentals_and_empty_prices():
     prices, fundamentals, _ = make_world(history_days=20, extra_days=0)
 
