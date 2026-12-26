@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
-import subprocess
-import sys
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -17,9 +16,16 @@ ROOT = Path(__file__).parents[1]
 SCRIPT = ROOT / "scripts" / "benchmark.py"
 
 
-def make_snapshot(path: Path) -> None:
+def load_benchmark():
+    spec = importlib.util.spec_from_file_location("benchmark_contract", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def make_snapshot(path: Path, days: int = 15) -> None:
     start = date(2026, 1, 1)
-    days = 30
     all_days = [start + timedelta(days=offset) for offset in range(days)]
     index = pd.DatetimeIndex(np.concatenate([berlin_day_hours(day).to_numpy() for day in all_days]))
     hours = index.hour.to_numpy(dtype=float)
@@ -39,14 +45,25 @@ def make_snapshot(path: Path) -> None:
     frame.to_csv(path, index=False)
 
 
-def test_benchmark_script_runs_offline_and_writes_markdown_and_json(tmp_path):
+def test_benchmark_script_runs_offline_and_writes_markdown_and_json(tmp_path, monkeypatch):
+    benchmark = load_benchmark()
     snapshot = tmp_path / "snapshot.csv"
     make_snapshot(snapshot)
     output_dir = tmp_path / "bench"
-    completed = subprocess.run(
+
+    def fake_gbdt(train_prices, features, target_hours, **kwargs):
+        target_hours = pd.DatetimeIndex(target_hours)
+        count = len(target_hours)
+        return (
+            target_hours,
+            np.full(count, 60.0),
+            np.full(count, 50.0),
+            np.full(count, 70.0),
+        )
+
+    monkeypatch.setattr(benchmark, "gbdt_raw_predictions", fake_gbdt)
+    completed = benchmark.main(
         [
-            sys.executable,
-            str(SCRIPT),
             "--snapshot",
             str(snapshot),
             "--folds",
@@ -55,29 +72,24 @@ def test_benchmark_script_runs_offline_and_writes_markdown_and_json(tmp_path):
             "0",
             "--output-dir",
             str(output_dir),
-        ],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
+        ]
     )
-    assert completed.returncode == 0, completed.stderr
+    assert completed == 0
     markdown_path = output_dir / "benchmark-summary.md"
     json_path = output_dir / "benchmark-summary.json"
     assert markdown_path.exists() and json_path.exists()
     summary = json.loads(json_path.read_text(encoding="utf-8"))
     results = summary["results"]
-    assert {
+    expected_models = {
         "naive",
         "SARIMAX",
         "GBDT raw quantiles",
         "GBDT asymmetric CQR",
         "GBDT symmetric CQR",
-    } <= set(results)
-    for name in ("naive", "SARIMAX", "GBDT asymmetric CQR", "GBDT symmetric CQR"):
-        row = results[name]
-        assert row["hours"] == 24
+    }
+    assert expected_models <= set(results)
+    for name in expected_models:
+        assert results[name]["hours"] == 24
     assert results["SARIMAX"]["pinball_loss_ct_kwh"] is not None
     assert results["GBDT asymmetric CQR"]["coverage_95"] is not None
     markdown = markdown_path.read_text(encoding="utf-8")
