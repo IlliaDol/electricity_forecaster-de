@@ -34,9 +34,7 @@ PARSER.add_argument(
 )
 ARGS = PARSER.parse_args()
 DOCS = ARGS.docs_dir if ARGS.docs_dir.is_absolute() else ARGS.docs_dir.resolve()
-FORECAST_JSON = (
-    ARGS.forecast_json if ARGS.forecast_json is not None else DOCS / "forecast.json"
-)
+FORECAST_JSON = ARGS.forecast_json if ARGS.forecast_json is not None else DOCS / "forecast.json"
 if not FORECAST_JSON.is_absolute():
     FORECAST_JSON = FORECAST_JSON.resolve()
 TEMPLATE = HERE / "template.html"
