@@ -33,7 +33,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install runtime dependencies
-        run: uv sync --frozen --no-dev
+        run: uv sync --locked --no-dev
       - name: Compute cache week
         id: cache-week
         run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
@@ -56,7 +56,7 @@ jobs:
           rm -f _site/repo-map*.html _site/project-map.html
           cp _forecast/forecast.json _forecast/forecast.png _site/
           python3 tools/repo-map/repo_map.py --root . --out _site/repo-map.html --branches --no-notes
-          python3 tools/repo-map/build_project_map.py --docs-dir _site --out _site/project-map.html
+          python3 tools/repo-map/build_project_map.py --docs-dir _site --out _site/project-map.html --forecast-json _site/forecast.json
       - name: Verify Pages site assets and forecast schema
         run: |
           python3 - <<'PY'

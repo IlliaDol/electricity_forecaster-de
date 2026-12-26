@@ -26,8 +26,19 @@ PARSER.add_argument(
     default=None,
     help="output HTML path (default: <docs-dir>/project-map.html)",
 )
+PARSER.add_argument(
+    "--forecast-json",
+    type=pathlib.Path,
+    default=None,
+    help="forecast.json used for the footer timestamp fallback (default: <docs-dir>/forecast.json)",
+)
 ARGS = PARSER.parse_args()
 DOCS = ARGS.docs_dir if ARGS.docs_dir.is_absolute() else ARGS.docs_dir.resolve()
+FORECAST_JSON = (
+    ARGS.forecast_json if ARGS.forecast_json is not None else DOCS / "forecast.json"
+)
+if not FORECAST_JSON.is_absolute():
+    FORECAST_JSON = FORECAST_JSON.resolve()
 TEMPLATE = HERE / "template.html"
 
 repo_map_html = (DOCS / "repo-map.html").read_text(encoding="utf-8")
@@ -317,7 +328,7 @@ PAGE_CSS = """  #project-map { display: flex; flex-direction: column; gap: 16px;
 
 def forecast_updated_at() -> str:
     try:
-        data = json.loads((ROOT / "forecast.json").read_text(encoding="utf-8"))
+        data = json.loads(FORECAST_JSON.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ""
     value = data.get("updated_at")
@@ -449,7 +460,7 @@ out = ARGS.out if ARGS.out is not None else DOCS / "project-map.html"
 if not out.is_absolute():
     out = out.resolve()
 out.parent.mkdir(parents=True, exist_ok=True)
-out.write_text(doc, encoding="utf-8")
+out.write_text(doc, encoding="utf-8", newline="\n")
 print("wrote", out, len(doc), "chars")
 print("sections:", doc.count("<section"), doc.count("</section>"))
 print("style blocks:", doc.count("<style>"), doc.count("</style>"))
