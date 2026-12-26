@@ -717,6 +717,88 @@ def test_fetch_prices_cache_reuses_historical_and_refreshes_recent_after_ttl(tmp
     assert refreshed.tolist() == pytest.approx([10.0, 10.0, 30.0, 30.0])
 
 
+def test_fetch_prices_cache_trims_out_of_window_payload_gaps(tmp_path):
+    settings = Settings(
+        history_days=365,
+        cache_dir=str(tmp_path / "cache"),
+        request_attempts=1,
+        request_backoff_seconds=0.0,
+    )
+    start_2025 = pd.Timestamp("2025-01-01 00:00", tz="Europe/Berlin")
+    end_2025 = pd.Timestamp("2025-12-31 22:00", tz="Europe/Berlin")
+    first_2025 = make_payload(start_2025, [1.0] * 4)
+    valid_2025 = make_payload(end_2025, [100.0] * 8)
+    payload_2025 = {
+        **first_2025,
+        "unix_seconds": first_2025["unix_seconds"] + valid_2025["unix_seconds"],
+        "price": first_2025["price"] + valid_2025["price"],
+    }
+    payload_2026 = make_payload(
+        pd.Timestamp("2026-01-01 00:00", tz="Europe/Berlin"), [200.0] * 8
+    )
+    session = FakeSession(FakeResponse(payload_2025), FakeResponse(payload_2026))
+
+    series = fetch_prices(settings, now=NOW, session=session)
+
+    assert len(session.calls) == 2
+    assert series.tolist() == pytest.approx([10.0, 10.0, 20.0, 20.0])
+
+
+def test_fetch_prices_cache_rejects_metadata_mismatch_in_later_chunk(tmp_path):
+    settings = Settings(
+        history_days=500,
+        cache_dir=str(tmp_path / "cache"),
+        request_attempts=1,
+        request_backoff_seconds=0.0,
+    )
+    payload_2025 = make_payload(
+        pd.Timestamp("2025-12-31 22:00", tz="Europe/Berlin"), [100.0] * 8
+    )
+    payload_2026 = make_payload(
+        pd.Timestamp("2026-01-01 00:00", tz="Europe/Berlin"), [200.0] * 8
+    )
+    payload_2026["deprecated"] = True
+    session = FakeSession(FakeResponse(payload_2025), FakeResponse(payload_2026))
+
+    with pytest.raises(DataError, match="metadata"):
+        fetch_prices(settings, now=NOW, session=session)
+
+
+def test_fetch_prices_cache_empty_window_raises_data_error(tmp_path):
+    settings = Settings(
+        history_days=60,
+        cache_dir=str(tmp_path / "cache"),
+        request_attempts=1,
+        request_backoff_seconds=0.0,
+    )
+    stale_payload = make_payload(
+        pd.Timestamp("2025-12-18 00:00", tz="Europe/Berlin"), [100.0] * 8
+    )
+    session = FakeSession(FakeResponse(stale_payload))
+
+    with pytest.raises(DataError):
+        fetch_prices(settings, now=NOW, session=session)
+    assert len(session.calls) == 1
+
+
+def test_fetch_refresh_requests_only_requested_window_for_single_year(tmp_path):
+    settings = Settings(
+        history_days=60,
+        cache_dir=str(tmp_path / "cache"),
+        request_attempts=1,
+        request_backoff_seconds=0.0,
+    )
+    start, end = request_dates(settings, NOW.date())
+    payload = load_payload()
+    session = FakeSession(FakeResponse(payload))
+
+    fetch_prices(settings, now=NOW, session=session)
+
+    assert len(session.calls) == 1
+    assert session.calls[0]["params"]["start"] == start.isoformat()
+    assert session.calls[0]["params"]["end"] == end.isoformat()
+
+
 def test_fetch_renewables_cache_reuses_and_refreshes_after_ttl(tmp_path):
     start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
     settings = Settings(

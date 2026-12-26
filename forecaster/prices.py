@@ -338,16 +338,65 @@ def _ec_year_chunks(
 ) -> list[tuple[date, date, bool]]:
     """Split an Energy-Charts date range into stable calendar-year chunks.
 
+    A window contained in one calendar year requests only that window; multi-year
+    windows keep calendar-year chunks so historical cache keys stay stable.
     Chunks ending at least two days before ``today`` are immutable history;
     chunks touching recent/today/tomorrow data refresh under the cache TTL.
     """
     cutoff = today - timedelta(days=2)
+    if start.year == end.year:
+        return [(start, end, end <= cutoff)]
     chunks: list[tuple[date, date, bool]] = []
     for year in range(start.year, end.year + 1):
         chunk_start = date(year, 1, 1)
         chunk_end = end if year == end.year else date(year, 12, 31)
         chunks.append((chunk_start, chunk_end, chunk_end <= cutoff))
     return chunks
+
+
+def _window_bounds(start: date, end: date, timezone: str) -> tuple[float, float]:
+    start_ts = pd.Timestamp(start.isoformat(), tz=timezone)
+    end_ts = pd.Timestamp((end + timedelta(days=1)).isoformat(), tz=timezone)
+    return start_ts.timestamp(), end_ts.timestamp()
+
+
+def _trim_ec_payload(
+    payload: Any,
+    *,
+    timestamp_key: str,
+    value_key: str,
+    start: date,
+    end: date,
+    timezone: str,
+) -> Any:
+    """Drop out-of-window rows from a raw Energy-Charts payload before parsing."""
+    if not isinstance(payload, dict):
+        return payload
+    timestamps = payload.get(timestamp_key)
+    values = payload.get(value_key)
+    if (
+        not isinstance(timestamps, list)
+        or not isinstance(values, list)
+        or len(timestamps) != len(values)
+    ):
+        return payload
+    low, high = _window_bounds(start, end, timezone)
+    kept_timestamps: list[Any] = []
+    kept_values: list[Any] = []
+    for timestamp, value in zip(timestamps, values, strict=True):
+        if (
+            not isinstance(timestamp, (int, float))
+            or isinstance(timestamp, bool)
+            or low <= float(timestamp) < high
+        ):
+            kept_timestamps.append(timestamp)
+            kept_values.append(value)
+    if len(kept_timestamps) == len(timestamps):
+        return payload
+    trimmed = dict(payload)
+    trimmed[timestamp_key] = kept_timestamps
+    trimmed[value_key] = kept_values
+    return trimmed
 
 
 def _combine_ec_payloads(
@@ -358,6 +407,9 @@ def _combine_ec_payloads(
     first = payloads[0]
     if not isinstance(first, dict):
         raise DataError(f"{label} returned an unexpected payload")
+    metadata_keys = [
+        key for key in first if key not in {timestamp_key, value_key}
+    ]
     combined = dict(first)
     merged_timestamps: list = []
     merged_values: list = []
@@ -368,6 +420,11 @@ def _combine_ec_payloads(
             or not isinstance(payload.get(value_key), list)
         ):
             raise DataError(f"{label} returned an unexpected payload shape")
+        for key in metadata_keys:
+            if key not in payload or payload[key] != first[key]:
+                raise DataError(f"{label} chunk metadata mismatch for {key!r}")
+        if set(payload) != set(first):
+            raise DataError(f"{label} chunk metadata keys differ")
         merged_timestamps.extend(payload[timestamp_key])
         merged_values.extend(payload[value_key])
     combined[timestamp_key] = merged_timestamps
@@ -394,17 +451,24 @@ def fetch_prices(
     if settings.cache_dir is not None:
         chunks = _ec_year_chunks(start, end, now.date())
         payloads = [
-            _get_json(
-                settings.api_url,
-                {
-                    "bzn": settings.bzn,
-                    "start": chunk_start.isoformat(),
-                    "end": chunk_end.isoformat(),
-                },
-                session=session,
-                settings=settings,
-                label="price API",
-                cache_immutable=immutable,
+            _trim_ec_payload(
+                _get_json(
+                    settings.api_url,
+                    {
+                        "bzn": settings.bzn,
+                        "start": chunk_start.isoformat(),
+                        "end": chunk_end.isoformat(),
+                    },
+                    session=session,
+                    settings=settings,
+                    label="price API",
+                    cache_immutable=immutable,
+                ),
+                timestamp_key="unix_seconds",
+                value_key="price",
+                start=start,
+                end=end,
+                timezone=settings.timezone,
             )
             for chunk_start, chunk_end, immutable in chunks
         ]
@@ -414,12 +478,15 @@ def fetch_prices(
             value_key="price",
             label="price API",
         )
-        return _filter_window(
+        filtered = _filter_window(
             parse_payload(payload, timezone=settings.timezone),
             start,
             end,
             settings.timezone,
         )
+        if filtered.empty:
+            raise DataError("price API returned no values in the requested window")
+        return filtered
     params = {
         "bzn": settings.bzn,
         "start": start.isoformat(),
@@ -456,17 +523,24 @@ def fetch_renewables(
         }
         if settings.cache_dir is not None:
             payloads = [
-                _get_json(
-                    settings.renewables_url,
-                    {
-                        **base_params,
-                        "start": chunk_start.isoformat(),
-                        "end": chunk_end.isoformat(),
-                    },
-                    session=session,
-                    settings=settings,
-                    label=f"renewables API ({production_type})",
-                    cache_immutable=immutable,
+                _trim_ec_payload(
+                    _get_json(
+                        settings.renewables_url,
+                        {
+                            **base_params,
+                            "start": chunk_start.isoformat(),
+                            "end": chunk_end.isoformat(),
+                        },
+                        session=session,
+                        settings=settings,
+                        label=f"renewables API ({production_type})",
+                        cache_immutable=immutable,
+                    ),
+                    timestamp_key="unix_seconds",
+                    value_key="forecast_values",
+                    start=start,
+                    end=end,
+                    timezone=settings.timezone,
                 )
                 for chunk_start, chunk_end, immutable in chunks
             ]
@@ -491,6 +565,10 @@ def fetch_renewables(
         )
         if settings.cache_dir is not None:
             parsed = _filter_window(parsed, start, end, settings.timezone)
+            if parsed.empty:
+                raise DataError(
+                    f"renewables API ({production_type}) returned no values in the requested window"
+                )
         series.append(parsed)
 
     frame = pd.concat(series, axis=1, join="inner")
@@ -679,19 +757,35 @@ def berlin_day_hours(day: date, timezone: str = DEFAULT_TIMEZONE) -> pd.Datetime
 
 
 def complete_days(series: pd.Series, timezone: str = DEFAULT_TIMEZONE) -> list[date]:
-    """Return the contiguous run of complete calendar days from the series start."""
+    """Return the contiguous run of complete local days from the series start."""
     if series.empty:
         return []
-
-    complete: list[date] = []
-    day = series.index[0].date()
-    last_day = series.index[-1].date()
-
-    while day <= last_day:
-        expected = berlin_day_hours(day, timezone)
-        if not expected.isin(series.index).all():
-            break
-        complete.append(day)
-        day += timedelta(days=1)
-
-    return complete
+    local_index = series.index.tz_convert(timezone) if series.index.tz is not None else series.index
+    if not isinstance(local_index, pd.DatetimeIndex):
+        raise ValueError("series index must be a DatetimeIndex")
+    first_day = local_index[0].date()
+    last_day = local_index[-1].date()
+    day_starts = pd.date_range(
+        pd.Timestamp(first_day.isoformat(), tz=timezone),
+        pd.Timestamp((last_day + timedelta(days=1)).isoformat(), tz=timezone),
+        freq="D",
+        inclusive="both",
+    )
+    if local_index.tz is None:
+        day_starts = day_starts.tz_localize(None)
+    expected_hours = (
+        (day_starts[1:] - day_starts[:-1]) / pd.Timedelta(hours=1)
+    ).to_numpy(dtype=float)
+    observed = (
+        pd.Series(1, index=local_index.normalize())
+        .groupby(level=0)
+        .sum()
+        .reindex(day_starts[:-1], fill_value=0)
+        .to_numpy(dtype=float)
+    )
+    complete = observed == expected_hours
+    stop = next(
+        (position for position, is_complete in enumerate(complete) if not is_complete),
+        len(complete),
+    )
+    return [stamp.date() for stamp in day_starts[:stop]]
