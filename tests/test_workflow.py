@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
+from pathlib import Path
 
 WORKFLOW = Path(__file__).parents[1] / ".github" / "workflows" / "daily_forecast.yml"
 
@@ -60,4 +60,6 @@ def test_workflow_commits_all_outputs_and_rebases_before_push():
     assert "git pull --rebase origin main" in text
     assert 'git push origin "HEAD:${GITHUB_REF_NAME}"' in text
     assert "github-actions[bot]" in text
-    assert text.index("git pull --rebase origin main") < text.index('git push origin "HEAD:${GITHUB_REF_NAME}"')
+    assert text.index("git pull --rebase origin main") < text.index(
+        'git push origin "HEAD:${GITHUB_REF_NAME}"'
+    )

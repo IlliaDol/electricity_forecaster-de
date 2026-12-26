@@ -4,18 +4,19 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.figure import Figure
-import matplotlib.pyplot as plt
 
+from .config import DEFAULT_TIMEZONE
 from .model import Forecast
 from .recommend import Recommendation
 
 
-def _local_axis(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
-    """Drop timezone for readable local Berlin wall-clock plotting."""
+def _local_axis(index: pd.DatetimeIndex, timezone: str = DEFAULT_TIMEZONE) -> pd.DatetimeIndex:
+    """Drop timezone for readable local wall-clock plotting."""
     if index.tz is not None:
-        return index.tz_convert("Europe/Berlin").tz_localize(None)
+        return index.tz_convert(timezone).tz_localize(None)
     return index
 
 
@@ -32,6 +33,9 @@ def build_chart(
     *,
     updated_at: datetime,
     history_hours: int = 48,
+    model_used: str = "GBDT",
+    degraded: bool = False,
+    timezone: str = DEFAULT_TIMEZONE,
 ) -> Figure:
     """Return a figure with observed prices, the forecast band, and the shaded window.
 
@@ -46,8 +50,8 @@ def build_chart(
     outcome = prices.reindex(forecast.mean.index)
     if len(outcome) > 0 and not outcome.isna().any():
         observed = pd.concat([observed, outcome])
-    observed_x = _local_axis(observed.index)
-    forecast_x = _local_axis(forecast.mean.index)
+    observed_x = _local_axis(observed.index, timezone)
+    forecast_x = _local_axis(forecast.mean.index, timezone)
 
     fig, ax = plt.subplots(figsize=(11, 5))
     if len(observed) > 0:
@@ -61,7 +65,7 @@ def build_chart(
     ax.plot(
         forecast_x,
         forecast.mean.to_numpy(dtype=float),
-        label="Model forecast",
+        label=f"{model_used} forecast" + (" (degraded)" if degraded else ""),
         color="#d97706",
         linewidth=1.8,
     )
@@ -75,7 +79,8 @@ def build_chart(
     )
 
     window_axis = _local_axis(
-        pd.DatetimeIndex([recommendation.window.start, recommendation.window.end])
+        pd.DatetimeIndex([recommendation.window.start, recommendation.window.end]),
+        timezone,
     )
     ax.axvspan(
         window_axis[0].to_pydatetime(),
@@ -85,8 +90,12 @@ def build_chart(
         label="Recommended window",
     )
 
-    ax.set_title(f"DE-LU day-ahead electricity prices — updated {_format_updated(updated_at)}")
-    ax.set_xlabel("Europe/Berlin time")
+    title = f"DE-LU day-ahead electricity prices — {model_used} forecast"
+    if degraded:
+        title += " (degraded fallback)"
+    title += f" — updated {_format_updated(updated_at)}"
+    ax.set_title(title)
+    ax.set_xlabel(f"{timezone} time")
     ax.set_ylabel("Price (ct/kWh)")
     ax.grid(True, alpha=0.25)
     ax.legend(loc="best")

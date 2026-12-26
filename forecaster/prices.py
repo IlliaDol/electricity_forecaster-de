@@ -7,15 +7,16 @@ Only this module performs network I/O.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
 import math
 import time
+from datetime import date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import requests
 
-from .config import DEFAULT_SETTINGS, Settings
+from .config import DEFAULT_SETTINGS, DEFAULT_TIMEZONE, Settings
 
 REQUIRED_KEYS = ("unix_seconds", "price", "unit", "deprecated")
 FORECAST_KEYS = (
@@ -53,7 +54,7 @@ class DataError(ValueError):
     """Raised when the Energy-Charts payload or request violates the contract."""
 
 
-def _validate_quarter_hour_index(raw_index: pd.DatetimeIndex, label: str) -> None:
+def _validate_quarter_hour_index(raw_index: pd.DatetimeIndex, label: str, timezone: str) -> None:
     """Check 15-minute alignment and reject gaps longer than the repair limit."""
     if not raw_index.is_monotonic_increasing or not raw_index.is_unique:
         raise DataError("unix_seconds must be strictly increasing")
@@ -63,7 +64,7 @@ def _validate_quarter_hour_index(raw_index: pd.DatetimeIndex, label: str) -> Non
         step = raw_index[position + 1] - raw_index[position]
         if step > QUARTER + MAX_REPAIRABLE_GAP:
             missing = step - QUARTER
-            at = raw_index[position].tz_convert("Europe/Berlin")
+            at = raw_index[position].tz_convert(timezone)
             raise DataError(
                 f"{label} has a gap of {missing} after {at:%Y-%m-%d %H:%M %Z}; "
                 f"gaps longer than {MAX_REPAIRABLE_GAP} are not repaired"
@@ -80,29 +81,38 @@ def _repair_quarter_hour_gaps(raw: pd.Series) -> pd.Series:
     return raw.reindex(grid).interpolate(method="time")
 
 
-def parse_payload(payload: dict) -> pd.Series:
-    """Validate a raw Energy-Charts payload and return hourly ct/kWh prices."""
+def _require_object(payload: object, label: str) -> dict:
     if not isinstance(payload, dict):
-        raise DataError("payload must be a JSON object")
+        raise DataError(f"{label} must be a JSON object")
+    return payload
 
-    missing = [key for key in REQUIRED_KEYS if key not in payload]
+
+def _require_keys(payload: dict, keys: tuple[str, ...]) -> None:
+    missing = [key for key in keys if key not in payload]
     if missing:
         raise DataError(f"missing key(s): {', '.join(missing)}")
 
-    if payload["unit"] != EXPECTED_UNIT:
-        raise DataError(f"unexpected unit: {payload['unit']!r}")
 
-    if payload["deprecated"]:
-        raise DataError("payload is deprecated")
-
-    unix_seconds = payload["unix_seconds"]
-    prices = payload["price"]
-    if not isinstance(unix_seconds, list) or not isinstance(prices, list):
-        raise DataError("unix_seconds and price must be lists")
-    if not unix_seconds or not prices:
+def _validate_quarter_hour_values(
+    unix_seconds: object,
+    values: object,
+    *,
+    value_label: str,
+    series_label: str,
+    null_error: str,
+    numeric_error: str,
+    hourly_null_error: str,
+    divisor: float,
+    series_name: str,
+    timezone: str,
+) -> pd.Series:
+    """Shared timestamp/list/null/resampling contract for Energy-Charts series."""
+    if not isinstance(unix_seconds, list) or not isinstance(values, list):
+        raise DataError(f"unix_seconds and {value_label} must be lists")
+    if not unix_seconds or not values:
         raise DataError("payload is empty")
-    if len(unix_seconds) != len(prices):
-        raise DataError("unix_seconds and price have different lengths")
+    if len(unix_seconds) != len(values):
+        raise DataError(f"unix_seconds and {value_label} have different lengths")
 
     try:
         raw_index = pd.to_datetime(unix_seconds, unit="s", utc=True)
@@ -111,34 +121,60 @@ def parse_payload(payload: dict) -> pd.Series:
     if raw_index.isna().any():
         raise DataError("unix_seconds contains nulls")
 
-    _validate_quarter_hour_index(raw_index, "price series")
+    _validate_quarter_hour_index(raw_index, series_label, timezone)
 
     try:
-        raw_prices = pd.Series(prices, index=raw_index, dtype="float64")
+        raw_values = pd.Series(values, index=raw_index, dtype="float64")
     except (TypeError, ValueError) as exc:
-        raise DataError("price contains non-numeric values") from exc
-    if raw_prices.isna().any():
-        raise DataError("price contains nulls")
+        raise DataError(numeric_error) from exc
+    if raw_values.isna().any():
+        raise DataError(null_error)
 
-    hourly = _repair_quarter_hour_gaps(raw_prices).resample("1h").mean() / 10.0
+    hourly = _repair_quarter_hour_gaps(raw_values).resample("1h").mean() / divisor
     if hourly.isna().any():
-        raise DataError("hourly series contains nulls")
+        raise DataError(hourly_null_error)
 
-    hourly.index = hourly.index.tz_convert("Europe/Berlin")
-    hourly.name = "ct_kwh"
+    hourly.index = hourly.index.tz_convert(timezone)
+    hourly.name = series_name
     return hourly
 
 
-def parse_renewables_payload(payload: dict, *, production_type: str) -> pd.Series:
+def parse_payload(payload: dict, *, timezone: str = DEFAULT_TIMEZONE) -> pd.Series:
+    """Validate a raw Energy-Charts payload and return hourly ct/kWh prices."""
+    payload = _require_object(payload, "payload")
+    _require_keys(payload, REQUIRED_KEYS)
+
+    if payload["unit"] != EXPECTED_UNIT:
+        raise DataError(f"unexpected unit: {payload['unit']!r}")
+
+    if payload["deprecated"]:
+        raise DataError("payload is deprecated")
+
+    return _validate_quarter_hour_values(
+        payload["unix_seconds"],
+        payload["price"],
+        value_label="price",
+        series_label="price series",
+        null_error="price contains nulls",
+        numeric_error="price contains non-numeric values",
+        hourly_null_error="hourly series contains nulls",
+        divisor=EUR_MWH_PER_CT_KWH,
+        series_name="ct_kwh",
+        timezone=timezone,
+    )
+
+
+def parse_renewables_payload(
+    payload: dict,
+    *,
+    production_type: str,
+    timezone: str = DEFAULT_TIMEZONE,
+) -> pd.Series:
     """Validate a public-power-forecast payload and return hourly GW values."""
     if production_type not in RENEWABLE_COLUMNS:
         raise ValueError(f"unknown renewable production type: {production_type!r}")
-    if not isinstance(payload, dict):
-        raise DataError("renewables payload must be a JSON object")
-
-    missing = [key for key in FORECAST_KEYS if key not in payload]
-    if missing:
-        raise DataError(f"missing key(s): {', '.join(missing)}")
+    payload = _require_object(payload, "renewables payload")
+    _require_keys(payload, FORECAST_KEYS)
 
     if payload["deprecated"]:
         raise DataError("renewables payload is deprecated")
@@ -155,41 +191,18 @@ def parse_renewables_payload(payload: dict, *, production_type: str) -> pd.Serie
             f"expected {EXPECTED_FORECAST_TYPE!r}"
         )
 
-    unix_seconds = payload["unix_seconds"]
-    values = payload["forecast_values"]
-    if not isinstance(unix_seconds, list) or not isinstance(values, list):
-        raise DataError("unix_seconds and forecast_values must be lists")
-    if not unix_seconds or not values:
-        raise DataError("payload is empty")
-    if len(unix_seconds) != len(values):
-        raise DataError("unix_seconds and forecast_values have different lengths")
-
-    try:
-        raw_index = pd.to_datetime(unix_seconds, unit="s", utc=True)
-    except (TypeError, ValueError, OverflowError) as exc:
-        raise DataError("unix_seconds are not valid epoch seconds") from exc
-    if raw_index.isna().any():
-        raise DataError("unix_seconds contains nulls")
-
-    _validate_quarter_hour_index(raw_index, f"{production_type} forecast")
-
-    try:
-        raw_values = pd.Series(values, index=raw_index, dtype="float64")
-    except (TypeError, ValueError) as exc:
-        raise DataError("forecast_values contains non-numeric values") from exc
-    if raw_values.isna().any():
-        raise DataError("forecast_values contains nulls")
-
-    hourly = (
-        _repair_quarter_hour_gaps(raw_values).resample("1h").mean()
-        / MEGAWATT_PER_GIGAWATT
+    return _validate_quarter_hour_values(
+        payload["unix_seconds"],
+        payload["forecast_values"],
+        value_label="forecast_values",
+        series_label=f"{production_type} forecast",
+        null_error="forecast_values contains nulls",
+        numeric_error="forecast_values contains non-numeric values",
+        hourly_null_error="hourly renewables series contains nulls",
+        divisor=MEGAWATT_PER_GIGAWATT,
+        series_name=RENEWABLE_COLUMNS[production_type],
+        timezone=timezone,
     )
-    if hourly.isna().any():
-        raise DataError("hourly renewables series contains nulls")
-
-    hourly.index = hourly.index.tz_convert("Europe/Berlin")
-    hourly.name = RENEWABLE_COLUMNS[production_type]
-    return hourly
 
 
 def request_dates(settings: Settings, today: date) -> tuple[date, date]:
@@ -214,7 +227,7 @@ def _get_json(
     session: requests.Session | None,
     settings: Settings,
     label: str,
-):
+) -> Any:
     """GET a JSON payload, retrying timeouts, connection errors, HTTP 429 and 5xx."""
     get = session.get if session is not None else requests.get
     attempts = settings.request_attempts
@@ -267,7 +280,7 @@ def fetch_prices(
         settings=settings,
         label="price API",
     )
-    return parse_payload(payload)
+    return parse_payload(payload, timezone=settings.timezone)
 
 
 def fetch_renewables(
@@ -298,7 +311,11 @@ def fetch_renewables(
             label=f"renewables API ({production_type})",
         )
         series.append(
-            parse_renewables_payload(payload, production_type=production_type)
+            parse_renewables_payload(
+                payload,
+                production_type=production_type,
+                timezone=settings.timezone,
+            )
         )
 
     frame = pd.concat(series, axis=1, join="inner")
@@ -332,9 +349,7 @@ def _fetch_smard_hourly_series(
         settings=settings,
         label=f"SMARD {label} index",
     )
-    if not isinstance(index_payload, dict) or not isinstance(
-        index_payload.get("timestamps"), list
-    ):
+    if not isinstance(index_payload, dict) or not isinstance(index_payload.get("timestamps"), list):
         raise DataError(f"SMARD {label} index has an unexpected shape")
     raw_timestamps = index_payload["timestamps"]
     if not raw_timestamps:
@@ -347,7 +362,7 @@ def _fetch_smard_hourly_series(
         raise DataError(f"SMARD {label} index timestamps contain nulls")
     selected = [
         raw
-        for raw, ts in zip(raw_timestamps, chunk_starts)
+        for raw, ts in zip(raw_timestamps, chunk_starts, strict=False)
         if ts + SMARD_WEEK > win_start and ts < win_end
     ]
     if not selected:
@@ -375,9 +390,7 @@ def _fetch_smard_hourly_series(
             try:
                 numeric = float(value)
             except (TypeError, ValueError) as exc:
-                raise DataError(
-                    f"SMARD {label} chunk {raw_ts} has a non-numeric value"
-                ) from exc
+                raise DataError(f"SMARD {label} chunk {raw_ts} has a non-numeric value") from exc
             if not math.isfinite(numeric):
                 raise DataError(f"SMARD {label} chunk {raw_ts} has a non-finite value")
             points[int(ms)] = numeric
@@ -385,9 +398,7 @@ def _fetch_smard_hourly_series(
         raise DataError(f"SMARD {label} returned no hourly values")
 
     utc_index = pd.to_datetime(list(points.keys()), unit="ms", utc=True)
-    series = pd.Series(
-        list(points.values()), index=utc_index, dtype="float64"
-    ).sort_index()
+    series = pd.Series(list(points.values()), index=utc_index, dtype="float64").sort_index()
     series.index = series.index.tz_convert(settings.timezone)
     series = series.loc[(series.index >= win_start) & (series.index < win_end)]
     if series.empty:
@@ -481,15 +492,15 @@ def fetch_renewables_smard(
             active.close()
 
 
-def berlin_day_hours(day: date) -> pd.DatetimeIndex:
-    """Return the Europe/Berlin hour-start timestamps of one calendar day."""
-    start = pd.Timestamp(day.isoformat(), tz="Europe/Berlin")
-    end = pd.Timestamp((day + timedelta(days=1)).isoformat(), tz="Europe/Berlin")
+def berlin_day_hours(day: date, timezone: str = DEFAULT_TIMEZONE) -> pd.DatetimeIndex:
+    """Return the hour-start timestamps of one calendar day in ``timezone``."""
+    start = pd.Timestamp(day.isoformat(), tz=timezone)
+    end = pd.Timestamp((day + timedelta(days=1)).isoformat(), tz=timezone)
     return pd.date_range(start=start, end=end, freq="1h", inclusive="left")
 
 
-def complete_days(series: pd.Series) -> list[date]:
-    """Return the contiguous run of complete Berlin days from the series start."""
+def complete_days(series: pd.Series, timezone: str = DEFAULT_TIMEZONE) -> list[date]:
+    """Return the contiguous run of complete calendar days from the series start."""
     if series.empty:
         return []
 
@@ -498,7 +509,7 @@ def complete_days(series: pd.Series) -> list[date]:
     last_day = series.index[-1].date()
 
     while day <= last_day:
-        expected = berlin_day_hours(day)
+        expected = berlin_day_hours(day, timezone)
         if not expected.isin(series.index).all():
             break
         complete.append(day)

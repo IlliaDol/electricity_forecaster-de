@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import argparse
+import json
+import sys
 from dataclasses import replace
 from datetime import date, datetime, timedelta
-import json
 from pathlib import Path
-import sys
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -29,31 +30,81 @@ from .report import build_price_data, format_recommendation, render_readme
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_PATH = ROOT / "README.template.md"
-README_PATH = ROOT / "README.md"
-CHART_PATH = ROOT / "forecast.png"
-PRICE_DATA_PATH = ROOT / "forecast.json"
 SARIMAX_EXOG_COLUMNS = ("solar_gw", "wind_onshore_gw", "wind_offshore_gw")
 
 
-def _write_outputs(figure, readme: str, price_json: str) -> None:
+def build_parser() -> argparse.ArgumentParser:
+    """Return the CLI parser; every production tunable can be overridden."""
+    parser = argparse.ArgumentParser(
+        description="Forecast DE-LU day-ahead electricity prices and write chart/JSON outputs."
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="directory for forecast.png, forecast.json and README.md (default: repo root)",
+    )
+    parser.add_argument("--history-days", type=int, default=None, help="days of history to fetch")
+    parser.add_argument("--window-hours", type=int, default=None, help="cheapest window length")
+    parser.add_argument("--backtest-folds", type=int, default=None, help="rolling backtest folds")
+    parser.add_argument("--outlook-days", type=int, default=None, help="speculative outlook days")
+    parser.add_argument(
+        "--no-renewables",
+        action="store_true",
+        help="disable day-ahead solar/wind/load features",
+    )
+    parser.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=None,
+        help="optional disk cache directory for raw API responses",
+    )
+    parser.add_argument("--timezone", type=str, default=None, help="IANA timezone for the run")
+    return parser
+
+
+def _settings_from_args(args: argparse.Namespace) -> Settings:
+    defaults = Settings()
+    return replace(
+        defaults,
+        history_days=args.history_days if args.history_days is not None else defaults.history_days,
+        window_hours=args.window_hours if args.window_hours is not None else defaults.window_hours,
+        backtest_folds=(
+            args.backtest_folds if args.backtest_folds is not None else defaults.backtest_folds
+        ),
+        outlook_days=args.outlook_days if args.outlook_days is not None else defaults.outlook_days,
+        use_renewables=False if args.no_renewables else defaults.use_renewables,
+        cache_dir=str(args.cache_dir) if args.cache_dir is not None else defaults.cache_dir,
+        timezone=args.timezone if args.timezone is not None else defaults.timezone,
+    )
+
+
+def _write_outputs(
+    figure: object,
+    readme: str,
+    price_json: str,
+    *,
+    output_dir: Path,
+) -> None:
     """Write all artifacts only after every computation has succeeded."""
-    chart_tmp = CHART_PATH.with_name(CHART_PATH.name + ".tmp")
-    readme_tmp = README_PATH.with_name(README_PATH.name + ".tmp")
-    data_tmp = PRICE_DATA_PATH.with_name(PRICE_DATA_PATH.name + ".tmp")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    chart_path = output_dir / "forecast.png"
+    readme_path = output_dir / "README.md"
+    price_data_path = output_dir / "forecast.json"
+    chart_tmp = chart_path.with_name(chart_path.name + ".tmp")
+    readme_tmp = readme_path.with_name(readme_path.name + ".tmp")
+    data_tmp = price_data_path.with_name(price_data_path.name + ".tmp")
     try:
-        figure.savefig(chart_tmp, format="png", dpi=150, bbox_inches="tight")
+        figure.savefig(chart_tmp, format="png", dpi=150, bbox_inches="tight")  # type: ignore[attr-defined]
         readme_tmp.write_text(readme, encoding="utf-8")
         data_tmp.write_text(price_json, encoding="utf-8")
-        chart_tmp.replace(CHART_PATH)
-        readme_tmp.replace(README_PATH)
-        data_tmp.replace(PRICE_DATA_PATH)
+        chart_tmp.replace(chart_path)
+        readme_tmp.replace(readme_path)
+        data_tmp.replace(price_data_path)
     finally:
-        if chart_tmp.exists():
-            chart_tmp.unlink()
-        if readme_tmp.exists():
-            readme_tmp.unlink()
-        if data_tmp.exists():
-            data_tmp.unlink()
+        for temporary in (chart_tmp, readme_tmp, data_tmp):
+            if temporary.exists():
+                temporary.unlink()
 
 
 def _load_prices(settings: Settings, now: datetime) -> pd.Series:
@@ -62,8 +113,7 @@ def _load_prices(settings: Settings, now: datetime) -> pd.Series:
         return fetch_prices(settings, now=now)
     except DataError as exc:
         print(
-            f"warning: Energy-Charts price API unavailable ({exc}); "
-            "falling back to SMARD",
+            f"warning: Energy-Charts price API unavailable ({exc}); falling back to SMARD",
             file=sys.stderr,
         )
         return fetch_prices_smard(settings, now=now)
@@ -82,8 +132,7 @@ def _load_features(
         features = fetch_renewables(settings, now=now)
     except DataError as exc:
         print(
-            f"warning: Energy-Charts day-ahead features unavailable ({exc}); "
-            "trying SMARD",
+            f"warning: Energy-Charts day-ahead features unavailable ({exc}); trying SMARD",
             file=sys.stderr,
         )
         try:
@@ -97,8 +146,7 @@ def _load_features(
     needed = pd.Index(future_hours).union(prices.index[prices.index <= future_hours[-1]])
     if features.reindex(needed).isna().any().any():
         print(
-            "warning: day-ahead features do not cover the needed hours; "
-            "running without them",
+            "warning: day-ahead features do not cover the needed hours; running without them",
             file=sys.stderr,
         )
         return None
@@ -114,10 +162,10 @@ def _build_outlook(
     if settings.outlook_days < 1:
         return None
     days = [forecast_day + timedelta(days=offset) for offset in range(1, settings.outlook_days + 1)]
-    outlook_hours = berlin_day_hours(days[0])
+    outlook_hours = berlin_day_hours(days[0], settings.timezone)
     for day in days[1:]:
-        outlook_hours = outlook_hours.append(berlin_day_hours(day))
-    train = sarimax_window(prices, outlook_hours[0])
+        outlook_hours = outlook_hours.append(berlin_day_hours(day, settings.timezone))
+    train = sarimax_window(prices, outlook_hours[0], timezone=settings.timezone)
     if train.empty:
         raise DataError("no published prices available for the speculative outlook")
     horizon = pd.date_range(
@@ -138,15 +186,17 @@ def _build_outlook(
     )
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Run the pipeline once; return 0 on success, 1 on expected failure."""
-    settings = Settings()
+    args = build_parser().parse_args(argv)
     try:
+        settings = _settings_from_args(args)
+        output_dir = args.output_dir if args.output_dir is not None else ROOT
         now = datetime.now(ZoneInfo(settings.timezone))
         prices = _load_prices(settings, now)
-        days = complete_days(prices)
+        days = complete_days(prices, settings.timezone)
         if not days:
-            raise DataError("no complete Berlin day found in fetched prices")
+            raise DataError("no complete day found in fetched prices")
 
         forecast_day = days[-1]
         tomorrow = now.date() + timedelta(days=1)
@@ -154,7 +204,7 @@ def main() -> int:
             # Before the day-ahead auction publishes tomorrow, forecast tomorrow
             # (the first unpublished day) so the recommendation can still use it.
             forecast_day = forecast_day + timedelta(days=1)
-        future_hours = berlin_day_hours(forecast_day)
+        future_hours = berlin_day_hours(forecast_day, settings.timezone)
 
         features = _load_features(settings, now, prices, future_hours)
 
@@ -166,6 +216,7 @@ def main() -> int:
                 folds=settings.backtest_folds,
                 confidence=settings.band,
                 calibration_skip_day=forecast_day,
+                timezone=settings.timezone,
             )
             forecast = gbdt_forecast(
                 prices,
@@ -173,10 +224,11 @@ def main() -> int:
                 future_hours,
                 confidence=settings.band,
                 band_calibration=gbdt_backtest.calibration,
+                timezone=settings.timezone,
             )
         else:
             forecast = sarimax_forecast(
-                sarimax_window(prices, future_hours[0]),
+                sarimax_window(prices, future_hours[0], timezone=settings.timezone),
                 len(future_hours),
                 spec=DEFAULT_SPEC,
                 confidence=settings.band,
@@ -184,14 +236,13 @@ def main() -> int:
         if not forecast.mean.index.equals(future_hours):
             raise DataError("forecast index does not match target day hours")
 
-        backtest_exog = (
-            features[list(SARIMAX_EXOG_COLUMNS)] if features is not None else None
-        )
+        backtest_exog = features[list(SARIMAX_EXOG_COLUMNS)] if features is not None else None
         backtest_result = backtest(
             prices,
             folds=settings.backtest_folds,
             spec=DEFAULT_SPEC,
             exog=backtest_exog,
+            timezone=settings.timezone,
         )
         if gbdt_backtest is not None:
             backtest_result = replace(
@@ -201,7 +252,7 @@ def main() -> int:
         recommendation = recommend_tomorrow(
             prices,
             forecast,
-            tomorrow_hours=berlin_day_hours(tomorrow),
+            tomorrow_hours=berlin_day_hours(tomorrow, settings.timezone),
             hours=settings.window_hours,
         )
         outlook = _build_outlook(settings, prices, forecast_day)
@@ -219,6 +270,7 @@ def main() -> int:
             forecast,
             recommendation,
             updated_at=now,
+            timezone=settings.timezone,
         )
         price_data = build_price_data(
             prices=prices,
@@ -231,7 +283,7 @@ def main() -> int:
         )
         price_json = json.dumps(price_data, separators=(",", ":"), ensure_ascii=False)
 
-        _write_outputs(figure, readme, price_json)
+        _write_outputs(figure, readme, price_json, output_dir=output_dir)
         print(format_recommendation(recommendation))
         return 0
     except (DataError, ValueError, OSError) as exc:

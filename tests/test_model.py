@@ -9,10 +9,10 @@ import pandas as pd
 import pytest
 
 from forecaster.model import (
-    BacktestResult,
     DEFAULT_SPEC,
-    Forecast,
     MIN_TRAIN_DAYS,
+    BacktestResult,
+    Forecast,
     ModelScore,
     SarimaSpec,
     backtest,
@@ -144,9 +144,7 @@ def make_exog(index: pd.Index) -> pd.DataFrame:
 
 def test_sarimax_forecast_uses_aligned_exog():
     train = make_series(14)
-    future = pd.date_range(
-        start=train.index[-1] + pd.Timedelta(hours=1), periods=24, freq="1h"
-    )
+    future = pd.date_range(start=train.index[-1] + pd.Timedelta(hours=1), periods=24, freq="1h")
 
     forecast = sarimax_forecast(
         train,
@@ -164,9 +162,7 @@ def test_sarimax_forecast_uses_aligned_exog():
 
 def test_sarimax_forecast_rejects_misaligned_exog():
     train = make_series(14)
-    future = pd.date_range(
-        start=train.index[-1] + pd.Timedelta(hours=1), periods=24, freq="1h"
-    )
+    future = pd.date_range(start=train.index[-1] + pd.Timedelta(hours=1), periods=24, freq="1h")
     exog = make_exog(train.index)
     future_exog = make_exog(future)
     nan_exog = exog.copy()
@@ -177,13 +173,9 @@ def test_sarimax_forecast_rejects_misaligned_exog():
     with pytest.raises(ValueError):
         sarimax_forecast(train, 24, future_exog=future_exog, spec=SMALL_SPEC)
     with pytest.raises(ValueError):
-        sarimax_forecast(
-            train, 24, exog=exog.iloc[1:], future_exog=future_exog, spec=SMALL_SPEC
-        )
+        sarimax_forecast(train, 24, exog=exog.iloc[1:], future_exog=future_exog, spec=SMALL_SPEC)
     with pytest.raises(ValueError):
-        sarimax_forecast(
-            train, 24, exog=exog, future_exog=future_exog.iloc[:-1], spec=SMALL_SPEC
-        )
+        sarimax_forecast(train, 24, exog=exog, future_exog=future_exog.iloc[:-1], spec=SMALL_SPEC)
     with pytest.raises(ValueError):
         sarimax_forecast(
             train,
@@ -193,9 +185,7 @@ def test_sarimax_forecast_rejects_misaligned_exog():
             spec=SMALL_SPEC,
         )
     with pytest.raises(ValueError):
-        sarimax_forecast(
-            train, 24, exog=nan_exog, future_exog=future_exog, spec=SMALL_SPEC
-        )
+        sarimax_forecast(train, 24, exog=nan_exog, future_exog=future_exog, spec=SMALL_SPEC)
 
 
 def test_backtest_trains_strictly_before_each_target_day(monkeypatch):
@@ -214,7 +204,7 @@ def test_backtest_trains_strictly_before_each_target_day(monkeypatch):
     days = complete_days(series)
     assert result.folds == 2
     assert len(seen_training_ends) == 2
-    for train_end, target_day in zip(seen_training_ends, days[-2:]):
+    for train_end, target_day in zip(seen_training_ends, days[-2:], strict=False):
         expected_end = berlin_day_hours(target_day)[0] - pd.Timedelta(hours=1)
         assert train_end == expected_end
 
@@ -260,9 +250,7 @@ def test_backtest_passes_fold_aligned_exog_without_leakage(monkeypatch):
 
     def spy(train, steps, *, exog=None, future_exog=None, **kwargs):
         seen.append((train, exog, future_exog))
-        return original(
-            train, steps, exog=exog, future_exog=future_exog, **kwargs
-        )
+        return original(train, steps, exog=exog, future_exog=future_exog, **kwargs)
 
     monkeypatch.setattr("forecaster.model.sarimax_forecast", spy)
 
@@ -270,7 +258,7 @@ def test_backtest_passes_fold_aligned_exog_without_leakage(monkeypatch):
 
     assert result.folds == 2
     assert len(seen) == 2
-    for (train, train_exog, target_exog), day in zip(seen, target_days):
+    for (train, train_exog, target_exog), day in zip(seen, target_days, strict=False):
         target_hours = berlin_day_hours(day)
         assert train_exog.index.equals(train.index)
         assert target_exog.index.equals(target_hours)

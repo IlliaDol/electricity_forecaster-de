@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Any
 
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
+from .config import DEFAULT_TIMEZONE
 from .model import Forecast, ModelScore
 from .prices import berlin_day_hours, complete_days
 
@@ -21,24 +23,40 @@ GBDT_MODEL = "GBDT"
 FUNDAMENTAL_COLUMNS = ("solar_gw", "wind_onshore_gw", "wind_offshore_gw", "load_gw")
 CALENDAR_COLUMNS = ["hour", "dow_sin", "dow_cos", "is_weekend", "month_sin", "month_cos"]
 LAG_COLUMNS = [
-    "lag1d", "lag2d", "lag7d", "lag14d",
-    "mean_1d", "mean_3d", "mean_7d", "mean_14d",
-    "std_7d", "delta_1d_3d", "delta_1d_7d",
+    "lag1d",
+    "lag2d",
+    "lag7d",
+    "lag14d",
+    "mean_1d",
+    "mean_3d",
+    "mean_7d",
+    "mean_14d",
+    "std_7d",
+    "delta_1d_3d",
+    "delta_1d_7d",
 ]
 FUNDAMENTAL_FEATURES = [
-    "load_gw", "solar_gw", "wind_onshore_gw", "wind_offshore_gw",
-    "wind_total_gw", "residual_load_gw",
+    "load_gw",
+    "solar_gw",
+    "wind_onshore_gw",
+    "wind_offshore_gw",
+    "wind_total_gw",
+    "residual_load_gw",
 ]
 # Prior-day price context: volatility, range, negative hours, 28-day level.
 # Validated on the 28-fold benchmark (5.278 -> 5.170) and 62 earlier held-out
 # days (3.636 -> 3.399, better on 40/62 days).
 PRICE_CONTEXT_COLUMNS = [
-    "std_1d", "std_7d_mean", "std_14d_mean", "max_1d", "min_1d",
-    "neg_1d", "range_1d", "mean_28d",
+    "std_1d",
+    "std_7d_mean",
+    "std_14d_mean",
+    "max_1d",
+    "min_1d",
+    "neg_1d",
+    "range_1d",
+    "mean_28d",
 ]
-FEATURE_COLUMNS = (
-    CALENDAR_COLUMNS + LAG_COLUMNS + PRICE_CONTEXT_COLUMNS + FUNDAMENTAL_FEATURES
-)
+FEATURE_COLUMNS = CALENDAR_COLUMNS + LAG_COLUMNS + PRICE_CONTEXT_COLUMNS + FUNDAMENTAL_FEATURES
 MIN_TRAIN_HOURS = 24 * 14
 
 DEFAULT_GBDT_PARAMS = {
@@ -65,7 +83,9 @@ CONFORMAL_WINDOW_FOLDS = 14
 CONFORMAL_FLOOR_FRACTION = 0.5
 
 
-def _hist_model(params: dict | None = None, **overrides) -> HistGradientBoostingRegressor:
+def _hist_model(
+    params: dict[str, Any] | None = None, **overrides: Any
+) -> HistGradientBoostingRegressor:
     kwargs = dict(DEFAULT_GBDT_PARAMS)
     if params:
         kwargs.update(params)
@@ -77,6 +97,8 @@ def build_feature_frame(
     prices: pd.Series,
     fundamentals: pd.DataFrame,
     extra_hours: pd.DatetimeIndex | None = None,
+    *,
+    timezone: str = DEFAULT_TIMEZONE,
 ) -> pd.DataFrame:
     """One row per hour with target ``y`` and all ``FEATURE_COLUMNS``.
 
@@ -92,13 +114,14 @@ def build_feature_frame(
         start = min(start, extra_hours[0])
         end = max(end, extra_hours[-1])
     index = pd.date_range(start=start, end=end, freq="1h")
+    local_index = index.tz_convert(timezone) if index.tz is not None else index
     y = prices.reindex(index)
 
     frame = pd.DataFrame(index=index)
     frame["y"] = y
-    hour = index.hour.to_numpy(dtype=float)
-    dow = index.dayofweek.to_numpy(dtype=float)
-    month = index.month.to_numpy(dtype=float)
+    hour = local_index.hour.to_numpy(dtype=float)
+    dow = local_index.day_of_week.to_numpy(dtype=float)
+    month = local_index.month.to_numpy(dtype=float)
     frame["hour"] = hour
     frame["dow_sin"] = np.sin(2 * np.pi * dow / 7.0)
     frame["dow_cos"] = np.cos(2 * np.pi * dow / 7.0)
@@ -108,15 +131,13 @@ def build_feature_frame(
 
     hours = index.hour.to_numpy()
     price_by = {
-        (ts.date(), ts.hour): float(value)
-        for ts, value in prices.items()
-        if pd.notna(value)
+        (ts.date(), ts.hour): float(value) for ts, value in prices.items() if pd.notna(value)
     }
     dates = index.date
     for name, lag_days in (("lag1d", 1), ("lag2d", 2), ("lag7d", 7), ("lag14d", 14)):
         frame[name] = [
             price_by.get((day - timedelta(days=lag_days), int(hour)), np.nan)
-            for day, hour in zip(dates, hours)
+            for day, hour in zip(dates, hours, strict=False)
         ]
 
     daily_mean = prices.groupby(prices.index.normalize()).mean()
@@ -146,7 +167,11 @@ def build_feature_frame(
         m14 = float(np.mean(means)) if np.isfinite(means).all() else np.nan
         s7 = float(np.std(stds7)) if np.isfinite(stds7).all() else np.nan
         stats[day] = (
-            m1, m3, m7, m14, s7,
+            m1,
+            m3,
+            m7,
+            m14,
+            s7,
             m1 - m3 if np.isfinite(m3) else np.nan,
             m1 - m7 if np.isfinite(m7) else np.nan,
         )
@@ -166,7 +191,15 @@ def build_feature_frame(
         [stats.get(day, (np.nan,) * 7) for day in index.date],
         dtype=float,
     )
-    stat_columns = ["mean_1d", "mean_3d", "mean_7d", "mean_14d", "std_7d", "delta_1d_3d", "delta_1d_7d"]
+    stat_columns = [
+        "mean_1d",
+        "mean_3d",
+        "mean_7d",
+        "mean_14d",
+        "std_7d",
+        "delta_1d_3d",
+        "delta_1d_7d",
+    ]
     for position, name in enumerate(stat_columns):
         frame[name] = stats_array[:, position]
     context_array = np.array(
@@ -184,9 +217,7 @@ def build_feature_frame(
     for column in FUNDAMENTAL_COLUMNS:
         frame[column] = joined[column].astype(float)
     frame["wind_total_gw"] = frame["wind_onshore_gw"] + frame["wind_offshore_gw"]
-    frame["residual_load_gw"] = (
-        frame["load_gw"] - frame["solar_gw"] - frame["wind_total_gw"]
-    )
+    frame["residual_load_gw"] = frame["load_gw"] - frame["solar_gw"] - frame["wind_total_gw"]
     return frame
 
 
@@ -199,6 +230,7 @@ def _fit_predictions(
     max_train_days: int | None,
     params: dict | None,
     feature_columns: list[str] | None,
+    timezone: str = DEFAULT_TIMEZONE,
 ) -> tuple[pd.DatetimeIndex, np.ndarray, np.ndarray]:
     """Fit mean and quantile models; return target index, mean and raw centred half-width."""
     if not (0.0 < confidence < 1.0):
@@ -207,7 +239,7 @@ def _fit_predictions(
         raise ValueError("target_hours must not be empty")
     columns = list(feature_columns) if feature_columns is not None else list(FEATURE_COLUMNS)
     target_hours = pd.DatetimeIndex(target_hours)
-    frame = build_feature_frame(prices, fundamentals, target_hours)
+    frame = build_feature_frame(prices, fundamentals, target_hours, timezone=timezone)
     target = frame.reindex(target_hours)
     if target[columns].isna().any().any():
         raise ValueError("features do not cover the forecast hours")
@@ -215,7 +247,7 @@ def _fit_predictions(
     train = frame.loc[frame.index < target_hours[0]].dropna(subset=["y"] + columns)
     if max_train_days is not None:
         first = target_hours[0].date() - timedelta(days=max_train_days)
-        cutoff = pd.Timestamp(first.isoformat(), tz="Europe/Berlin")
+        cutoff = pd.Timestamp(first.isoformat(), tz=timezone)
         train = train.loc[train.index >= cutoff]
     if len(train) < MIN_TRAIN_HOURS:
         raise ValueError("not enough training rows for the GBDT forecast")
@@ -245,6 +277,7 @@ def gbdt_forecast(
     params: dict | None = None,
     feature_columns: list[str] | None = None,
     band_calibration: tuple[float, float] | None = None,
+    timezone: str = DEFAULT_TIMEZONE,
 ) -> Forecast:
     """Fit three boosted-tree models (mean + quantile band) and forecast ``target_hours``.
 
@@ -264,6 +297,7 @@ def gbdt_forecast(
         max_train_days=max_train_days,
         params=params,
         feature_columns=feature_columns,
+        timezone=timezone,
     )
     if band_calibration is None:
         half = raw_half * BAND_WIDEN
@@ -299,6 +333,7 @@ def gbdt_backtest_report(
     params: dict | None = None,
     feature_columns: list[str] | None = None,
     calibration_skip_day: date | None = None,
+    timezone: str = DEFAULT_TIMEZONE,
 ) -> GBDTBacktest:
     """Pooled RMSE over the last ``folds`` complete days plus additive CQR calibration.
 
@@ -308,14 +343,14 @@ def gbdt_backtest_report(
     """
     if folds < 1:
         raise ValueError("folds must be a positive integer")
-    days = complete_days(prices)
+    days = complete_days(prices, timezone)
     if len(days) < folds + 1:
         raise ValueError("not enough complete days for the GBDT backtest")
     squared: list[np.ndarray] = []
     abs_errors: list[np.ndarray] = []
     raw_halves: list[np.ndarray] = []
     for day in days[-folds:]:
-        target_hours = berlin_day_hours(day)
+        target_hours = berlin_day_hours(day, timezone)
         actual = prices.reindex(target_hours).to_numpy(dtype=float)
         if np.isnan(actual).any():
             raise ValueError(f"missing published values for backtest day {day.isoformat()}")
@@ -328,9 +363,10 @@ def gbdt_backtest_report(
             max_train_days=max_train_days,
             params=params,
             feature_columns=feature_columns,
+            timezone=timezone,
         )
         error = mean - actual
-        squared.append(error ** 2)
+        squared.append(error**2)
         if calibration_skip_day is None or day != calibration_skip_day:
             abs_errors.append(np.abs(error))
             raw_halves.append(raw_half)
@@ -362,6 +398,7 @@ def gbdt_backtest_score(
     max_train_days: int | None = DEFAULT_MAX_TRAIN_DAYS,
     params: dict | None = None,
     feature_columns: list[str] | None = None,
+    timezone: str = DEFAULT_TIMEZONE,
 ) -> ModelScore:
     """Pooled RMSE of the GBDT forecast over the last ``folds`` complete days."""
     return gbdt_backtest_report(
@@ -372,4 +409,5 @@ def gbdt_backtest_score(
         max_train_days=max_train_days,
         params=params,
         feature_columns=feature_columns,
+        timezone=timezone,
     ).score

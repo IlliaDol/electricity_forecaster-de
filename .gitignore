@@ -6,3 +6,13 @@ venv/
 .ipynb_checkpoints/
 .pytest_cache/
 *.egg-info/
+.mypy_cache/
+.ruff_cache/
+.cache/
+_site/
+_forecast/
+forecast.json
+forecast.png
+docs/repo-map*.html
+docs/project-map.html
+benchmark-results/

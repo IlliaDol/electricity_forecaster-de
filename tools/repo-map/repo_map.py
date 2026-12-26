@@ -21,60 +21,179 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE_PATH = HERE / "template.html"
 
 SKIP_DIRS = {
-    ".git", ".hg", ".svn", "node_modules", "bower_components", ".venv", "venv",
-    "env", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-    ".tox", ".nox", "dist", "build", "target", "coverage", "htmlcov", ".next",
-    ".nuxt", ".cache", ".idea", ".vscode", "site-packages", ".eggs", ".ipynb_checkpoints",
+    ".git",
+    ".hg",
+    ".svn",
+    "node_modules",
+    "bower_components",
+    ".venv",
+    "venv",
+    "env",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".tox",
+    ".nox",
+    "dist",
+    "build",
+    "target",
+    "coverage",
+    "htmlcov",
+    ".next",
+    ".nuxt",
+    ".cache",
+    ".idea",
+    ".vscode",
+    "site-packages",
+    ".eggs",
+    ".ipynb_checkpoints",
 }
 KEEP_DOT_DIRS = {".github", ".gitlab", ".circleci", ".devcontainer"}
 
 LANGS = {
-    ".py": "Python", ".pyi": "Python", ".js": "JavaScript", ".mjs": "JavaScript",
-    ".cjs": "JavaScript", ".jsx": "JavaScript", ".ts": "TypeScript",
-    ".tsx": "TypeScript", ".go": "Go", ".rs": "Rust", ".java": "Java",
-    ".kt": "Kotlin", ".rb": "Ruby", ".php": "PHP", ".c": "C", ".h": "C",
-    ".cc": "C++", ".cpp": "C++", ".hpp": "C++", ".cs": "C#", ".swift": "Swift",
-    ".sh": "Shell", ".bash": "Shell", ".ps1": "PowerShell", ".sql": "SQL",
-    ".md": "Markdown", ".rst": "reStructuredText", ".txt": "Text",
-    ".json": "JSON", ".yml": "YAML", ".yaml": "YAML", ".toml": "TOML",
-    ".ini": "INI", ".cfg": "INI", ".html": "HTML", ".css": "CSS",
-    ".scss": "CSS", ".ipynb": "Notebook", ".svg": "SVG", ".png": "Image",
-    ".jpg": "Image", ".jpeg": "Image", ".gif": "Image", ".pdf": "PDF",
-    ".lock": "Lockfile", ".csv": "Data", ".parquet": "Data",
+    ".py": "Python",
+    ".pyi": "Python",
+    ".js": "JavaScript",
+    ".mjs": "JavaScript",
+    ".cjs": "JavaScript",
+    ".jsx": "JavaScript",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".go": "Go",
+    ".rs": "Rust",
+    ".java": "Java",
+    ".kt": "Kotlin",
+    ".rb": "Ruby",
+    ".php": "PHP",
+    ".c": "C",
+    ".h": "C",
+    ".cc": "C++",
+    ".cpp": "C++",
+    ".hpp": "C++",
+    ".cs": "C#",
+    ".swift": "Swift",
+    ".sh": "Shell",
+    ".bash": "Shell",
+    ".ps1": "PowerShell",
+    ".sql": "SQL",
+    ".md": "Markdown",
+    ".rst": "reStructuredText",
+    ".txt": "Text",
+    ".json": "JSON",
+    ".yml": "YAML",
+    ".yaml": "YAML",
+    ".toml": "TOML",
+    ".ini": "INI",
+    ".cfg": "INI",
+    ".html": "HTML",
+    ".css": "CSS",
+    ".scss": "CSS",
+    ".ipynb": "Notebook",
+    ".svg": "SVG",
+    ".png": "Image",
+    ".jpg": "Image",
+    ".jpeg": "Image",
+    ".gif": "Image",
+    ".pdf": "PDF",
+    ".lock": "Lockfile",
+    ".csv": "Data",
+    ".parquet": "Data",
 }
 
 CODE_EXTS = {
-    ".py", ".pyi", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".go",
-    ".rs", ".java", ".kt", ".rb", ".php", ".c", ".h", ".cc", ".cpp", ".hpp",
-    ".cs", ".swift", ".sh", ".bash", ".ps1", ".sql",
+    ".py",
+    ".pyi",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".jsx",
+    ".ts",
+    ".tsx",
+    ".go",
+    ".rs",
+    ".java",
+    ".kt",
+    ".rb",
+    ".php",
+    ".c",
+    ".h",
+    ".cc",
+    ".cpp",
+    ".hpp",
+    ".cs",
+    ".swift",
+    ".sh",
+    ".bash",
+    ".ps1",
+    ".sql",
 }
 
 CONFIG_NAMES = {
-    "requirements.txt", "requirements-dev.txt", "pyproject.toml", "setup.py",
-    "setup.cfg", "package.json", "package-lock.json", "pnpm-lock.yaml",
-    "yarn.lock", "Dockerfile", "docker-compose.yml", "docker-compose.yaml",
-    "Makefile", "tsconfig.json", "Cargo.toml", "go.mod", "pom.xml",
-    "build.gradle", "Gemfile", "composer.json", ".gitignore", ".gitattributes",
-    "tox.ini", "pytest.ini", "mypy.ini", ".pre-commit-config.yaml",
-    "ruff.toml", ".editorconfig",
+    "requirements.txt",
+    "requirements-dev.txt",
+    "pyproject.toml",
+    "setup.py",
+    "setup.cfg",
+    "package.json",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "Dockerfile",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+    "Makefile",
+    "tsconfig.json",
+    "Cargo.toml",
+    "go.mod",
+    "pom.xml",
+    "build.gradle",
+    "Gemfile",
+    "composer.json",
+    ".gitignore",
+    ".gitattributes",
+    "tox.ini",
+    "pytest.ini",
+    "mypy.ini",
+    ".pre-commit-config.yaml",
+    "ruff.toml",
+    ".editorconfig",
 }
 
 ARTIFACT_EXTS = {
-    ".png", ".jpg", ".jpeg", ".gif", ".svg", ".pdf", ".csv", ".parquet",
-    ".pkl", ".joblib", ".xlsx", ".npy", ".npz",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".svg",
+    ".pdf",
+    ".csv",
+    ".parquet",
+    ".pkl",
+    ".joblib",
+    ".xlsx",
+    ".npy",
+    ".npz",
 }
 
 RECEIVER_WRITE = {"write_text", "write_bytes"}
 ARG_WRITE = {
-    "savefig", "to_csv", "to_json", "to_parquet", "to_excel", "to_html",
-    "to_markdown", "to_pickle", "to_feather",
+    "savefig",
+    "to_csv",
+    "to_json",
+    "to_parquet",
+    "to_excel",
+    "to_html",
+    "to_markdown",
+    "to_pickle",
+    "to_feather",
 }
 RECEIVER_READ = {"read_text", "read_bytes"}
 
@@ -94,14 +213,22 @@ JS_IMPORT_RE = re.compile(
     r"""(?:import\s+(?:[^'";]*?\s+from\s+)?|require\s*\(\s*|import\s*\(\s*)['"]([^'"]+)['"]"""
 )
 IGNORED_HOSTS = {
-    "www.w3.org", "schemas.xmlsoap.org", "json-schema.org", "localhost",
-    "127.0.0.1", "0.0.0.0", "example.com", "www.example.com", "example.org",
+    "www.w3.org",
+    "schemas.xmlsoap.org",
+    "json-schema.org",
+    "localhost",
+    "127.0.0.1",
+    "0.0.0.0",
+    "example.com",
+    "www.example.com",
+    "example.org",
 }
 
 
 # --------------------------------------------------------------------------- #
 # filesystem
 # --------------------------------------------------------------------------- #
+
 
 def collect_files(root: Path):
     files, skipped = [], []
@@ -124,11 +251,13 @@ def collect_files(root: Path):
                 size = path.stat().st_size
             except OSError:
                 continue
-            files.append({
-                "abs": path,
-                "rel": path.relative_to(root).as_posix(),
-                "size": size,
-            })
+            files.append(
+                {
+                    "abs": path,
+                    "rel": path.relative_to(root).as_posix(),
+                    "size": size,
+                }
+            )
     return files, sorted(set(skipped))
 
 
@@ -250,11 +379,20 @@ def call_name(func) -> str:
 # python analysis
 # --------------------------------------------------------------------------- #
 
+
 def analyse_python(path: Path, rel: str, text: str):
     info = {
-        "imports": [], "defs": [], "has_main": False, "doc": "",
-        "writes": [], "reads": [], "urls": [], "env": [],
-        "todos": 0, "test_functions": 0, "parse_error": None,
+        "imports": [],
+        "defs": [],
+        "has_main": False,
+        "doc": "",
+        "writes": [],
+        "reads": [],
+        "urls": [],
+        "env": [],
+        "todos": 0,
+        "test_functions": 0,
+        "parse_error": None,
     }
     for number, line in enumerate(text.splitlines(), 1):
         if "TODO" in line or "FIXME" in line:
@@ -298,16 +436,23 @@ def analyse_python(path: Path, rel: str, text: str):
 def _record_import(node, info):
     if isinstance(node, ast.Import):
         for alias in node.names:
-            info["imports"].append({
-                "module": alias.name, "names": [], "level": 0, "line": node.lineno,
-            })
+            info["imports"].append(
+                {
+                    "module": alias.name,
+                    "names": [],
+                    "level": 0,
+                    "line": node.lineno,
+                }
+            )
     else:
-        info["imports"].append({
-            "module": node.module or "",
-            "names": [alias.name for alias in node.names],
-            "level": node.level or 0,
-            "line": node.lineno,
-        })
+        info["imports"].append(
+            {
+                "module": node.module or "",
+                "names": [alias.name for alias in node.names],
+                "level": node.level or 0,
+                "line": node.lineno,
+            }
+        )
 
 
 def _record_io(node, info, consts, params):
@@ -331,9 +476,13 @@ def _record_io(node, info, consts, params):
 
     def record(bucket, target, anchored):
         if target:
-            info[bucket].append({
-                "target": target, "line": node.lineno, "anchored": anchored,
-            })
+            info[bucket].append(
+                {
+                    "target": target,
+                    "line": node.lineno,
+                    "anchored": anchored,
+                }
+            )
 
     receiver = node.func.value if isinstance(node.func, ast.Attribute) else None
 
@@ -345,8 +494,7 @@ def _record_io(node, info, consts, params):
             if keyword.arg == "mode":
                 mode = literal(keyword.value) or mode
         target, anchored = resolve(node.args[0]) if node.args else (None, False)
-        record("writes" if any(flag in mode for flag in "wax") else "reads",
-               target, anchored)
+        record("writes" if any(flag in mode for flag in "wax") else "reads", target, anchored)
         return
 
     if tail in RECEIVER_WRITE:
@@ -369,6 +517,7 @@ def _record_io(node, info, consts, params):
 # --------------------------------------------------------------------------- #
 # import resolution
 # --------------------------------------------------------------------------- #
+
 
 def module_index(py_rels):
     index = {}
@@ -411,8 +560,7 @@ def resolve_import(rel, spec, index):
     for candidate in candidates:
         if not candidate:
             continue
-        hits = [value for key, value in index.items()
-                if key.endswith("." + candidate)]
+        hits = [value for key, value in index.items() if key.endswith("." + candidate)]
         if len(hits) == 1:
             return hits[0]
     return None
@@ -435,11 +583,16 @@ def resolve_js_import(rel, spec, all_rels):
 # git
 # --------------------------------------------------------------------------- #
 
+
 def run_git(root: Path, *args):
     try:
         result = subprocess.run(
-            ["git", *args], cwd=str(root), capture_output=True, text=True,
-            timeout=15, check=False,
+            ["git", *args],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -457,18 +610,16 @@ def list_branches(root: Path):
         ref = ref.strip()
         if not ref.startswith("refs/heads/"):
             continue
-        name = ref[len("refs/heads/"):]
-        entries.append({"name": name, "ref": ref, "local": True,
-                        "current": name == current})
-    remote = run_git(root, "for-each-ref", "--format=%(refname)\t%(symref)",
-                     "refs/remotes") or ""
+        name = ref[len("refs/heads/") :]
+        entries.append({"name": name, "ref": ref, "local": True, "current": name == current})
+    remote = run_git(root, "for-each-ref", "--format=%(refname)\t%(symref)", "refs/remotes") or ""
     for line in remote.splitlines():
         parts = line.split("\t")
         ref = parts[0].strip()
         symref = parts[1].strip() if len(parts) > 1 else ""
         if not ref.startswith("refs/remotes/") or symref:
             continue  # skip origin/HEAD and other symbolic refs
-        name = ref[len("refs/remotes/"):]
+        name = ref[len("refs/remotes/") :]
         entries.append({"name": name, "ref": ref, "local": False, "current": False})
     return entries
 
@@ -478,8 +629,7 @@ def git_info(root: Path):
     if head is None:
         return None
     porcelain = run_git(root, "status", "--porcelain") or ""
-    untracked = [line[3:].strip() for line in porcelain.splitlines()
-                 if line.startswith("??")]
+    untracked = [line[3:].strip() for line in porcelain.splitlines() if line.startswith("??")]
     return {
         "branch": run_git(root, "rev-parse", "--abbrev-ref", "HEAD"),
         "head": head,
@@ -493,6 +643,7 @@ def git_info(root: Path):
 # --------------------------------------------------------------------------- #
 # workflows
 # --------------------------------------------------------------------------- #
+
 
 def parse_workflows(root: Path, files):
     workflows = []
@@ -508,10 +659,14 @@ def parse_workflows(root: Path, files):
             if match:
                 name = match.group(1).strip().strip("'\"")
                 break
-        workflows.append({
-            "file": rel, "name": name or Path(rel).stem,
-            "triggers": triggers, "runs": runs,
-        })
+        workflows.append(
+            {
+                "file": rel,
+                "name": name or Path(rel).stem,
+                "triggers": triggers,
+                "runs": runs,
+            }
+        )
     return workflows
 
 
@@ -527,7 +682,10 @@ def _workflow_regex(text):
             for item in re.findall(r"[A-Za-z_]+", stripped.split("[", 1)[1]):
                 triggers.append(item)
             continue
-        if re.match(r"^(push|pull_request|schedule|workflow_dispatch|workflow_run|release|issues):", stripped):
+        if re.match(
+            r"^(push|pull_request|schedule|workflow_dispatch|workflow_run|release|issues):",
+            stripped,
+        ):
             triggers.append(stripped.split(":", 1)[0])
             continue
         run = re.match(r"^-?\s*run:\s*(.+)$", stripped)
@@ -545,16 +703,22 @@ def workflow_edges(workflows, all_rels):
             for token in re.findall(r"[A-Za-z0-9_./-]+\.[A-Za-z0-9]+", command):
                 candidate = Path(os.path.normpath(token)).as_posix()
                 if candidate in all_rels:
-                    edges.append({
-                        "from": workflow["file"], "to": candidate,
-                        "kind": "ci", "line": None, "inferred": False,
-                    })
+                    edges.append(
+                        {
+                            "from": workflow["file"],
+                            "to": candidate,
+                            "kind": "ci",
+                            "line": None,
+                            "inferred": False,
+                        }
+                    )
     return edges
 
 
 # --------------------------------------------------------------------------- #
 # entry points
 # --------------------------------------------------------------------------- #
+
 
 def entrypoints(root: Path, files, python_info):
     entries = []
@@ -584,10 +748,12 @@ def _pyproject_scripts(text, rel):
         if inside:
             match = re.match(r"""^\s*([A-Za-z0-9_.-]+)\s*=\s*["']([^"']+)["']""", line)
             if match:
-                found.append({
-                    "path": rel,
-                    "how": f"console script `{match.group(1)}` -> `{match.group(2)}`",
-                })
+                found.append(
+                    {
+                        "path": rel,
+                        "how": f"console script `{match.group(1)}` -> `{match.group(2)}`",
+                    }
+                )
     return found
 
 
@@ -626,6 +792,7 @@ def _dockerfile(text, rel):
 # facts
 # --------------------------------------------------------------------------- #
 
+
 def build_facts(root: Path, title=None, max_graph_nodes=120):
     files, skipped = collect_files(root)
     by_rel = {entry["rel"]: entry for entry in files}
@@ -654,8 +821,7 @@ def build_facts(root: Path, title=None, max_graph_nodes=120):
         if key in seen:
             return
         seen.add(key)
-        edge = {"from": source, "to": target, "kind": kind,
-                "line": line, "inferred": inferred}
+        edge = {"from": source, "to": target, "kind": kind, "line": line, "inferred": inferred}
         if names:
             edge["names"] = names
         edges.append(edge)
@@ -701,20 +867,22 @@ def build_facts(root: Path, title=None, max_graph_nodes=120):
         rel = entry["rel"]
         info = python_info.get(rel, {})
         kind = classify(rel, write_set, entry_set)
-        nodes.append({
-            "id": rel,
-            "label": Path(rel).name,
-            "dir": rel.rsplit("/", 1)[0] + "/" if "/" in rel else "",
-            "kind": kind,
-            "lang": LANGS.get(Path(rel).suffix.lower(), "Other"),
-            "bytes": entry["size"],
-            "lines": count_lines(entry["abs"]) if Path(rel).suffix.lower() in LANGS else 0,
-            "sub": subtitle(rel, kind, info, write_targets, workflows),
-            "defs": info.get("defs", [])[:8],
-            "has_main": bool(info.get("has_main")),
-            "tests": info.get("test_functions") or None,
-            "note": "",
-        })
+        nodes.append(
+            {
+                "id": rel,
+                "label": Path(rel).name,
+                "dir": rel.rsplit("/", 1)[0] + "/" if "/" in rel else "",
+                "kind": kind,
+                "lang": LANGS.get(Path(rel).suffix.lower(), "Other"),
+                "bytes": entry["size"],
+                "lines": count_lines(entry["abs"]) if Path(rel).suffix.lower() in LANGS else 0,
+                "sub": subtitle(rel, kind, info, write_targets, workflows),
+                "defs": info.get("defs", [])[:8],
+                "has_main": bool(info.get("has_main")),
+                "tests": info.get("test_functions") or None,
+                "note": "",
+            }
+        )
     node_by_id = {node["id"]: node for node in nodes}
 
     # ---- tests -----------------------------------------------------------
@@ -722,8 +890,9 @@ def build_facts(root: Path, title=None, max_graph_nodes=120):
     for rel, info in python_info.items():
         if not is_test_path(rel):
             continue
-        covers = sorted({edge["to"] for edge in edges
-                         if edge["from"] == rel and edge["kind"] == "test"})
+        covers = sorted(
+            {edge["to"] for edge in edges if edge["from"] == rel and edge["kind"] == "test"}
+        )
         tests.append({"file": rel, "functions": info["test_functions"], "covers": covers})
 
     # ---- external --------------------------------------------------------
@@ -733,43 +902,54 @@ def build_facts(root: Path, title=None, max_graph_nodes=120):
             host_map[url["host"]].add(rel)
         for variable in info["env"]:
             env_map[variable["name"]].add(rel)
-    hosts = [{"host": host, "from": sorted(sources), "count": len(sources)}
-             for host, sources in sorted(host_map.items())]
-    env = [{"name": name, "from": sorted(sources)}
-           for name, sources in sorted(env_map.items())]
+    hosts = [
+        {"host": host, "from": sorted(sources), "count": len(sources)}
+        for host, sources in sorted(host_map.items())
+    ]
+    env = [{"name": name, "from": sorted(sources)} for name, sources in sorted(env_map.items())]
 
     # ---- flags -----------------------------------------------------------
     flags = []
     tested = {edge["to"] for edge in edges if edge["kind"] == "test"}
     test_source = "".join(
-        read_text(by_rel[rel]["abs"]).lower()
-        for rel in python_info if is_test_path(rel)
+        read_text(by_rel[rel]["abs"]).lower() for rel in python_info if is_test_path(rel)
     )
     inbound = Counter(edge["to"] for edge in edges if edge["kind"] in {"import", "test"})
     for rel, info in python_info.items():
         if info["parse_error"]:
-            flags.append({"kind": "parse-error", "path": rel,
-                          "detail": info["parse_error"]})
+            flags.append({"kind": "parse-error", "path": rel, "detail": info["parse_error"]})
         if is_test_path(rel):
             continue
         name = Path(rel).name
         stem = Path(rel).stem.lower()
         if name != "__init__.py" and rel not in tested and stem not in test_source:
-            flags.append({"kind": "untested", "path": rel,
-                          "detail": "no test imports or names this module"})
+            flags.append(
+                {"kind": "untested", "path": rel, "detail": "no test imports or names this module"}
+            )
         if name != "__init__.py" and inbound[rel] == 0 and rel not in entry_set:
-            flags.append({"kind": "orphan", "path": rel,
-                          "detail": "nothing imports it and it is not an entry point"})
+            flags.append(
+                {
+                    "kind": "orphan",
+                    "path": rel,
+                    "detail": "nothing imports it and it is not an entry point",
+                }
+            )
         if info["todos"]:
-            flags.append({"kind": "todo", "path": rel,
-                          "detail": f"{info['todos']} TODO/FIXME marker(s)"})
+            flags.append(
+                {"kind": "todo", "path": rel, "detail": f"{info['todos']} TODO/FIXME marker(s)"}
+            )
     for entry in files:
         rel = entry["rel"]
         if entry["size"] > 40_000 and Path(rel).suffix.lower() in CODE_EXTS:
-            flags.append({"kind": "large", "path": rel,
-                          "detail": f"{entry['size'] // 1024} KB source file"})
-        if Path(rel).suffix.lower() in CODE_EXTS | {".yml", ".yaml", ".json", ".env"} \
-                and not is_test_path(rel):
+            flags.append(
+                {"kind": "large", "path": rel, "detail": f"{entry['size'] // 1024} KB source file"}
+            )
+        if Path(rel).suffix.lower() in CODE_EXTS | {
+            ".yml",
+            ".yaml",
+            ".json",
+            ".env",
+        } and not is_test_path(rel):
             flags.extend(_secret_flags(rel, read_text(entry["abs"])))
 
     git = git_info(root)
@@ -781,23 +961,33 @@ def build_facts(root: Path, title=None, max_graph_nodes=120):
                 untracked.append(normalised)
         if len(untracked) <= 8:
             for path in untracked:
-                flags.append({"kind": "untracked", "path": path,
-                              "detail": "present on disk, not committed yet"})
+                flags.append(
+                    {
+                        "kind": "untracked",
+                        "path": path,
+                        "detail": "present on disk, not committed yet",
+                    }
+                )
         elif untracked:
             shown = ", ".join(untracked[:6])
-            flags.append({
-                "kind": "untracked",
-                "path": f"{len(untracked)} uncommitted files",
-                "detail": shown + (" …" if len(untracked) > 6 else ""),
-            })
+            flags.append(
+                {
+                    "kind": "untracked",
+                    "path": f"{len(untracked)} uncommitted files",
+                    "detail": shown + (" …" if len(untracked) > 6 else ""),
+                }
+            )
 
     # ---- graph subset ----------------------------------------------------
     degree = Counter()
     for edge in edges:
         degree[edge["from"]] += 1
         degree[edge["to"]] += 1
-    graph_ids = {node["id"] for node in nodes
-                 if degree[node["id"]] or node["kind"] in {"entry", "ci", "output"}}
+    graph_ids = {
+        node["id"]
+        for node in nodes
+        if degree[node["id"]] or node["kind"] in {"entry", "ci", "output"}
+    }
     truncated = len(graph_ids) > max_graph_nodes
     if truncated:
         ranked = sorted(graph_ids, key=lambda node_id: (-degree[node_id], node_id))
@@ -818,7 +1008,7 @@ def build_facts(root: Path, title=None, max_graph_nodes=120):
             "root": str(root),
             "name": root.name,
             "title": title or root.name,
-            "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+            "generated": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
             "git": git,
             "counts": {
                 "files": len(files),
@@ -872,8 +1062,12 @@ def is_test_path(rel: str) -> bool:
         return False
     name = Path(rel).name
     return (
-        name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py"
-        or rel.startswith("tests/") or "/tests/" in rel or "/__tests__/" in rel
+        name.startswith("test_")
+        or name.endswith("_test.py")
+        or name == "conftest.py"
+        or rel.startswith("tests/")
+        or "/tests/" in rel
+        or "/__tests__/" in rel
     )
 
 
@@ -933,15 +1127,15 @@ def _secret_flags(rel, text):
     for label, pattern in SECRET_PATTERNS:
         for number, line in enumerate(text.splitlines(), 1):
             if pattern.search(line):
-                found.append({"kind": "secret", "path": rel,
-                              "detail": f"possible {label} at line {number}"})
+                found.append(
+                    {"kind": "secret", "path": rel, "detail": f"possible {label} at line {number}"}
+                )
                 break
     return found
 
 
 def load_notes(root: Path):
-    for candidate in (root / "docs" / "repo-map.notes.json",
-                      root / "repo-map.notes.json"):
+    for candidate in (root / "docs" / "repo-map.notes.json", root / "repo-map.notes.json"):
         if candidate.exists():
             try:
                 return json.loads(candidate.read_text(encoding="utf-8"))
@@ -954,9 +1148,9 @@ def load_notes(root: Path):
 # render
 # --------------------------------------------------------------------------- #
 
+
 def forecast_updated_at(out: Path) -> str:
-    for candidate in (out.parent / "forecast.json",
-                      out.parent.parent / "forecast.json"):
+    for candidate in (out.parent / "forecast.json", out.parent.parent / "forecast.json"):
         try:
             data = json.loads(candidate.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -971,18 +1165,20 @@ def render(facts, out: Path):
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     payload = json.dumps(facts, ensure_ascii=False, separators=(",", ":"))
     payload = payload.replace("</", "<\\/")
-    html = (template
-            .replace("__REPO_MAP_TITLE__", escape(facts["meta"]["title"]))
-            .replace("__REPO_MAP_UPDATED_AT__", escape(forecast_updated_at(out)))
-            .replace("__REPO_MAP_DATA__", payload))
+    html = (
+        template.replace("__REPO_MAP_TITLE__", escape(facts["meta"]["title"]))
+        .replace("__REPO_MAP_UPDATED_AT__", escape(forecast_updated_at(out)))
+        .replace("__REPO_MAP_DATA__", payload)
+    )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html, encoding="utf-8", newline="\n")
     return out
 
 
 def escape(text: str) -> str:
-    return (text.replace("&", "&amp;").replace("<", "&lt;")
-            .replace(">", "&gt;").replace('"', "&quot;"))
+    return (
+        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+    )
 
 
 def ensure_notes(root: Path, out: Path):
@@ -1011,20 +1207,22 @@ def branch_page_path(out: Path, name: str) -> Path:
     return out.with_name(f"{out.stem}.{_safe_branch_suffix(name)}{out.suffix}")
 
 
-def _worktree_facts(root, branch, *, title, max_graph_nodes,
-                    primary_branches, primary_notes):
+def _worktree_facts(root, branch, *, title, max_graph_nodes, primary_branches, primary_notes):
     """Scan one branch in a clean temporary worktree and remove it afterwards."""
     tmp = tempfile.mkdtemp(prefix="repo-map-branch-")
     worktree = Path(tmp) / "tree"
     try:
         add = subprocess.run(
             ["git", "worktree", "add", "--detach", "--quiet", str(worktree), branch["ref"]],
-            cwd=str(root), capture_output=True, text=True, timeout=120, check=False,
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
         )
         if add.returncode != 0 or not worktree.is_dir():
             detail = (add.stderr or add.stdout or "").strip()
-            print(f"warning: could not read branch {branch['name']}: {detail}",
-                  file=sys.stderr)
+            print(f"warning: could not read branch {branch['name']}: {detail}", file=sys.stderr)
             return None
         facts, _ = build_facts(worktree, title=title, max_graph_nodes=max_graph_nodes)
         git = facts["meta"].get("git") or {}
@@ -1040,7 +1238,11 @@ def _worktree_facts(root, branch, *, title, max_graph_nodes,
     finally:
         subprocess.run(
             ["git", "worktree", "remove", "--force", str(worktree)],
-            cwd=str(root), capture_output=True, text=True, timeout=120, check=False,
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
         )
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1058,10 +1260,12 @@ def collect_branch_facts(root, branches, primary_facts, *, title, max_graph_node
             collected[name] = primary_facts
             continue
         snapshot = _worktree_facts(
-            root, branch,
+            root,
+            branch,
             title=title or primary_facts["meta"].get("title"),
             max_graph_nodes=max_graph_nodes,
-            primary_branches=primary_branches, primary_notes=primary_notes,
+            primary_branches=primary_branches,
+            primary_notes=primary_notes,
         )
         if snapshot is not None:
             collected[name] = snapshot
@@ -1090,17 +1294,25 @@ def summarise(facts):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Render an interactive repository map.")
     parser.add_argument("--root", default=".", help="repository root (default: .)")
-    parser.add_argument("--out", default="docs/repo-map.html",
-                        help="output HTML path, relative to root (default: docs/repo-map.html)")
+    parser.add_argument(
+        "--out",
+        default="docs/repo-map.html",
+        help="output HTML path, relative to root (default: docs/repo-map.html)",
+    )
     parser.add_argument("--title", default=None, help="page title (default: folder name)")
     parser.add_argument("--json", action="store_true", help="print facts JSON instead of rendering")
-    parser.add_argument("--no-notes", action="store_true",
-                        help="skip creating the notes sidecar")
-    parser.add_argument("--max-graph-nodes", type=int, default=120,
-                        help="cap on graph nodes, highest degree kept (default: 120)")
-    parser.add_argument("--branches", action="store_true",
-                        help="also render one page per git branch and add a branch "
-                             "selector to the main page")
+    parser.add_argument("--no-notes", action="store_true", help="skip creating the notes sidecar")
+    parser.add_argument(
+        "--max-graph-nodes",
+        type=int,
+        default=120,
+        help="cap on graph nodes, highest degree kept (default: 120)",
+    )
+    parser.add_argument(
+        "--branches",
+        action="store_true",
+        help="also render one page per git branch and add a branch selector to the main page",
+    )
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve()
@@ -1126,8 +1338,11 @@ def main(argv=None):
         branches = list_branches(root)
         if branches:
             branch_facts = collect_branch_facts(
-                root, branches, facts,
-                title=args.title, max_graph_nodes=args.max_graph_nodes,
+                root,
+                branches,
+                facts,
+                title=args.title,
+                max_graph_nodes=args.max_graph_nodes,
             )
 
     payload = facts
@@ -1135,9 +1350,7 @@ def main(argv=None):
         current = (facts["meta"].get("git") or {}).get("branch")
         payload = dict(facts)
         payload["branches"] = branch_facts
-        payload["current_branch"] = (
-            current if current in branch_facts else next(iter(branch_facts))
-        )
+        payload["current_branch"] = current if current in branch_facts else next(iter(branch_facts))
     render(payload, out)
 
     branch_targets = []

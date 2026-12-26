@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 
+from .config import DEFAULT_TIMEZONE
 from .prices import berlin_day_hours, complete_days
 
 MIN_TRAIN_DAYS = 14
@@ -137,17 +138,18 @@ def sarimax_window(
     prices: pd.Series,
     before: pd.Timestamp,
     days: int = SARIMAX_TRAIN_DAYS,
+    timezone: str = DEFAULT_TIMEZONE,
 ) -> pd.Series:
-    """Return the last ``days`` complete Berlin days strictly before ``before``.
+    """Return the last ``days`` complete local days strictly before ``before``.
 
     SARIMAX stays on a bounded training window (benchmarked at 60 days) even when
     the fetched history is much longer for the GBDT.
     """
     hist = prices.loc[prices.index < before]
-    prior = complete_days(hist)[-days:]
+    prior = complete_days(hist, timezone)[-days:]
     if not prior:
         return hist
-    start = pd.Timestamp(prior[0].isoformat(), tz="Europe/Berlin")
+    start = pd.Timestamp(prior[0].isoformat(), tz=timezone)
     return hist.loc[hist.index >= start]
 
 
@@ -204,8 +206,9 @@ def backtest(
     folds: int,
     spec: SarimaSpec = DEFAULT_SPEC,
     exog: pd.DataFrame | None = None,
+    timezone: str = DEFAULT_TIMEZONE,
 ) -> BacktestResult:
-    """Rolling-origin backtest over the last ``folds`` complete Berlin days.
+    """Rolling-origin backtest over the last ``folds`` complete local days.
 
     Each fold trains strictly on data before its target day and compares the
     naive baseline with SARIMAX on the same published target hours. When
@@ -213,7 +216,7 @@ def backtest(
     """
     if folds < 1:
         raise ValueError("folds must be a positive integer")
-    days = complete_days(prices)
+    days = complete_days(prices, timezone)
     required_days = folds + MIN_TRAIN_DAYS
     if len(days) < required_days:
         raise ValueError(
@@ -226,9 +229,9 @@ def backtest(
     total_hours = 0
 
     for day in target_days:
-        target_hours = berlin_day_hours(day)
+        target_hours = berlin_day_hours(day, timezone)
         target_start = target_hours[0]
-        train = sarimax_window(prices, target_start)
+        train = sarimax_window(prices, target_start, timezone=timezone)
         actual = prices.reindex(target_hours)
         if actual.isna().any():
             raise ValueError(f"missing published values for backtest day {day.isoformat()}")

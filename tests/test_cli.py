@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
 import json
 import subprocess
 import sys
+from datetime import date, datetime
 
 import matplotlib
 
@@ -45,9 +45,7 @@ def make_features(index: pd.Index) -> pd.DataFrame:
     )
 
 
-def fake_sarimax_forecast(
-    train, steps, *, exog=None, future_exog=None, spec=None, confidence=0.95
-):
+def fake_sarimax_forecast(train, steps, *, exog=None, future_exog=None, spec=None, confidence=0.95):
     index = pd.date_range(
         start=train.index[-1] + pd.Timedelta(hours=1),
         periods=steps,
@@ -58,14 +56,14 @@ def fake_sarimax_forecast(
 
 
 def fake_gbdt_forecast(
-    prices, fundamentals, target_hours, *, confidence=0.95, band_calibration=None
+    prices, fundamentals, target_hours, *, confidence=0.95, band_calibration=None, timezone=None
 ):
     index = pd.DatetimeIndex(target_hours)
     mean = pd.Series([100.0] * len(index), index=index)
     return Forecast(mean=mean, lower=mean - 1.0, upper=mean + 1.0)
 
 
-def fake_backtest(prices, *, folds, spec=None, exog=None):
+def fake_backtest(prices, *, folds, spec=None, exog=None, timezone=None):
     return BacktestResult(
         folds=folds,
         hours=folds * 24,
@@ -95,12 +93,14 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     seen = {}
 
     def forecast_spy(train, steps, *, exog=None, future_exog=None, spec=None, confidence=0.95):
-        seen.setdefault("calls", []).append({
-            "train_end": train.index[-1],
-            "steps": steps,
-            "exog": exog,
-            "future_exog": future_exog,
-        })
+        seen.setdefault("calls", []).append(
+            {
+                "train_end": train.index[-1],
+                "steps": steps,
+                "exog": exog,
+                "future_exog": future_exog,
+            }
+        )
         return fake_sarimax_forecast(
             train,
             steps,
@@ -110,13 +110,22 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
             confidence=confidence,
         )
 
-    def gbdt_spy(prices_arg, fundamentals, target_hours, *, confidence=0.95, band_calibration=None):
+    def gbdt_spy(
+        prices_arg,
+        fundamentals,
+        target_hours,
+        *,
+        confidence=0.95,
+        band_calibration=None,
+        timezone=None,
+    ):
         seen["gbdt"] = {
             "prices": prices_arg,
             "fundamentals": fundamentals,
             "target_hours": pd.DatetimeIndex(target_hours),
             "confidence": confidence,
             "band_calibration": band_calibration,
+            "timezone": timezone,
         }
         return fake_gbdt_forecast(
             prices_arg,
@@ -124,10 +133,17 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
             target_hours,
             confidence=confidence,
             band_calibration=band_calibration,
+            timezone=timezone,
         )
 
     def gbdt_report_spy(
-        prices_arg, fundamentals, *, folds, confidence=0.95, calibration_skip_day=None
+        prices_arg,
+        fundamentals,
+        *,
+        folds,
+        confidence=0.95,
+        calibration_skip_day=None,
+        timezone=None,
     ):
         seen["gbdt_report"] = {
             "prices": prices_arg,
@@ -135,6 +151,7 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
             "folds": folds,
             "confidence": confidence,
             "calibration_skip_day": calibration_skip_day,
+            "timezone": timezone,
         }
         return GBDTBacktest(
             score=ModelScore("GBDT", 1.1),
@@ -142,9 +159,9 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
             calibration_hours=(folds - 1) * 24,
         )
 
-    def backtest_spy(prices_arg, *, folds, spec=None, exog=None):
+    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, timezone=None):
         seen["backtest_exog"] = exog
-        return fake_backtest(prices_arg, folds=folds, spec=spec, exog=exog)
+        return fake_backtest(prices_arg, folds=folds, spec=spec, exog=exog, timezone=timezone)
 
     monkeypatch.setattr(cli, "datetime", FixedDateTime)
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
@@ -154,11 +171,8 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
     monkeypatch.setattr(cli, "backtest", backtest_spy)
     monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
-    monkeypatch.setattr(cli, "README_PATH", readme)
-    monkeypatch.setattr(cli, "CHART_PATH", chart)
-    monkeypatch.setattr(cli, "PRICE_DATA_PATH", price_data)
 
-    assert cli.main() == 0
+    assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
     assert chart.exists()
     assert chart.stat().st_size > 0
@@ -202,6 +216,8 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     assert seen["gbdt_report"]["folds"] == 14
     assert seen["gbdt_report"]["confidence"] == 0.95
     assert seen["gbdt_report"]["calibration_skip_day"] == date(2026, 12, 21)
+    assert seen["gbdt_report"]["timezone"] == "Europe/Berlin"
+    assert seen["gbdt"]["timezone"] == "Europe/Berlin"
     (outlook_call,) = seen["calls"]
     assert outlook_call["steps"] == 72
     assert outlook_call["exog"] is None
@@ -223,9 +239,7 @@ class MorningDateTime(datetime):
         return datetime(2026, 12, 20, 9, 0, tzinfo=tz)
 
 
-def test_cli_main_before_auction_forecasts_tomorrow_without_features(
-    monkeypatch, tmp_path, capsys
-):
+def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch, tmp_path, capsys):
     template = make_template(tmp_path)
     readme = tmp_path / "README.md"
     chart = tmp_path / "forecast.png"
@@ -235,9 +249,13 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(
     seen = {}
 
     def forecast_spy(train, steps, *, exog=None, future_exog=None, spec=None, confidence=0.95):
-        seen.setdefault("calls", []).append({
-            "steps": steps, "exog": exog, "future_exog": future_exog,
-        })
+        seen.setdefault("calls", []).append(
+            {
+                "steps": steps,
+                "exog": exog,
+                "future_exog": future_exog,
+            }
+        )
         return fake_sarimax_forecast(
             train,
             steps,
@@ -247,9 +265,9 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(
             confidence=confidence,
         )
 
-    def backtest_spy(prices_arg, *, folds, spec=None, exog=None):
+    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, timezone=None):
         seen["backtest_exog"] = exog
-        return fake_backtest(prices_arg, folds=folds, spec=spec, exog=exog)
+        return fake_backtest(prices_arg, folds=folds, spec=spec, exog=exog, timezone=timezone)
 
     monkeypatch.setattr(cli, "datetime", MorningDateTime)
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
@@ -257,11 +275,8 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(
     monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
     monkeypatch.setattr(cli, "backtest", backtest_spy)
     monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
-    monkeypatch.setattr(cli, "README_PATH", readme)
-    monkeypatch.setattr(cli, "CHART_PATH", chart)
-    monkeypatch.setattr(cli, "PRICE_DATA_PATH", price_data)
 
-    assert cli.main() == 0
+    assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
     assert chart.exists()
     assert "Forecast day: 2026-12-21" in readme.read_text(encoding="utf-8")
@@ -284,7 +299,6 @@ def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, 
     template = make_template(tmp_path)
     readme = tmp_path / "README.md"
     chart = tmp_path / "forecast.png"
-    price_data = tmp_path / "forecast.json"
     prices = make_prices()
     cutoff = pd.Timestamp("2026-12-20 23:00", tz="Europe/Berlin")
     partial_features = make_features(prices.index[prices.index <= cutoff])
@@ -301,23 +315,18 @@ def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, 
             confidence=confidence,
         )
 
-    def backtest_spy(prices_arg, *, folds, spec=None, exog=None):
+    def backtest_spy(prices_arg, *, folds, spec=None, exog=None, timezone=None):
         seen["backtest_exog"] = exog
-        return fake_backtest(prices_arg, folds=folds, spec=spec, exog=exog)
+        return fake_backtest(prices_arg, folds=folds, spec=spec, exog=exog, timezone=timezone)
 
     monkeypatch.setattr(cli, "datetime", FixedDateTime)
     monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
-    monkeypatch.setattr(
-        cli, "fetch_renewables", lambda settings, *, now=None: partial_features
-    )
+    monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: partial_features)
     monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
     monkeypatch.setattr(cli, "backtest", backtest_spy)
     monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
-    monkeypatch.setattr(cli, "README_PATH", readme)
-    monkeypatch.setattr(cli, "CHART_PATH", chart)
-    monkeypatch.setattr(cli, "PRICE_DATA_PATH", price_data)
 
-    assert cli.main() == 0
+    assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
     assert chart.exists()
     assert "Forecast day: 2026-12-21" in readme.read_text(encoding="utf-8")
@@ -350,11 +359,8 @@ def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, cap
     monkeypatch.setattr(cli, "sarimax_forecast", fake_sarimax_forecast)
     monkeypatch.setattr(cli, "backtest", fake_backtest)
     monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
-    monkeypatch.setattr(cli, "README_PATH", tmp_path / "README.md")
-    monkeypatch.setattr(cli, "CHART_PATH", tmp_path / "forecast.png")
-    monkeypatch.setattr(cli, "PRICE_DATA_PATH", tmp_path / "forecast.json")
 
-    assert cli.main() == 0
+    assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
     err = capsys.readouterr().err
     assert "falling back to SMARD" in err
@@ -373,13 +379,9 @@ def test_load_features_falls_back_to_smard_when_primary_fails(monkeypatch, capsy
         raise DataError("Energy-Charts features are down")
 
     monkeypatch.setattr(cli, "fetch_renewables", failing_primary)
-    monkeypatch.setattr(
-        cli, "fetch_renewables_smard", lambda settings, *, now=None: features
-    )
+    monkeypatch.setattr(cli, "fetch_renewables_smard", lambda settings, *, now=None: features)
 
-    result = cli._load_features(
-        cli.Settings(), FixedDateTime.now(tz=None), prices, future_hours
-    )
+    result = cli._load_features(cli.Settings(), FixedDateTime.now(tz=None), prices, future_hours)
 
     assert result is not None
     assert result.equals(features)
@@ -396,11 +398,8 @@ def test_cli_main_turns_expected_data_error_into_exit_code_one(monkeypatch, tmp_
     monkeypatch.setattr(cli, "datetime", FixedDateTime)
     monkeypatch.setattr(cli, "fetch_prices", boom)
     monkeypatch.setattr(cli, "fetch_prices_smard", smard_boom)
-    monkeypatch.setattr(cli, "README_PATH", tmp_path / "README.md")
-    monkeypatch.setattr(cli, "CHART_PATH", tmp_path / "forecast.png")
-    monkeypatch.setattr(cli, "PRICE_DATA_PATH", tmp_path / "forecast.json")
 
-    assert cli.main() == 1
+    assert cli.main(["--output-dir", str(tmp_path)]) == 1
 
     captured = capsys.readouterr()
     assert "falling back to SMARD" in captured.err
@@ -419,3 +418,34 @@ def test_forecast_entry_point_imports_cli_main():
         timeout=60,
     )
     assert completed.returncode == 0, completed.stderr
+
+
+def test_cli_parser_wires_all_flags_into_settings():
+    args = cli.build_parser().parse_args(
+        [
+            "--history-days",
+            "365",
+            "--window-hours",
+            "4",
+            "--backtest-folds",
+            "7",
+            "--outlook-days",
+            "1",
+            "--no-renewables",
+            "--cache-dir",
+            "cache-dir",
+            "--timezone",
+            "UTC",
+        ]
+    )
+
+    settings = cli._settings_from_args(args)
+
+    assert settings.history_days == 365
+    assert settings.window_hours == 4
+    assert settings.backtest_folds == 7
+    assert settings.outlook_days == 1
+    assert settings.use_renewables is False
+    assert settings.cache_dir == "cache-dir"
+    assert settings.timezone == "UTC"
+    assert cli._settings_from_args(cli.build_parser().parse_args([])) == cli.Settings()

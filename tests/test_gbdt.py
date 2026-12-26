@@ -32,11 +32,7 @@ def make_world(history_days: int = 45, extra_days: int = 1):
     hours = index.hour.to_numpy(dtype=float)
     day_number = (index.normalize() - index[0].normalize()).days.to_numpy(dtype=float)
 
-    price_values = (
-        60.0
-        + 12.0 * np.sin(2 * np.pi * (hours - 7.0) / 24.0)
-        + 4.0 * (day_number % 7.0)
-    )
+    price_values = 60.0 + 12.0 * np.sin(2 * np.pi * (hours - 7.0) / 24.0) + 4.0 * (day_number % 7.0)
     history_index = index[index < berlin_day_hours(target_day)[0]]
     prices = pd.Series(price_values[: len(history_index)], index=history_index, name="ct_kwh")
 
@@ -61,17 +57,17 @@ def test_build_feature_frame_has_all_features_and_expected_lag_values():
     assert set(FEATURE_COLUMNS) <= set(frame.columns)
     assert frame["y"].equals(prices)
     probe = pd.Timestamp("2024-01-20 12:00", tz="Europe/Berlin")
-    assert frame.loc[probe, "lag1d"] == pytest.approx(prices.loc[pd.Timestamp("2024-01-19 12:00", tz="Europe/Berlin")])
-    assert frame.loc[probe, "lag7d"] == pytest.approx(prices.loc[pd.Timestamp("2024-01-13 12:00", tz="Europe/Berlin")])
-    assert frame.loc[probe, "hour"] == 12.0
-    assert frame.loc[probe, "dow_sin"] == pytest.approx(
-        np.sin(2 * np.pi * probe.dayofweek / 7.0)
+    assert frame.loc[probe, "lag1d"] == pytest.approx(
+        prices.loc[pd.Timestamp("2024-01-19 12:00", tz="Europe/Berlin")]
     )
+    assert frame.loc[probe, "lag7d"] == pytest.approx(
+        prices.loc[pd.Timestamp("2024-01-13 12:00", tz="Europe/Berlin")]
+    )
+    assert frame.loc[probe, "hour"] == 12.0
+    assert frame.loc[probe, "dow_sin"] == pytest.approx(np.sin(2 * np.pi * probe.day_of_week / 7.0))
     daily = prices.groupby(prices.index.normalize()).mean()
     prior_daily = [
-        daily.loc[
-            pd.Timestamp((probe.date() - timedelta(days=k)).isoformat(), tz="Europe/Berlin")
-        ]
+        daily.loc[pd.Timestamp((probe.date() - timedelta(days=k)).isoformat(), tz="Europe/Berlin")]
         for k in range(1, 15)
     ]
     assert frame.loc[probe, "mean_1d"] == pytest.approx(prior_daily[0])
@@ -99,7 +95,11 @@ def test_build_feature_frame_has_all_features_and_expected_lag_values():
     assert frame.loc[probe, "std_14d_mean"] == pytest.approx(float(np.mean(prior_stds14)))
     rolling28 = daily.rolling(28, min_periods=14).mean()
     prior_key = pd.Timestamp(prev_day.isoformat(), tz="Europe/Berlin")
-    expected_mean28 = float(rolling28.loc[prior_key]) if prior_key in rolling28.index else float(frame.loc[probe, "mean_14d"])
+    expected_mean28 = (
+        float(rolling28.loc[prior_key])
+        if prior_key in rolling28.index
+        else float(frame.loc[probe, "mean_14d"])
+    )
     assert frame.loc[probe, "mean_28d"] == pytest.approx(expected_mean28)
     expected_total = (
         fundamentals.loc[probe, "wind_onshore_gw"] + fundamentals.loc[probe, "wind_offshore_gw"]
@@ -207,7 +207,9 @@ def test_gbdt_forecast_validates_inputs_and_feature_coverage():
     with pytest.raises(ValueError, match="confidence"):
         gbdt_forecast(prices, fundamentals, target_hours, confidence=1.0, params=FAST_PARAMS)
     with pytest.raises(ValueError, match="target_hours"):
-        gbdt_forecast(prices, fundamentals, pd.DatetimeIndex([], tz="Europe/Berlin"), params=FAST_PARAMS)
+        gbdt_forecast(
+            prices, fundamentals, pd.DatetimeIndex([], tz="Europe/Berlin"), params=FAST_PARAMS
+        )
 
     partial_fundamentals = fundamentals.loc[fundamentals.index < target_hours[0]]
     with pytest.raises(ValueError, match="features do not cover"):
@@ -285,7 +287,7 @@ def test_gbdt_backtest_score_reports_pooled_rmse_and_validates_folds():
     assert score.model == GBDT_MODEL
     forecast = gbdt_forecast(train, fundamentals, last_hours, params=FAST_PARAMS)
     errors = forecast.mean.to_numpy() - prices.loc[last_hours].to_numpy()
-    assert score.rmse_ct_kwh == pytest.approx(float(np.sqrt(np.mean(errors ** 2))))
+    assert score.rmse_ct_kwh == pytest.approx(float(np.sqrt(np.mean(errors**2))))
 
     with pytest.raises(ValueError, match="folds"):
         gbdt_backtest_score(prices, fundamentals, folds=0, params=FAST_PARAMS)

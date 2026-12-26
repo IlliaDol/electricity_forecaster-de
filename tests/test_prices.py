@@ -146,9 +146,7 @@ def test_parse_repairs_a_missing_quarter_hour_by_interpolation():
     assert len(series) == 8
     assert not series.isna().any()
     # Hour 02 holds 8, 9, interpolated 10, 11 EUR/MWh -> mean 9.5 -> 0.95 ct/kWh
-    assert series.loc[pd.Timestamp("2026-12-18 02:00", tz="Europe/Berlin")] == pytest.approx(
-        0.95
-    )
+    assert series.loc[pd.Timestamp("2026-12-18 02:00", tz="Europe/Berlin")] == pytest.approx(0.95)
 
 
 def test_parse_repairs_a_gap_of_exactly_three_hours():
@@ -385,7 +383,7 @@ def smard_chunk(start_berlin: pd.Timestamp, values: list[float | None]) -> dict:
     return {
         "meta_data": {"version": 1},
         "series": [
-            [int(ts.timestamp() * 1000), value] for ts, value in zip(hours, values)
+            [int(ts.timestamp() * 1000), value] for ts, value in zip(hours, values, strict=False)
         ],
     }
 
@@ -463,7 +461,9 @@ def test_fetch_prices_does_not_retry_client_errors():
     session = FakeSession(FakeResponse(status_code=404))
 
     with pytest.raises(DataError):
-        fetch_prices(Settings(request_attempts=4, request_backoff_seconds=0.0), now=NOW, session=session)
+        fetch_prices(
+            Settings(request_attempts=4, request_backoff_seconds=0.0), now=NOW, session=session
+        )
 
     assert len(session.calls) == 1
 
@@ -472,7 +472,9 @@ def test_fetch_prices_gives_up_after_configured_attempts():
     session = FakeSession(requests.Timeout("down"))
 
     with pytest.raises(DataError):
-        fetch_prices(Settings(request_attempts=3, request_backoff_seconds=0.0), now=NOW, session=session)
+        fetch_prices(
+            Settings(request_attempts=3, request_backoff_seconds=0.0), now=NOW, session=session
+        )
 
     assert len(session.calls) == 3
 
@@ -483,7 +485,9 @@ def test_fetch_prices_backs_off_exponentially(monkeypatch):
     session = FakeSession(requests.Timeout("down"))
 
     with pytest.raises(DataError):
-        fetch_prices(Settings(request_attempts=3, request_backoff_seconds=2.0), now=NOW, session=session)
+        fetch_prices(
+            Settings(request_attempts=3, request_backoff_seconds=2.0), now=NOW, session=session
+        )
 
     assert delays == [2.0, 4.0]
 
@@ -506,7 +510,9 @@ def test_fetch_prices_wraps_invalid_json():
     session = FakeSession(FakeResponse(ValueError("not json")))
 
     with pytest.raises(DataError):
-        fetch_prices(Settings(request_attempts=1, request_backoff_seconds=0.0), now=NOW, session=session)
+        fetch_prices(
+            Settings(request_attempts=1, request_backoff_seconds=0.0), now=NOW, session=session
+        )
 
 
 def test_fetch_renewables_requests_four_day_ahead_series_in_gw_columns():
@@ -672,6 +678,29 @@ def test_settings_reject_invalid_retry_values():
         Settings(request_backoff_seconds=-1.0)
     with pytest.raises(ValueError):
         Settings(outlook_days=-1)
+    with pytest.raises(ValueError):
+        Settings(timezone="Not/A_Timezone")
+    with pytest.raises(ValueError):
+        Settings(history_days=0)
+    with pytest.raises(ValueError):
+        Settings(window_hours=0)
+    with pytest.raises(ValueError):
+        Settings(backtest_folds=0)
+    with pytest.raises(ValueError):
+        Settings(cache_ttl_seconds=-1.0)
     assert Settings().outlook_days == 3
     assert Settings().history_days == 1095
     assert Settings().backtest_folds == 14
+    assert Settings().timezone == "Europe/Berlin"
+
+
+def test_parse_and_day_helpers_honor_configured_timezone():
+    start = pd.Timestamp("2026-12-18 00:00", tz="Europe/Berlin")
+    payload = make_payload(start, [100.0] * 8)
+
+    parsed = parse_payload(payload, timezone="UTC")
+
+    assert str(parsed.index.tz) == "UTC"
+    assert parsed.index[0] == pd.Timestamp("2026-12-17 23:00", tz="UTC")
+    assert len(berlin_day_hours(NORMAL_DAY, "UTC")) == 24
+    assert berlin_day_hours(NORMAL_DAY, "UTC")[0] == pd.Timestamp("2026-12-18 00:00", tz="UTC")

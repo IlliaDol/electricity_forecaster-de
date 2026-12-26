@@ -3,12 +3,12 @@
 Reads (does not modify) docs/repo-map.html, docs/file-map.html, docs/architecture.html
 and the repo-map template. Writes one new self-contained HTML file.
 """
+
 from __future__ import annotations
 
 import json
 import pathlib
 import re
-import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -30,6 +30,7 @@ def between(text: str, start: str, end: str, from_index: int = 0) -> str:
 # --------------------------------------------------------------------------- #
 # CSS extraction + scoping
 # --------------------------------------------------------------------------- #
+
 
 def strip_comments(css: str) -> str:
     return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
@@ -126,6 +127,7 @@ arch_scoped = scope_css(arch_css_raw, ".arch-scope")
 # --------------------------------------------------------------------------- #
 # Extract markup
 # --------------------------------------------------------------------------- #
+
 
 def extract_section(text: str, sec_id: str) -> str:
     start = text.index(f'<section id="{sec_id}"')
@@ -309,8 +311,10 @@ def forecast_updated_at() -> str:
 
 updated_at = (
     forecast_updated_at()
-    .replace("&", "&amp;").replace("<", "&lt;")
-    .replace(">", "&gt;").replace('"', "&quot;")
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+    .replace('"', "&quot;")
 )
 
 doc = f"""<!doctype html>

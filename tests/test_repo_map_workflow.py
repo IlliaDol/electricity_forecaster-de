@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import json
 import re
+from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "repo-map.yml"
@@ -37,7 +37,10 @@ def test_workflow_runs_on_pushes_hourly_forecast_completion_and_manual_dispatch(
 def test_map_job_runs_only_after_successful_forecast_and_checks_out_the_branch():
     text = load_text()
 
-    assert "if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'" in text
+    assert (
+        "if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'"
+        in text
+    )
     checkout_ref = "ref: ${{ github.event_name == 'workflow_run' && format('refs/heads/{0}', github.event.workflow_run.head_branch) || github.ref }}"
     assert checkout_ref in text
     assert "outputs:\n      changed: ${{ steps.commit.outputs.changed }}" in text
@@ -52,7 +55,7 @@ def test_workflow_fetches_all_branches_and_uses_the_vendored_tools():
     assert "git fetch origin '+refs/heads/*:refs/remotes/origin/*'" in text
     assert "python tools/repo-map/repo_map.py --root . --out docs/repo-map.html --branches" in text
     assert "python tools/repo-map/build_project_map.py" in text
-    assert "python-version: \"3.12\"" in text
+    assert 'python-version: "3.12"' in text
     assert "pip install" not in text  # generator and builder are stdlib only
 
 
@@ -63,7 +66,10 @@ def test_workflow_commits_only_generated_maps_and_pushes_if_changed():
     assert "git diff --cached --quiet" in text
     assert "github-actions[bot]" in text
     assert 'git commit -m "chore: update repository maps"' in text
-    assert "git pull --rebase origin \"${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}\"" in text
+    assert (
+        "git pull --rebase origin \"${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}\""
+        in text
+    )
     push_line = "git push origin \"HEAD:${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}\""
     assert push_line in text
     assert text.index("git pull --rebase origin") < text.index(push_line)
@@ -75,7 +81,10 @@ def test_workflow_deploys_the_docs_folder_to_github_pages_from_main():
     deploy_at = text.index("\n  deploy:\n")
     deploy = text[deploy_at:]
     assert "needs: map" in deploy
-    assert "if: vars.ENABLE_PAGES == 'true' && ((github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main') || (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'))" in deploy
+    assert (
+        "if: vars.ENABLE_PAGES == 'true' && ((github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main') || (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'))"
+        in deploy
+    )
     assert "needs.map.outputs.changed == 'true'" not in deploy
     assert "environment:\n      name: github-pages" in deploy
     assert "url: ${{ steps.deployment.outputs.page_url }}" in deploy
@@ -110,7 +119,9 @@ def test_live_pages_share_requested_footer_and_removed_ui():
     docs = ROOT / "docs"
     index = (docs / "index.html").read_text(encoding="utf-8")
     prices = (docs / "prices.html").read_text(encoding="utf-8")
-    forecast_updated = json.loads((ROOT / "forecast.json").read_text(encoding="utf-8"))["updated_at"]
+    forecast_updated = json.loads((ROOT / "forecast.json").read_text(encoding="utf-8"))[
+        "updated_at"
+    ]
     expected_links = [
         '<a href="index.html">Summary</a>',
         '<a href="project-map.html">Project map</a>',
@@ -118,8 +129,14 @@ def test_live_pages_share_requested_footer_and_removed_ui():
         '<a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>',
     ]
     all_pages = [
-        "index.html", "prices.html", "architecture.html", "file-map.html",
-        "project-map.html", "repo-map.html", "repo-map.main.html", "repo-map.origin-main.html",
+        "index.html",
+        "prices.html",
+        "architecture.html",
+        "file-map.html",
+        "project-map.html",
+        "repo-map.html",
+        "repo-map.main.html",
+        "repo-map.origin-main.html",
     ]
     for name in all_pages:
         page = (docs / name).read_text(encoding="utf-8")
@@ -127,14 +144,24 @@ def test_live_pages_share_requested_footer_and_removed_ui():
         assert '<span id="stamp"' in page, f"{name}: footer stamp missing"
         positions = [page.index(link) for link in expected_links]
         assert positions == sorted(positions), f"{name}: footer link order"
-        assert "(Berlin)" in page and "checked " in page and "Updated " in page, f"{name}: Berlin stamp text missing"
+        assert "(Berlin)" in page and "checked " in page and "Updated " in page, (
+            f"{name}: Berlin stamp text missing"
+        )
     for name in ("architecture.html", "file-map.html"):
         page = (docs / name).read_text(encoding="utf-8")
-        assert re.search(r'data-updated="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}', page), f"{name}: stamp fallback missing"
-    for name in ("project-map.html", "repo-map.html",
-                 "repo-map.main.html", "repo-map.origin-main.html"):
+        assert re.search(r'data-updated="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}', page), (
+            f"{name}: stamp fallback missing"
+        )
+    for name in (
+        "project-map.html",
+        "repo-map.html",
+        "repo-map.main.html",
+        "repo-map.origin-main.html",
+    ):
         page = (docs / name).read_text(encoding="utf-8")
-        assert f'data-updated="{forecast_updated}"' in page, f"{name}: stamp fallback updated_at stale"
+        assert f'data-updated="{forecast_updated}"' in page, (
+            f"{name}: stamp fallback updated_at stale"
+        )
     for page in (index, prices):
         assert 'id="status"' not in page
         assert 'class="status"' not in page
@@ -183,12 +210,21 @@ def test_runtime_flow_overview_tracks_current_workflow_and_outputs():
     ):
         assert needle in file_map, needle
     assert file_map.count('<section class="card runtime-flow">') == 2
-    assert '<text x="285" y="384" class="edge-label" text-anchor="middle">Recommendation</text>' in file_map
+    assert (
+        '<text x="285" y="384" class="edge-label" text-anchor="middle">Recommendation</text>'
+        in file_map
+    )
     assert '<text x="46" y="340" class="edge-label">Forecast</text>' in file_map
     architecture = (ROOT / "docs" / "architecture.html").read_text(encoding="utf-8")
-    assert ".lede { font-size: 13.5px; color: var(--ink-muted); max-width: none; line-height: 1.55; }" in architecture
+    assert (
+        ".lede { font-size: 13.5px; color: var(--ink-muted); max-width: none; line-height: 1.55; }"
+        in architecture
+    )
     project_map = (ROOT / "docs" / "project-map.html").read_text(encoding="utf-8")
-    assert ".pm-lede { margin: 0; font-size: 13.5px; color: var(--ink-muted); max-width: none; line-height: 1.55; }" in project_map
+    assert (
+        ".pm-lede { margin: 0; font-size: 13.5px; color: var(--ink-muted); max-width: none; line-height: 1.55; }"
+        in project_map
+    )
 
 
 def test_graph_template_uses_bigger_boxes_stage_and_typography():
@@ -209,7 +245,7 @@ def test_graph_template_uses_bigger_boxes_stage_and_typography():
     assert "function nodeSubtitle(node)" in template
     assert "var NODES = [], EDGES = [], BY_ID = new Map(), NOTE = {}, GRAPH_META = {};" in template
     assert "GRAPH_META = (DATA.notes && DATA.notes.graph) || {};" in template
-    assert 'if (meta.git.remote) bits.push' not in template
+    assert "if (meta.git.remote) bits.push" not in template
     assert "repo-map-layout:v6:" in template
     assert "<h2>Code map</h2>" in template
     assert "How the code connects" not in template
@@ -225,7 +261,10 @@ def test_graph_layout_uses_three_zone_columns_badges_and_shortcuts():
     assert "var SHOW_TESTS_BY_DEFAULT = true;" in template
     assert 'var activeKinds = new Set(["import", "write", "read", "ci"]);' in template
     assert 'if (SHOW_TESTS_BY_DEFAULT) activeKinds.add("test");' in template
-    assert 'label.innerHTML = \'<input type="checkbox"\' + (activeKinds.has(kind) ? " checked" : "") + \' value="\' + kind + \'">\' +' in template
+    assert (
+        'label.innerHTML = \'<input type="checkbox"\' + (activeKinds.has(kind) ? " checked" : "") + \' value="\' + kind + \'">\' +'
+        in template
+    )
     assert "function zoneOf(id)" in template
     assert 'if (kind === "test") return "test";' in template
     assert 'if (kind === "ci") return "ci";' in template
@@ -237,23 +276,50 @@ def test_graph_layout_uses_three_zone_columns_badges_and_shortcuts():
     assert "function computeLayout()" in template
     assert "function boundsOf(positions)" in template
     assert "b.minY -= 64;" in template
-    assert r'var titles = { test: "Tests", code: "Code \u00b7 read top to bottom", file: "Files \u00b7 read and written" };' in template
+    assert (
+        r'var titles = { test: "Tests", code: "Code \u00b7 read top to bottom", file: "Files \u00b7 read and written" };'
+        in template
+    )
     assert "bounds.maxX += 28;" in template
     assert "function addColumnTitles()" in template
     assert "toggle shows or hides the test files" in template
     assert "var spans = {};" in template
-    assert "spans[zone].min = Math.min(spans[zone].min, p.x); spans[zone].max = Math.max(spans[zone].max, p.x + p.w);" in template
-    assert 'svgEl("text", { "class": "zone-label", x: (span.min + span.max) / 2, y: layout.bounds.minY + 30 }, svg).textContent = titles[zone];' in template
-    assert ".zone-label { fill: #8fa8c2; font-family: var(--font-mono, ui-monospace, monospace); font-size: 20px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; pointer-events: none; text-anchor: middle; }" in template
+    assert (
+        "spans[zone].min = Math.min(spans[zone].min, p.x); spans[zone].max = Math.max(spans[zone].max, p.x + p.w);"
+        in template
+    )
+    assert (
+        'svgEl("text", { "class": "zone-label", x: (span.min + span.max) / 2, y: layout.bounds.minY + 30 }, svg).textContent = titles[zone];'
+        in template
+    )
+    assert (
+        ".zone-label { fill: #8fa8c2; font-family: var(--font-mono, ui-monospace, monospace); font-size: 20px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; pointer-events: none; text-anchor: middle; }"
+        in template
+    )
     assert "function addTestBadge(group, position, id)" in template
-    assert 'svgEl("rect", { "class": "badge", x: position.w - 84, y: position.h - 9, width: 76, height: 18, rx: 9 }, group);' in template
+    assert (
+        'svgEl("rect", { "class": "badge", x: position.w - 84, y: position.h - 9, width: 76, height: 18, rx: 9 }, group);'
+        in template
+    )
     assert "if (!count) return;" in template
-    assert ".node rect.badge, .node.k-module rect.badge, .node.k-entry rect.badge { fill: #10251c; stroke: #4ade80; stroke-width: 1.2; }" in template
-    assert ".node .badge-text { fill: #6fe39b; font: 650 14px var(--font-sans, ui-sans-serif, sans-serif); text-anchor: middle; }" in template
+    assert (
+        ".node rect.badge, .node.k-module rect.badge, .node.k-entry rect.badge { fill: #10251c; stroke: #4ade80; stroke-width: 1.2; }"
+        in template
+    )
+    assert (
+        ".node .badge-text { fill: #6fe39b; font: 650 14px var(--font-sans, ui-sans-serif, sans-serif); text-anchor: middle; }"
+        in template
+    )
     assert "function isShortcut(edge)" in template
-    assert 'if (edge.kind === "import" && isShortcut(edge)) path.classList.add("shortcut");' in template
+    assert (
+        'if (edge.kind === "import" && isShortcut(edge)) path.classList.add("shortcut");'
+        in template
+    )
     assert 'if (edge.kind === "test" && layout.primary.get(edge.from) !== edge.to) {' in template
-    assert 'if (layout.zone.get(edge.from) === "test" && layout.primary.get(edge.from) !== edge.to) {' not in template
+    assert (
+        'if (layout.zone.get(edge.from) === "test" && layout.primary.get(edge.from) !== edge.to) {'
+        not in template
+    )
     assert 'path.classList.add("secondary");' in template
     assert 'hit.classList.add("secondary");' in template
     assert ".edge-read { stroke-dasharray: 8 4; }" in template
@@ -261,10 +327,18 @@ def test_graph_layout_uses_three_zone_columns_badges_and_shortcuts():
     assert ".edge.shortcut.dim { opacity: .06; }" in template
     assert ".edge.secondary, .edge-hit.secondary { display: none; }" in template
     assert ".edge.secondary.hot, .edge-hit.secondary.hot { display: inline; }" in template
-    assert 'svgEl("title", {}, group).textContent = node.id + (node.sub ? "\\n" + node.sub : "");' in template
-    assert 'var MAIN_FILES = new Set(["forecaster/cli.py", "forecaster/prices.py", "forecaster/gbdt.py", "forecaster/model.py"]);' in template
+    assert (
+        'svgEl("title", {}, group).textContent = node.id + (node.sub ? "\\n" + node.sub : "");'
+        in template
+    )
+    assert (
+        'var MAIN_FILES = new Set(["forecaster/cli.py", "forecaster/prices.py", "forecaster/gbdt.py", "forecaster/model.py"]);'
+        in template
+    )
     assert 'mainLegend.className = "main-legend";' in template
-    assert "mainLegend.innerHTML = '<span class=\"swatch main-swatch\"></span>main files';" in template
+    assert (
+        "mainLegend.innerHTML = '<span class=\"swatch main-swatch\"></span>main files';" in template
+    )
     assert 'mainLegend.addEventListener("mouseenter"' in template
     assert 'mainLegend.addEventListener("mouseleave"' in template
     assert 'mainLegend.addEventListener("click"' in template
@@ -294,15 +368,21 @@ def test_graph_router_uses_astar_manhattan_ports_and_marker_arrows():
     assert "function rounded(points)" in template
     assert "function routeEdges(movedId)" in template
     assert "function scheduleRoute(movedId)" in template
-    assert 'var d = rounded(edge.kind === "read" ? els.points.slice().reverse() : els.points);' in template
+    assert (
+        'var d = rounded(edge.kind === "read" ? els.points.slice().reverse() : els.points);'
+        in template
+    )
     assert 'path.setAttribute("marker-end", "url(#arrow-" + edge.kind + ")");' in template
-    assert 'var marker = svgEl("marker", { id: "arrow-" + kind, viewBox: "0 0 10 10", refX: 9, refY: 5,' in template
+    assert (
+        'var marker = svgEl("marker", { id: "arrow-" + kind, viewBox: "0 0 10 10", refX: 9, refY: 5,'
+        in template
+    )
     assert "function edgeTooltipHtml(edge)" in template
     assert 'edgeTooltip.classList.add("show");' in template
     assert 'if (els) els.path.classList.add("hover");' in template
     assert 'svg.querySelectorAll(".edge.hover")' in template
-    assert 'scheduleRoute(nodeDrag.id);' in template
-    assert 'hideEdgeTooltip();\n    if (hit) showEdgeTooltip(hit, event);' in template
+    assert "scheduleRoute(nodeDrag.id);" in template
+    assert "hideEdgeTooltip();\n    if (hit) showEdgeTooltip(hit, event);" in template
     assert "function computeDependencyLayout(ids, edges)" not in template
     assert "var DEP_ROW_Y" not in template
     assert "function depArrowPoints(points)" not in template
@@ -318,21 +398,37 @@ def test_graph_search_isolates_hit_with_direct_neighbours_and_edges():
     assert "if (hits.has(edge.from)) visibleByQuery.add(edge.to);" in template
     assert "if (hits.has(edge.to)) visibleByQuery.add(edge.from);" in template
     assert "(query && !visibleByQuery.has(id))" in template
-    assert "var queryEdge = query && (hits.has(path.dataset.from) || hits.has(path.dataset.to));" in template
+    assert (
+        "var queryEdge = query && (hits.has(path.dataset.from) || hits.has(path.dataset.to));"
+        in template
+    )
     assert 'path.classList.toggle("hot", !!(selHot || queryEdge));' in template
-    assert 'path.classList.toggle("dim", !!((selected && !selHot) || (query && !queryEdge)));' in template
+    assert (
+        'path.classList.toggle("dim", !!((selected && !selHot) || (query && !queryEdge)));'
+        in template
+    )
 
 
 def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():
     template = (TOOLS / "template.html").read_text(encoding="utf-8")
 
     assert '<div class="drawdock" id="drawdock">' in template
-    assert '<button id="drawToggle" type="button" aria-expanded="false" aria-controls="drawbar"' in template
-    assert '<div class="drawbar" id="drawbar" role="toolbar" aria-label="Drawing tools" hidden>' in template
+    assert (
+        '<button id="drawToggle" type="button" aria-expanded="false" aria-controls="drawbar"'
+        in template
+    )
+    assert (
+        '<div class="drawbar" id="drawbar" role="toolbar" aria-label="Drawing tools" hidden>'
+        in template
+    )
     assert ".drawdock { position: absolute; left: 8px; bottom: 8px;" in template
     for tool in ("select", "free", "line", "arrow", "rect", "circle", "rubber"):
         assert f'data-tool="{tool}"' in template
-    assert 'data-color="#ffffff"' in template and 'data-color="#000000"' in template and 'data-color="#ef4444"' in template
+    assert (
+        'data-color="#ffffff"' in template
+        and 'data-color="#000000"' in template
+        and 'data-color="#ef4444"' in template
+    )
     assert '<i class="draw-swatch red"></i>Red' in template
     assert ".draw-swatch.red { background: #ef4444; }" in template
     assert 'id="drawWidth" type="number" min="1" max="20" step="1" value="4"' in template
@@ -347,7 +443,7 @@ def test_graph_template_has_simple_drawing_overlay_and_reset_clears_it():
     assert "drawings = [];" in template and "erasers = [];" in template
     assert "event.stopImmediatePropagation();" in template
     assert "var drawPanelOpen = false;" in template
-    assert 'drawBar.hidden = !drawPanelOpen;' in template
+    assert "drawBar.hidden = !drawPanelOpen;" in template
     assert "if (!drawPanelOpen) drawTool = null;" in template
     assert "function drawPointsAttr(points)" in template
     assert 'shape.tool === "free"' in template
@@ -364,7 +460,10 @@ def test_rubber_eraser_only_masks_existing_drawings():
 
     assert "var drawSeq = 0;" in template
     assert "shape.seq = ++drawSeq;" in template
-    assert "while (gen < orderedErasers.length && orderedErasers[gen].seq < shape.seq) gen++;" in template
+    assert (
+        "while (gen < orderedErasers.length && orderedErasers[gen].seq < shape.seq) gen++;"
+        in template
+    )
     assert "var remaining = orderedErasers.slice(gen);" in template
     assert "if (remaining.length) {" in template
     assert 'maskShell("drawMaskLive", "draw-live-mask", "drawMaskLiveInk")' in template
@@ -399,8 +498,15 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
         assert "shown on the left by default" in text and "tests hidden" not in text
         assert "dependency-order" not in text
         assert "99 tests" not in text and "99 offline tests" not in text
-        assert "103 offline tests" not in text and "106 offline tests" not in text and "107 offline tests" not in text
-        assert "drafted in review-first" not in text.lower() and "owner review pending" not in text.lower()
+        assert (
+            "103 offline tests" not in text
+            and "106 offline tests" not in text
+            and "107 offline tests" not in text
+        )
+        assert (
+            "drafted in review-first" not in text.lower()
+            and "owner review pending" not in text.lower()
+        )
     assert "Every hour, unattended" in arch_md
     assert "<h2>The hourly run</h2>" in arch_html
     assert "v1.2 + round-2 + live maps implemented" in arch_html
@@ -432,8 +538,15 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
 
     cards = re.findall(r'<div class="file-name">(.*?)</div>', file_map)
     assert len(cards) == 44 and len(set(cards)) == 44
-    for name in ("project-map.html", "repo-map.main.html", "repo-map.origin-main.html", ".nojekyll",
-                 "repo_map.py", "build_project_map.py", "template.html"):
+    for name in (
+        "project-map.html",
+        "repo-map.main.html",
+        "repo-map.origin-main.html",
+        ".nojekyll",
+        "repo_map.py",
+        "build_project_map.py",
+        "template.html",
+    ):
         assert name in cards, name
     assert "three-column graph layout" in file_map
     assert "test-count badges" in file_map
@@ -471,8 +584,14 @@ def test_graph_double_click_isolates_box_and_fits_background():
     assert 'group.addEventListener("dblclick"' in template
     assert 'svg.addEventListener("dblclick"' in template
     assert "if (event.detail > 1) return;" in template
-    assert "if (!nodeDrag.moved && Math.abs(event.clientX - nodeDrag.startX) + Math.abs(event.clientY - nodeDrag.startY) > 3) {" in template
-    assert "nodeDrag.moved = true;\n        try { svg.setPointerCapture(event.pointerId); } catch (err) {}" in template
+    assert (
+        "if (!nodeDrag.moved && Math.abs(event.clientX - nodeDrag.startX) + Math.abs(event.clientY - nodeDrag.startY) > 3) {"
+        in template
+    )
+    assert (
+        "nodeDrag.moved = true;\n        try { svg.setPointerCapture(event.pointerId); } catch (err) {}"
+        in template
+    )
     assert "if (drawTool !== null || drawing) return;" in template
     assert "double-click the background to fit" in template
 
