@@ -60,5 +60,3 @@ Prices and day-ahead solar, wind and load forecasts come from the Energy-Charts 
 - `docs/architecture.html`, `docs/file-map.html`, `docs/project-map.html`, `docs/repo-map*.html` — architecture overview, hand-maintained runtime file map and generated interactive maps
 - `tests/` — offline test suite, including `test_gbdt.py`, `test_workflow.py` for the hourly schedule and push flow, and `test_repo_map_workflow.py` for map/page contracts
 - `docs/architecture.md` — design notes
-
-Core design and product decisions live in `docs/architecture.md`; implementation and the test suite were written with AI-agent assistance.
