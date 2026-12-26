@@ -11,6 +11,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import pandas as pd
+import pytest
 
 from forecaster import cli
 from forecaster.gbdt import GBDTBacktest
@@ -361,6 +362,61 @@ def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, cap
     assert "trying SMARD" in err
     assert "day-ahead features unavailable" in err
     assert (tmp_path / "forecast.json").exists()
+
+
+def test_load_features_reuses_previous_day_profile_for_missing_forecast_day(
+    monkeypatch, capsys
+):
+    prices = make_prices()
+    future_hours = berlin_day_hours(date(2026, 12, 21))
+    cutoff = pd.Timestamp("2026-12-21 00:00", tz="Europe/Berlin")
+    smard_features = make_features(prices.index[prices.index < cutoff])
+
+    def failing_primary(settings, *, now=None):
+        raise DataError("Energy-Charts features are down")
+
+    monkeypatch.setattr(cli, "fetch_renewables", failing_primary)
+    monkeypatch.setattr(
+        cli, "fetch_renewables_smard", lambda settings, *, now=None: smard_features
+    )
+
+    result = cli._load_features(
+        cli.Settings(), FixedDateTime.now(tz=None), prices, future_hours
+    )
+
+    assert result is not None
+    assert not result.reindex(future_hours).isna().any().any()
+    prior = smard_features.reindex(future_hours - pd.Timedelta(days=1))
+    assert result.reindex(future_hours).to_numpy() == pytest.approx(prior.to_numpy())
+    assert "reusing the previous day's forecast profile for GBDT" in capsys.readouterr().err
+
+
+def test_load_features_keeps_sarimax_fallback_when_fallback_history_has_hole(
+    monkeypatch, capsys
+):
+    prices = make_prices()
+    future_hours = berlin_day_hours(date(2026, 12, 21))
+    cutoff = pd.Timestamp("2026-12-21 00:00", tz="Europe/Berlin")
+    smard_features = make_features(prices.index[prices.index < cutoff])
+    smard_features = smard_features.drop(
+        pd.Timestamp("2026-12-15 12:00", tz="Europe/Berlin")
+    )
+
+    def failing_primary(settings, *, now=None):
+        raise DataError("Energy-Charts features are down")
+
+    monkeypatch.setattr(cli, "fetch_renewables", failing_primary)
+    monkeypatch.setattr(
+        cli, "fetch_renewables_smard", lambda settings, *, now=None: smard_features
+    )
+
+    assert (
+        cli._load_features(
+            cli.Settings(), FixedDateTime.now(tz=None), prices, future_hours
+        )
+        is None
+    )
+    assert "day-ahead features do not cover the needed hours" in capsys.readouterr().err
 
 
 def test_load_features_falls_back_to_smard_when_primary_fails(monkeypatch, capsys):

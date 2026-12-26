@@ -69,6 +69,28 @@ def _load_prices(settings: Settings, now: datetime) -> pd.Series:
         return fetch_prices_smard(settings, now=now)
 
 
+def _reuse_previous_day_features(
+    features: pd.DataFrame,
+    missing: pd.DataFrame,
+    future_hours: pd.DatetimeIndex,
+) -> pd.DataFrame | None:
+    """Fill missing forecast-day features from the previous day's same hours."""
+    missing_hours = missing.index[missing.any(axis=1)]
+    if not missing_hours.isin(future_hours).all():
+        return None
+    prior = features.reindex(missing_hours - pd.Timedelta(days=1))
+    prior.index = missing_hours
+    if prior.isna().any().any():
+        return None
+    filled = features.reindex(features.index.union(missing_hours))
+    for ts in missing_hours:
+        prior_row = prior.loc[ts]
+        for column in filled.columns:
+            if pd.isna(filled.at[ts, column]):
+                filled.at[ts, column] = prior_row[column]
+    return filled
+
+
 def _load_features(
     settings: Settings,
     now: datetime,
@@ -78,6 +100,7 @@ def _load_features(
     """Fetch day-ahead features; return None when disabled, failing or incomplete."""
     if not settings.use_renewables:
         return None
+    used_fallback = False
     try:
         features = fetch_renewables(settings, now=now)
     except DataError as exc:
@@ -88,6 +111,7 @@ def _load_features(
         )
         try:
             features = fetch_renewables_smard(settings, now=now)
+            used_fallback = True
         except DataError as fallback_exc:
             print(
                 f"warning: day-ahead features unavailable: {fallback_exc}",
@@ -95,7 +119,17 @@ def _load_features(
             )
             return None
     needed = pd.Index(future_hours).union(prices.index[prices.index <= future_hours[-1]])
-    if features.reindex(needed).isna().any().any():
+    missing = features.reindex(needed).isna()
+    if missing.any().any():
+        if used_fallback:
+            filled = _reuse_previous_day_features(features, missing, future_hours)
+            if filled is not None:
+                print(
+                    "warning: SMARD features do not cover the forecast day; "
+                    "reusing the previous day's forecast profile for GBDT",
+                    file=sys.stderr,
+                )
+                return filled
         print(
             "warning: day-ahead features do not cover the needed hours; "
             "running without them",
