@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Price graph — DE-LU electricity</title>
-<meta name="description" content="Hourly DE-LU day-ahead electricity prices: published history, the GBDT forecast with its 95% band and a lower-confidence speculative 3-day outlook, refreshed from the latest hourly run.">
+<meta name="description" content="Hourly DE-LU day-ahead electricity prices: published history, the model forecast with its 95% band and a lower-confidence speculative 3-day outlook, refreshed from the latest forecast run.">
 <style>
   :root {
     color-scheme: dark;
@@ -68,6 +68,12 @@
   .summary { display: flex; justify-content: space-between; gap: 6px 20px; flex-wrap: wrap; align-items: baseline; }
   #rec { font-size: 13.5px; font-weight: 600; }
   .fine { color: var(--muted); font-size: 12px; }
+  .provenance { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+  .banner { border: 1px solid #8a5a1f; background: #2a1d0d; color: #ffd9a8; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .banner h2 { margin: 0; font-size: 13.5px; color: #ffd9a8; }
+  .banner ul { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; }
+  .backtest-card { display: flex; flex-direction: column; gap: 12px; }
+  .backtest-card h2 { margin: 0 0 4px; font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
   .outlook-card { display: flex; flex-direction: column; gap: 12px; }
   .outlook-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px 16px; flex-wrap: wrap; }
   .outlook-head h2 { margin: 0 0 4px; font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
@@ -93,11 +99,17 @@
 <main>
   <header class="top">
     <div>
-      <div class="eyebrow">DE-LU day-ahead · hourly</div>
+      <div class="eyebrow">DE-LU day-ahead · scheduled runs</div>
       <h1>Price graph</h1>
-      <p class="sub">Hourly published prices and the next day's GBDT forecast with its 95% band, plus a lower-confidence speculative 3-day outlook (violet dots, plain SARIMA mean only, separate per-day table). Refreshes from forecast.json automatically. Drag to pan, scroll to zoom, double-click to fit.</p>
+      <p class="sub">Hourly published prices and the next day's model forecast with its 95% band, plus a lower-confidence speculative 3-day outlook (violet dots, plain SARIMAX mean only, separate per-day table). Refreshes from forecast.json automatically. Drag to pan, scroll to zoom, double-click to fit.</p>
+      <p id="provenance" class="provenance">Model: — · Prices: — · Features: —</p>
     </div>
   </header>
+
+  <section id="degradedBanner" class="banner" role="alert" hidden>
+    <h2>Degraded run — fallback data or model in use</h2>
+    <ul id="degradedWarnings"></ul>
+  </section>
 
   <section class="card chart-card">
     <div class="chart-head">
@@ -117,12 +129,36 @@
     </div>
     <div class="chart-wrap" id="chartWrap">
       <div id="empty" class="empty">Loading live forecast…</div>
-      <svg id="chart" viewBox="0 0 900 380" role="img" aria-label="Hourly DE-LU day-ahead electricity prices with the GBDT forecast and 95 percent band"></svg>
+      <svg id="chart" viewBox="0 0 900 380" role="img" aria-label="Hourly DE-LU day-ahead electricity prices with the model forecast and 95 percent band"></svg>
       <div id="tooltip"></div>
     </div>
     <div class="summary">
       <span id="rec">—</span>
       <span id="backtest" class="fine">—</span>
+    </div>
+  </section>
+
+  <section class="card backtest-card" aria-labelledby="backtestTitle">
+    <div class="outlook-head">
+      <div>
+        <h2 id="backtestTitle">Backtest</h2>
+        <p id="backtestNote" class="fine">—</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="outlook-table">
+        <thead>
+          <tr>
+            <th scope="col">Model</th>
+            <th scope="col">RMSE</th>
+            <th scope="col">MAE</th>
+            <th scope="col">Pinball</th>
+            <th scope="col">95% coverage</th>
+            <th scope="col">Mean width</th>
+          </tr>
+        </thead>
+        <tbody id="backtestRows"></tbody>
+      </table>
     </div>
   </section>
 
@@ -155,8 +191,13 @@
     <span id="stamp" class="fine">—</span>
     <nav>
       <a href="index.html">Summary</a>
+      <a href="prices.html">Price graph</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="architecture.md">Architecture notes</a>
+      <a href="file-map.html">File map</a>
       <a href="project-map.html">Project map</a>
       <a href="repo-map.html">Repository map</a>
+      <a href="repo-map.main.html">Main branch map</a>
       <a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>
     </nav>
   </footer>
@@ -166,10 +207,8 @@
 (function () {
   "use strict";
 
-  var REPO = "IlliaDol/electricity_forecaster-de";
-  var RAW = "https://raw.githubusercontent.com/" + REPO + "/main/";
   var params = new URLSearchParams(location.search);
-  var DATA_URL = params.get("data") || RAW + "forecast.json";
+  var DATA_URL = params.get("data") || "./forecast.json";
   var POLL_MS = 60000;
   var TZ = "Europe/Berlin";
   var W = 900, H = 380, L = 46, R = 14, T = 16, B = 28;
@@ -198,22 +237,79 @@
     return h.toString(16);
   }
 
+  function metricText(value, isPercent) {
+    if (value === null || value === undefined) return "—";
+    var number = Number(value);
+    if (!isFinite(number)) return "—";
+    return isPercent ? (number * 100).toFixed(1) + "%" : number.toFixed(2);
+  }
+
+  function renderProvenance() {
+    $("provenance").textContent = "Model: " + DATA.model_used + " · Prices: " +
+      DATA.price_source + " · Features: " + DATA.features_source;
+    svg.setAttribute("aria-label", "Hourly DE-LU day-ahead electricity prices with the " +
+      DATA.model_used + " forecast and 95 percent band");
+  }
+
+  function renderDegraded() {
+    var list = $("degradedWarnings");
+    list.innerHTML = "";
+    var warnings = Array.isArray(DATA.warnings) ? DATA.warnings : [];
+    warnings.forEach(function (warning) {
+      var item = document.createElement("li");
+      item.textContent = String(warning);
+      list.appendChild(item);
+    });
+    if (!warnings.length) {
+      var fallback = document.createElement("li");
+      fallback.textContent = "Degraded fallback path active for this run.";
+      list.appendChild(fallback);
+    }
+    $("degradedBanner").hidden = DATA.degraded !== true;
+  }
+
+  function renderBacktest() {
+    var backtest = DATA.backtest || {};
+    var rows = $("backtestRows");
+    rows.innerHTML = "";
+    (backtest.scores || []).forEach(function (score) {
+      var row = document.createElement("tr");
+      [
+        score.model,
+        metricText(score.rmse_ct_kwh, false),
+        metricText(score.mae_ct_kwh, false),
+        metricText(score.pinball_loss_ct_kwh, false),
+        metricText(score.coverage_95, true),
+        metricText(score.mean_width_ct_kwh, false)
+      ].forEach(function (value, index) {
+        var cell = document.createElement(index === 0 ? "th" : "td");
+        if (index === 0) cell.scope = "row";
+        cell.textContent = value;
+        row.appendChild(cell);
+      });
+      rows.appendChild(row);
+    });
+    $("backtestNote").textContent = (backtest.folds || "—") + " folds · " +
+      (backtest.hours || "—") + " evaluated hours · ct/kWh · 95% intervals";
+  }
+
   function renderSummary() {
     var rec = DATA.recommendation;
-    var source = rec.source === "day-ahead" ? "published prices" : "model forecast";
+    var source = rec.source === "day-ahead" ? "published prices" : DATA.model_used + " forecast";
     $("rec").textContent =
       "Cheapest " + rec.hours + " h · " + rec.day + " " +
       fmtTime.format(dateOf(rec.start)) + "–" + fmtTime.format(dateOf(rec.end)) + " · " +
       Number(rec.avg_ct_kwh).toFixed(2) + " ct/kWh · " + source;
-    var by = {};
-    (DATA.backtest.scores || []).forEach(function (s) { by[s.model] = s.rmse_ct_kwh; });
     var parts = [];
-    if (by.GBDT != null) parts.push("GBDT " + Number(by.GBDT).toFixed(2));
-    if (by.SARIMA != null) parts.push("SARIMA " + Number(by.SARIMA).toFixed(2));
-    if (by.naive != null) parts.push("naive " + Number(by.naive).toFixed(2));
+    (DATA.backtest.scores || []).forEach(function (score) {
+      parts.push(score.model + " " + Number(score.rmse_ct_kwh).toFixed(2));
+    });
     $("backtest").textContent =
       "Backtest RMSE · " + parts.join(" · ") +
       " ct/kWh · " + DATA.backtest.folds + " folds, " + DATA.backtest.hours + " h";
+    renderProvenance();
+    renderDegraded();
+    renderBacktest();
     var out = DATA.outlook || [];
     if (out.length) {
       var dayMap = {}, dayKeys = [];
@@ -534,8 +630,10 @@
         var h = hash(text);
         if (h !== lastHash) {
           var data = JSON.parse(text);
-          if (!data || !data.recommendation || !Array.isArray(data.history) || !Array.isArray(data.forecast)) {
-            throw new Error("unexpected forecast.json");
+          if (!data || !data.recommendation || !Array.isArray(data.history) || !Array.isArray(data.forecast) ||
+              !data.model_used || !data.price_source || !data.features_source ||
+              typeof data.degraded !== "boolean" || !Array.isArray(data.warnings)) {
+            throw new Error("unexpected forecast.json schema");
           }
           lastHash = h;
           setData(data);

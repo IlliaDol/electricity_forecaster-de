@@ -1,0 +1,126 @@
+name: Forecast and GitHub Pages
+
+on:
+  schedule:
+    - cron: "0 5,12,13,17 * * *"
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: forecast-pages
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - name: Install runtime dependencies
+        run: uv sync --frozen --no-dev
+      - name: Compute cache week
+        id: cache-week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      - name: Cache API responses
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .cache/api
+          key: ${{ runner.os }}-api-${{ steps.cache-week.outputs.week }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-api-${{ steps.cache-week.outputs.week }}-
+            ${{ runner.os }}-api-
+      - name: Run forecast
+        run: uv run python forecast.py --output-dir _forecast --cache-dir .cache/api
+      - name: Assemble GitHub Pages site
+        run: |
+          set -euo pipefail
+          rm -rf _site
+          mkdir -p _site
+          cp -a docs/. _site/
+          rm -f _site/repo-map*.html _site/project-map.html
+          cp _forecast/forecast.json _forecast/forecast.png _site/
+          python3 tools/repo-map/repo_map.py --root . --out _site/repo-map.html --branches --no-notes
+          python3 tools/repo-map/build_project_map.py --docs-dir _site --out _site/project-map.html
+      - name: Verify Pages site assets and forecast schema
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          site = Path("_site")
+          required = [
+              "index.html",
+              "prices.html",
+              "architecture.html",
+              "architecture.md",
+              "file-map.html",
+              "project-map.html",
+              "repo-map.html",
+              "repo-map.main.html",
+              "forecast.json",
+              "forecast.png",
+          ]
+          missing = [
+              name
+              for name in required
+              if not (site / name).is_file() or (site / name).stat().st_size == 0
+          ]
+          if missing:
+              raise SystemExit(f"missing Pages assets: {missing}")
+          if (site / "repo-map.origin-main.html").exists():
+              raise SystemExit("duplicate repo-map.origin-main.html was emitted")
+          data = json.loads((site / "forecast.json").read_text(encoding="utf-8"))
+          for key in ("model_used", "price_source", "features_source", "degraded", "warnings"):
+              if key not in data:
+                  raise SystemExit(f"forecast.json missing {key}")
+          if data["model_used"] not in {"GBDT", "SARIMAX"}:
+              raise SystemExit(f"unexpected model_used: {data['model_used']!r}")
+          if data["price_source"] not in {"Energy-Charts", "SMARD"}:
+              raise SystemExit(f"unexpected price_source: {data['price_source']!r}")
+          if data["features_source"] not in {"Energy-Charts", "SMARD", "none"}:
+              raise SystemExit(f"unexpected features_source: {data['features_source']!r}")
+          if not isinstance(data["degraded"], bool):
+              raise SystemExit("degraded must be a boolean")
+          if not isinstance(data["warnings"], list):
+              raise SystemExit("warnings must be a list")
+          scores = data.get("backtest", {}).get("scores")
+          if not isinstance(scores, list) or not scores:
+              raise SystemExit("forecast.json has no backtest scores")
+          for score in scores:
+              for metric in (
+                  "model",
+                  "rmse_ct_kwh",
+                  "mae_ct_kwh",
+                  "pinball_loss_ct_kwh",
+                  "coverage_95",
+                  "mean_width_ct_kwh",
+              ):
+                  if metric not in score:
+                      raise SystemExit(f"backtest score missing {metric}")
+          print("Pages site verified:", len(required), "required assets")
+          PY
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          path: _site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

@@ -46,6 +46,17 @@
   .value { font: 600 clamp(28px, 5vw, 40px)/1.1 var(--mono); letter-spacing: -.025em; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
   .unit { font: 500 13px var(--sans); letter-spacing: 0; color: var(--muted); margin-left: 6px; }
   .error { color: var(--amber); font-size: 13px; }
+  .banner { border: 1px solid #8a5a1f; background: #2a1d0d; color: #ffd9a8; border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .banner h2 { margin: 0; font-size: 13.5px; color: #ffd9a8; }
+  .banner ul { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; }
+  .provenance { color: var(--muted); font-size: 12px; }
+  .provenance strong { color: var(--ink); font-weight: 600; }
+  .backtest .table-wrap { overflow-x: auto; margin-top: 12px; }
+  .metrics-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .metrics-table th, .metrics-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  .metrics-table thead th { color: var(--muted); font-weight: 500; }
+  .metrics-table th:first-child, .metrics-table td:first-child { text-align: left; }
+  .metrics-table tbody td { font-family: var(--mono); }
   .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
   .section-note { color: var(--muted); font-size: 12px; }
   .chart-wrap { margin: 0; aspect-ratio: 1633 / 733; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--code); }
@@ -145,6 +156,12 @@
       </div>
     </div>
     <p id="sourceLine" class="error" hidden></p>
+    <p id="provenance" class="provenance">Model: — · Prices: — · Features: —</p>
+  </section>
+
+  <section id="degradedBanner" class="banner" role="alert" hidden>
+    <h2>Degraded run — fallback data or model in use</h2>
+    <ul id="degradedWarnings"></ul>
   </section>
 
   <section aria-labelledby="chartTitle">
@@ -159,14 +176,23 @@
   <section class="backtest" aria-labelledby="backtestTitle">
     <div class="section-head">
       <h2 id="backtestTitle">Backtest</h2>
-      <span class="section-note">RMSE ct/kWh</span>
+      <span class="section-note" id="backtestNote">ct/kWh · 95% intervals</span>
     </div>
-    <dl>
-      <div><dt>GBDT</dt><dd id="gbdt">—</dd></div>
-      <div><dt>SARIMA</dt><dd id="sarima">—</dd></div>
-      <div><dt>Naive</dt><dd id="naive">—</dd></div>
-      <div><dt>Folds</dt><dd id="folds">—</dd></div>
-    </dl>
+    <div class="table-wrap">
+      <table class="metrics-table">
+        <thead>
+          <tr>
+            <th scope="col">Model</th>
+            <th scope="col">RMSE</th>
+            <th scope="col">MAE</th>
+            <th scope="col">Pinball</th>
+            <th scope="col">95% coverage</th>
+            <th scope="col">Mean width</th>
+          </tr>
+        </thead>
+        <tbody id="backtestRows"></tbody>
+      </table>
+    </div>
   </section>
 
   <details class="debug" id="debugPanel">
@@ -253,8 +279,13 @@
     <span id="stamp" class="fine">—</span>
     <nav>
       <a href="index.html">Summary</a>
+      <a href="prices.html">Price graph</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="architecture.md">Architecture notes</a>
+      <a href="file-map.html">File map</a>
       <a href="project-map.html">Project map</a>
       <a href="repo-map.html">Repository map</a>
+      <a href="repo-map.main.html">Main branch map</a>
       <a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>
     </nav>
   </footer>
@@ -268,12 +299,9 @@
 (function () {
   "use strict";
 
-  var REPO = "IlliaDol/electricity_forecaster-de";
-  var RAW = "https://raw.githubusercontent.com/" + REPO + "/main/";
   var params = new URLSearchParams(location.search);
-  var README_URL = params.get("readme") || RAW + "README.md";
-  var CHART_URL = params.get("chart") || RAW + "forecast.png";
-  var DATA_URL = params.get("data") || RAW + "forecast.json";
+  var DATA_URL = params.get("data") || "./forecast.json";
+  var CHART_URL = params.get("chart") || "./forecast.png";
   var POLL_MS = 60000;
   var TZ = "Europe/Berlin";
   var DBG_STORAGE_KEY = "electricity_forecaster_de.debug.v1";
@@ -306,56 +334,80 @@
     return "Updated " + formatUpdated(updated) + " · checked " + stampNow();
   }
 
-  function parseReadme(text) {
-    var rec = text.match(/(\d{4}-\d{2}-\d{2}): cheapest (\d+)-hour window (\d{2}:\d{2})\s*[–-]\s*(\d{2}:\d{2}), average (-?[\d.]+) ct\/kWh \(([^)]+)\)/);
-    if (!rec) return null;
-    var updated = text.match(/\*\*Updated:\*\*\s*([^\n]+)/);
-    var forecastDay = text.match(/## Forecast day:\s*(\d{4}-\d{2}-\d{2})/);
-    var backtest = text.match(/Backtest over (\d+) folds \((\d+) evaluated hours\)/);
-    var scores = {};
-    var match;
-    var re = /\|\s*(naive|SARIMA|GBDT)\s*\|\s*([\d.]+)\s*\|/g;
-    while ((match = re.exec(text))) scores[match[1]] = match[2];
-    return {
-      day: rec[1],
-      hours: rec[2],
-      start: rec[3],
-      end: rec[4],
-      avg: rec[5],
-      source: rec[6].trim(),
-      updated: updated ? updated[1].trim() : null,
-      forecastDay: forecastDay ? forecastDay[1] : null,
-      folds: backtest ? backtest[1] : null,
-      evalHours: backtest ? backtest[2] : null,
-      naive: scores.naive || null,
-      sarima: scores.SARIMA || null,
-      gbdt: scores.GBDT || null
-    };
-  }
-
   function hash(text) {
     var h = 0;
     for (var i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
     return h.toString(16);
   }
 
-  function isPublished(source) {
-    return /published/i.test(source);
+  function metricText(value, isPercent) {
+    if (value === null || value === undefined) return "—";
+    var number = Number(value);
+    if (!isFinite(number)) return "—";
+    return isPercent ? (number * 100).toFixed(1) + "%" : number.toFixed(2);
   }
 
-  function render(data, hashValue) {
-    var published = isPublished(data.source);
-    $("day").textContent = data.day;
-    $("window").textContent = data.start + "–" + data.end;
-    $("avg").textContent = data.avg;
-    $("sourceBadge").textContent = published ? "Published prices" : "Forecast";
+  function renderDegraded(data) {
+    var banner = $("degradedBanner");
+    var list = $("degradedWarnings");
+    list.innerHTML = "";
+    var warnings = Array.isArray(data.warnings) ? data.warnings : [];
+    warnings.forEach(function (warning) {
+      var item = document.createElement("li");
+      item.textContent = String(warning);
+      list.appendChild(item);
+    });
+    if (!warnings.length) {
+      var fallback = document.createElement("li");
+      fallback.textContent = "Degraded fallback path active for this run.";
+      list.appendChild(fallback);
+    }
+    banner.hidden = data.degraded !== true;
+  }
+
+  function renderBacktest(data) {
+    var backtest = data.backtest || {};
+    var rows = $("backtestRows");
+    rows.innerHTML = "";
+    (backtest.scores || []).forEach(function (score) {
+      var row = document.createElement("tr");
+      [
+        score.model,
+        metricText(score.rmse_ct_kwh, false),
+        metricText(score.mae_ct_kwh, false),
+        metricText(score.pinball_loss_ct_kwh, false),
+        metricText(score.coverage_95, true),
+        metricText(score.mean_width_ct_kwh, false)
+      ].forEach(function (value, index) {
+        var cell = document.createElement(index === 0 ? "th" : "td");
+        if (index === 0) cell.scope = "row";
+        cell.textContent = value === null || value === undefined ? "—" : String(value);
+        row.appendChild(cell);
+      });
+      rows.appendChild(row);
+    });
+    $("backtestNote").textContent = (backtest.folds || "—") + " folds · " +
+      (backtest.hours || "—") + " h · ct/kWh · 95% intervals";
+  }
+
+  function renderSummary(data, hashValue) {
+    var rec = data.recommendation;
+    var published = rec.source === "day-ahead";
+    $("day").textContent = rec.day;
+    $("window").textContent = fmtTime.format(new Date(rec.start * 1000)) + "–" +
+      fmtTime.format(new Date(rec.end * 1000));
+    $("avg").textContent = Number(rec.avg_ct_kwh).toFixed(2);
+    $("sourceBadge").textContent = published ? "Published prices" : "Model forecast";
     $("sourceBadge").dataset.kind = published ? "published" : "forecast";
     $("sourceLine").hidden = true;
-    $("gbdt").textContent = data.gbdt || "—";
-    $("sarima").textContent = data.sarima || "—";
-    $("naive").textContent = data.naive || "—";
-    $("folds").textContent = data.folds ? data.folds + " · " + data.evalHours + " h" : "—";
-    $("stamp").textContent = stampText(data.updated);
+    $("provenance").textContent = "Model: " + data.model_used + " · Prices: " +
+      data.price_source + " · Features: " + data.features_source;
+    $("chartTitle").textContent = data.model_used + " forecast";
+    chart.alt = data.model_used + " day-ahead price forecast with 95% band and the recommended " +
+      rec.hours + "-hour window";
+    renderDegraded(data);
+    renderBacktest(data);
+    $("stamp").textContent = stampText(data.updated_at);
     chart.src = CHART_URL + (CHART_URL.indexOf("?") >= 0 ? "&" : "?") + "v=" + hashValue;
     if (zoom.open) zoomImg.src = chart.src;
   }
@@ -662,14 +714,14 @@
     var customHalf = groundHalf * prefs.bandScale;
 
     $("dbgGroundRec").textContent = fmtTime.format(new Date(rec.start * 1000)) + "\u2013" + fmtTime.format(new Date(rec.end * 1000)) + " \u00b7 " + Number(rec.avg_ct_kwh).toFixed(2) + " ct/kWh";
-    $("dbgGroundDetail").textContent = groundHours + " h \u00b7 " + (rec.source === "day-ahead" ? "published prices" : "model forecast") + " \u00b7 " + rec.day;
+    $("dbgGroundDetail").textContent = groundHours + " h \u00b7 " + (rec.source === "day-ahead" ? "published prices" : data.model_used + " forecast") + " \u00b7 " + rec.day;
     $("dbgGroundFc").textContent = "Forecast-day mean " + groundMean.toFixed(2) + " \u00b7 avg 95% band \u00b1" + groundHalf.toFixed(2) + " ct/kWh";
     if (customWindow) {
       $("dbgCustomRec").textContent = fmtTime.format(new Date(customWindow.start * 1000)) + "\u2013" + fmtTime.format(new Date(customWindow.end * 1000)) + " \u00b7 " + customWindow.avg.toFixed(2) + " ct/kWh";
-      $("dbgCustomDetail").textContent = prefs.hours + " h \u00b7 " + (effSource === "published" ? "published prices" : "model forecast") + sourceSuffix + (prefs.avoid ? " \u00b7 avoiding " + hourLabel(prefs.avoidStart) + "\u2013" + hourLabel(prefs.avoidEnd) : "") + " \u00b7 " + rec.day;
+      $("dbgCustomDetail").textContent = prefs.hours + " h \u00b7 " + (effSource === "published" ? "published prices" : data.model_used + " forecast") + sourceSuffix + (prefs.avoid ? " \u00b7 avoiding " + hourLabel(prefs.avoidStart) + "\u2013" + hourLabel(prefs.avoidEnd) : "") + " \u00b7 " + rec.day;
     } else {
       $("dbgCustomRec").textContent = "No " + prefs.hours + " h window fits";
-      $("dbgCustomDetail").textContent = prefs.hours + " h \u00b7 " + (effSource === "published" ? "published prices" : "model forecast") + " \u00b7 avoiding " + hourLabel(prefs.avoidStart) + "\u2013" + hourLabel(prefs.avoidEnd) + " leaves no contiguous " + prefs.hours + " h window";
+      $("dbgCustomDetail").textContent = prefs.hours + " h \u00b7 " + (effSource === "published" ? "published prices" : data.model_used + " forecast") + " \u00b7 avoiding " + hourLabel(prefs.avoidStart) + "\u2013" + hourLabel(prefs.avoidEnd) + " leaves no contiguous " + prefs.hours + " h window";
     }
     $("dbgCustomFc").textContent = "Forecast-day mean " + customMean.toFixed(2) + " \u00b7 avg 95% band \u00b1" + customHalf.toFixed(2) + " ct/kWh";
 
@@ -734,49 +786,34 @@
     });
   }
 
+  function isValidForecast(data) {
+    return !!(data && data.recommendation && data.forecast && data.history &&
+      data.model_used && data.price_source && data.features_source &&
+      typeof data.degraded === "boolean" && Array.isArray(data.warnings));
+  }
+
   function refresh() {
-    var sep = function (url) {
-      return url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
-    };
-    var readmeReq = fetchText(sep(README_URL));
-    var dataReq = fetchText(sep(DATA_URL)).then(function (text) { return text; }, function () { return null; });
-    return Promise.all([readmeReq, dataReq])
-      .then(function (results) {
-        var text = results[0], dataText = results[1];
-        var data = parseReadme(text);
-        if (!data) throw new Error("README format not recognised");
+    var url = DATA_URL + (DATA_URL.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
+    return fetchText(url)
+      .then(function (text) {
         var h = hash(text);
         if (h !== lastHash) {
+          var data = JSON.parse(text);
+          if (!isValidForecast(data)) throw new Error("unexpected forecast.json schema");
           lastHash = h;
-          render(data, h);
-        } else {
-          $("stamp").textContent = stampText(data.updated);
-        }
-        if (dataText !== null) {
-          var dh = hash(dataText);
-          if (dh !== lastDataHash) {
-            lastDataHash = dh;
-            try {
-              DBG = { data: JSON.parse(dataText), groundWin: null };
-            } catch (err) {
-              DBG = { data: null, groundWin: null };
-              console.warn("forecast.json parse failed:", err);
-            }
-            if (DBG.data) {
-              initDbgControls();
-              applyDbgPrefs();
-            }
-            renderDebug();
-          }
-        } else if (!DBG) {
-          DBG = { data: null, groundWin: null };
+          DBG = { data: data, groundWin: null };
+          renderSummary(data, h);
+          initDbgControls();
+          applyDbgPrefs();
           renderDebug();
+        } else if (DBG && DBG.data) {
+          $("stamp").textContent = stampText(DBG.data.updated_at);
         }
       })
       .catch(function (err) {
         if (!lastHash) {
           var line = $("sourceLine");
-          line.textContent = "Could not load the latest data. Retrying.";
+          line.textContent = "Could not load forecast.json. Retrying.";
           line.hidden = false;
         }
         console.warn("refresh failed:", err);

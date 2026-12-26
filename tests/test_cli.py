@@ -75,21 +75,9 @@ def fake_backtest(prices, *, folds, spec=None, exog=None, confidence=0.95, timez
     )
 
 
-def make_template(tmp_path):
-    template = tmp_path / "README.template.md"
-    template.write_text(
-        "Updated: {{updated_at}}\n\n{{recommendation}}\n\n"
-        "Forecast day: {{forecast_day}}\n\n{{backtest_table}}\n",
-        encoding="utf-8",
-    )
-    return template
-
-
 def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     monkeypatch, tmp_path, capsys
 ):
-    template = make_template(tmp_path)
-    readme = tmp_path / "README.md"
     chart = tmp_path / "forecast.png"
     price_data = tmp_path / "forecast.json"
     prices = make_prices()
@@ -181,18 +169,12 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     monkeypatch.setattr(cli, "gbdt_backtest_report", gbdt_report_spy)
     monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
     monkeypatch.setattr(cli, "backtest", backtest_spy)
-    monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
 
     assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
     assert chart.exists()
     assert chart.stat().st_size > 0
-    text = readme.read_text(encoding="utf-8")
-    assert "{{" not in text
-    assert "Forecast day: 2026-12-21" in text
-    assert "cheapest 3-hour window" in text
-    assert "| SARIMA | 1.20 |" in text
-    assert "| GBDT | 1.10 |" in text
+    assert not (tmp_path / "README.md").exists()
     assert price_data.exists()
     data = json.loads(price_data.read_text(encoding="utf-8"))
     assert data["forecast_day"] == "2026-12-21"
@@ -277,8 +259,6 @@ class MorningDateTime(datetime):
 
 
 def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch, tmp_path, capsys):
-    template = make_template(tmp_path)
-    readme = tmp_path / "README.md"
     chart = tmp_path / "forecast.png"
     price_data = tmp_path / "forecast.json"
     prices = make_prices(days=19)  # Dec 2 .. Dec 20; tomorrow is not published yet
@@ -318,12 +298,11 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch
     monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: features)
     monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
     monkeypatch.setattr(cli, "backtest", backtest_spy)
-    monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
 
     assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
     assert chart.exists()
-    assert "Forecast day: 2026-12-21" in readme.read_text(encoding="utf-8")
+    assert not (tmp_path / "README.md").exists()
     data = json.loads(price_data.read_text(encoding="utf-8"))
     assert data["recommendation"]["source"] == "forecast"
     assert data["model_used"] == "SARIMAX"
@@ -348,8 +327,6 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch
 
 
 def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, capsys):
-    template = make_template(tmp_path)
-    readme = tmp_path / "README.md"
     chart = tmp_path / "forecast.png"
     prices = make_prices()
     cutoff = pd.Timestamp("2026-12-20 23:00", tz="Europe/Berlin")
@@ -383,12 +360,10 @@ def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, 
     monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: partial_features)
     monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
     monkeypatch.setattr(cli, "backtest", backtest_spy)
-    monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
 
     assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
     assert chart.exists()
-    assert "Forecast day: 2026-12-21" in readme.read_text(encoding="utf-8")
     assert len(seen["calls"]) == 2
     assert seen["calls"][0]["exog"] is None
     assert seen["calls"][0]["future_exog"] is None
@@ -402,7 +377,6 @@ def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, 
 
 
 def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, capsys):
-    template = make_template(tmp_path)
     prices = make_prices()
 
     def failing_primary_prices(settings, *, now=None):
@@ -421,7 +395,6 @@ def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, cap
     monkeypatch.setattr(cli, "fetch_renewables_smard", failing_smard_features)
     monkeypatch.setattr(cli, "sarimax_forecast", fake_sarimax_forecast)
     monkeypatch.setattr(cli, "backtest", fake_backtest)
-    monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
 
     assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
@@ -483,7 +456,6 @@ def test_load_features_tolerates_historical_gaps_when_future_is_covered(monkeypa
 
 
 def test_cli_partial_historical_gaps_keep_gbdt_and_record_provenance(monkeypatch, tmp_path):
-    template = make_template(tmp_path)
     prices = make_prices()
     features = make_features(prices.index)
     partial = features.copy()
@@ -531,7 +503,6 @@ def test_cli_partial_historical_gaps_keep_gbdt_and_record_provenance(monkeypatch
     monkeypatch.setattr(cli, "gbdt_forecast", gbdt_spy)
     monkeypatch.setattr(cli, "sarimax_forecast", fake_sarimax_forecast)
     monkeypatch.setattr(cli, "backtest", fake_backtest)
-    monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
 
     assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
@@ -545,7 +516,6 @@ def test_cli_partial_historical_gaps_keep_gbdt_and_record_provenance(monkeypatch
 
 
 def test_cli_gbdt_failure_falls_back_to_sarimax_with_warning(monkeypatch, tmp_path, capsys):
-    template = make_template(tmp_path)
     prices = make_prices()
     features = make_features(prices.index)
 
@@ -574,7 +544,6 @@ def test_cli_gbdt_failure_falls_back_to_sarimax_with_warning(monkeypatch, tmp_pa
     monkeypatch.setattr(cli, "gbdt_forecast", failing_gbdt)
     monkeypatch.setattr(cli, "sarimax_forecast", fake_sarimax_forecast)
     monkeypatch.setattr(cli, "backtest", fake_backtest)
-    monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
 
     assert cli.main(["--output-dir", str(tmp_path)]) == 0
 

@@ -274,7 +274,7 @@
   <header class="hero">
     <div class="eyebrow">Repository map · what connects to what</div>
     <h1>DE-LU electricity price forecaster</h1>
-    <p class="lede">Each hourly run is a pipeline of small files with one owner per step. The chart below traces the runtime flow; the panels and folder cards expand every import, test link, read/write edge and automation hook. This overview is maintained by hand in <code>docs/file-map.html</code>; the graph, file index, health and notes panels are regenerated into <code>docs/repo-map*.html</code> and combined with this runtime flow and the architecture overview in <code>docs/project-map.html</code> on every map run.</p>
+    <p class="lede">Each scheduled run is a pipeline of small files with one owner per step. The chart below traces the runtime flow; the panels and folder cards expand every import, test link, read/write edge and automation hook. This overview is maintained by hand in <code>docs/file-map.html</code>; the graph, file index, health and notes panels are built into <code>_site/repo-map*.html</code> and combined with this runtime flow and the architecture overview in <code>_site/project-map.html</code> at deploy time.</p>
     <div class="legend" aria-label="Legend">
       <span><i class="dot input"></i>input / config</span>
       <span><i class="dot shell"></i>entry / shell</span>
@@ -289,7 +289,7 @@
     <h2>1 · Runtime flow — how one run moves through the repo</h2>
     <p class="note">Solid arrows are the main values passed during a run. Dashed arrows are settings/template inputs. <code>cli.py</code> orchestrates every step in order; the file cards below list all imports and files.</p>
     <div class="svg-wrap">
-      <svg viewBox="0 0 760 600" role="img" aria-label="Runtime flow from the hourly GitHub Actions workflow and forecast.py through cli, prices, model, gbdt, recommend, chart, report, and outputs.">
+      <svg viewBox="0 0 760 600" role="img" aria-label="Runtime flow from the scheduled GitHub Actions forecast workflow and forecast.py through cli, prices, model, gbdt, recommend, chart, report, and outputs.">
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse" class="marker-muted"><path d="M0,0 L10,5 L0,10 z"/></marker>
           <marker id="arrow-data" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse" class="marker-data"><path d="M0,0 L10,5 L0,10 z"/></marker>
@@ -297,18 +297,18 @@
           <marker id="arrow-output" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse" class="marker-output"><path d="M0,0 L10,5 L0,10 z"/></marker>
         </defs>
 
-        <!-- top row: trigger -> entry -> shell + template -->
-        <g class="node shell"><rect x="10" y="8" width="200" height="56" rx="10"/><text x="20" y="29" class="title">daily_forecast.yml</text><text x="20" y="43" class="sub">GitHub Actions · hourly</text><text x="20" y="56" class="sub">cron 0 * * * * UTC · commit</text></g>
+        <!-- top row: trigger -> entry -> shell + config -->
+        <g class="node shell"><rect x="10" y="8" width="200" height="56" rx="10"/><text x="20" y="29" class="title">forecast.yml</text><text x="20" y="43" class="sub">GitHub Actions · scheduled</text><text x="20" y="56" class="sub">cron 0 5,12,13,17 * * * UTC · Pages</text></g>
         <g class="node shell"><rect x="230" y="8" width="160" height="56" rx="10"/><text x="240" y="29" class="title">forecast.py</text><text x="240" y="43" class="sub">entry point</text><text x="240" y="56" class="sub">calls cli.main()</text></g>
-        <g class="node shell"><rect x="410" y="8" width="160" height="56" rx="10"/><text x="420" y="29" class="title">cli.py</text><text x="420" y="43" class="sub">clock once · wires all</text><text x="420" y="56" class="sub">reads template · writes</text></g>
-        <g class="node input"><rect x="590" y="8" width="160" height="56" rx="10"/><text x="600" y="29" class="title">README.template.md</text><text x="600" y="43" class="sub">prose + 4 placeholders</text><text x="600" y="56" class="sub">read by cli.py</text></g>
+        <g class="node shell"><rect x="410" y="8" width="160" height="56" rx="10"/><text x="420" y="29" class="title">cli.py</text><text x="420" y="43" class="sub">argparse flags · clock once</text><text x="420" y="56" class="sub">wires modules · writes outputs</text></g>
+        <g class="node input"><rect x="590" y="8" width="160" height="56" rx="10"/><text x="600" y="29" class="title">pyproject.toml</text><text x="600" y="43" class="sub">deps + ruff/mypy/pytest</text><text x="600" y="56" class="sub">locked by uv.lock</text></g>
         <path class="edge" d="M210,36 L230,36"/>
         <path class="edge" d="M390,36 L410,36"/>
         <path class="edge config" d="M590,36 L570,36"/>
 
         <!-- row 2: inputs and prices -->
         <g class="node input"><rect x="10" y="96" width="210" height="64" rx="10"/><text x="20" y="118" class="title">Energy-Charts API</text><text x="20" y="132" class="sub">public HTTP API · no key</text><text x="20" y="145" class="sub">/price + /public_power_forecast</text></g>
-        <g class="node core"><rect x="260" y="94" width="220" height="68" rx="10"/><text x="270" y="116" class="title">prices.py</text><text x="270" y="130" class="sub">fetch · retry · gaps ≤3h · ct/kWh, GW</text><text x="270" y="144" class="sub">Berlin hour axis · complete days</text></g>
+        <g class="node core"><rect x="260" y="94" width="220" height="68" rx="10"/><text x="270" y="116" class="title">prices.py</text><text x="270" y="130" class="sub">fetch · cache · retry · gaps ≤3h</text><text x="270" y="144" class="sub">timezone hour axis · complete days</text></g>
         <g class="node input"><rect x="540" y="96" width="210" height="64" rx="10"/><text x="550" y="118" class="title">config.py</text><text x="550" y="132" class="sub">Settings (frozen dataclass)</text><text x="550" y="145" class="sub">DEFAULT_SETTINGS · no logic</text></g>
         <path class="edge data" d="M220,128 L260,128"/>
         <text x="240" y="120" class="edge-label" text-anchor="middle">JSON</text>
@@ -333,7 +333,7 @@
 
         <!-- chart and report -->
         <g class="node presentation"><rect x="80" y="414" width="260" height="68" rx="10"/><text x="90" y="436" class="title">chart.py</text><text x="90" y="451" class="sub">last 48h · forecast band · outcome</text><text x="90" y="465" class="sub">shaded recommended window · no saving</text></g>
-        <g class="node presentation"><rect x="420" y="414" width="260" height="68" rx="10"/><text x="430" y="436" class="title">report.py</text><text x="430" y="451" class="sub">recommendation line · RMSE table</text><text x="430" y="465" class="sub">fills README + forecast.json</text></g>
+        <g class="node presentation"><rect x="420" y="414" width="260" height="68" rx="10"/><text x="430" y="436" class="title">report.py</text><text x="430" y="451" class="sub">recommendation line · metrics table</text><text x="430" y="465" class="sub">builds forecast.json schema</text></g>
         <path class="edge data" d="M360,368 L360,390 L210,390 L210,414"/>
         <text x="285" y="384" class="edge-label" text-anchor="middle">Recommendation</text>
         <path class="edge data" d="M440,368 L440,390 L550,390 L550,414"/>
@@ -343,17 +343,17 @@
         <text x="560" y="224" class="edge-label">BacktestResult</text>
 
         <!-- generated outputs -->
-        <g class="node output"><rect x="40" y="516" width="220" height="48" rx="10"/><text x="50" y="538" class="title">forecast.png</text><text x="50" y="553" class="sub">generated figure · saved by cli</text></g>
-        <g class="node output"><rect x="280" y="516" width="190" height="48" rx="10"/><text x="290" y="538" class="title">README.md</text><text x="290" y="553" class="sub">filled template · saved by cli</text></g>
-        <g class="node output"><rect x="490" y="516" width="230" height="48" rx="10"/><text x="500" y="538" class="title">forecast.json</text><text x="500" y="553" class="sub">history · forecast · outlook · backtest</text></g>
+        <g class="node output"><rect x="40" y="516" width="220" height="48" rx="10"/><text x="50" y="538" class="title">forecast.png</text><text x="50" y="553" class="sub">generated figure · saved to --output-dir</text></g>
+        <g class="node output"><rect x="280" y="516" width="190" height="48" rx="10"/><text x="290" y="538" class="title">forecast.json</text><text x="290" y="553" class="sub">metrics · provenance · history</text></g>
+        <g class="node output"><rect x="490" y="516" width="230" height="48" rx="10"/><text x="500" y="538" class="title">_site/</text><text x="500" y="553" class="sub">Pages artifact · never committed</text></g>
         <path class="edge output" d="M210,482 L210,516"/>
         <text x="220" y="503" class="edge-label">saved by cli</text>
         <path class="edge output" d="M500,482 L500,500 L375,500 L375,516"/>
         <path class="edge output" d="M605,482 L605,516"/>
-        <text x="615" y="503" class="edge-label">saved by cli</text>
+        <text x="615" y="503" class="edge-label">assembled + deployed</text>
       </svg>
     </div>
-    <p class="note">Forecast workflow: push to pipeline inputs, hourly <code>0 * * * *</code> UTC + manual dispatch, serialized, commits changed <code>README.md</code> / <code>forecast.png</code> / <code>forecast.json</code> after <code>git pull --rebase</code>. Repository map workflow: push, <code>workflow_run</code> after successful Hourly price forecast runs, and manual dispatch; regenerates and commits changed maps, then deploys <code>docs/</code> on <code>main</code> whenever <code>ENABLE_PAGES</code> is set (even if maps did not change). This Runtime flow diagram is maintained by hand in <code>docs/file-map.html</code>; the graph, file index, health and notes panels are generated from the repo on each map run, and this runtime flow is folded into <code>docs/project-map.html</code>.</p>
+    <p class="note">Forecast workflow (<code>.github/workflows/forecast.yml</code>): push to <code>main</code>, auction-aware cron <code>0 5,12,13,17 * * *</code> UTC + manual dispatch, serialized, caches <code>.cache/api</code>, runs <code>forecast.py --output-dir _forecast --cache-dir .cache/api</code>, assembles <code>_site/</code> from <code>docs/</code> plus generated outputs and fresh maps, validates the required routes and provenance schema, and deploys GitHub Pages with no git commits. CI workflow (<code>.github/workflows/ci.yml</code>): PRs and pushes to main run Ruff, format check, mypy and pytest. This Runtime flow diagram is maintained by hand in <code>docs/file-map.html</code>; the graph, file index, health and notes panels are generated from the repo at deploy time, and this runtime flow is folded into <code>_site/project-map.html</code>.</p>
   </section>
 
   <section class="card runtime-flow">
@@ -377,21 +377,19 @@
         <div class="row"><code>test_model.py</code><span class="arrow">→</span><code>prices</code>, <code>model</code></div>
          <div class="row"><code>test_gbdt.py</code><span class="arrow">→</span><code>gbdt</code>, <code>model</code>, <code>prices</code></div>
         <div class="row"><code>test_recommend.py</code><span class="arrow">→</span><code>prices</code>, <code>model</code>, <code>recommend</code></div>
-        <div class="row"><code>test_report.py</code><span class="arrow">→</span><code>report</code>, <code>model</code>, <code>recommend</code>, <code>README.template.md</code></div>
+        <div class="row"><code>test_report.py</code><span class="arrow">→</span><code>report</code>, <code>model</code>, <code>recommend</code></div>
         <div class="row"><code>test_chart.py</code><span class="arrow">→</span><code>chart</code>, <code>model</code>, <code>recommend</code></div>
-        <div class="row"><code>test_cli.py</code><span class="arrow">→</span><code>cli</code>, <code>model</code>, <code>prices</code>, <code>forecast.py</code></div>
-        <div class="row"><code>test_workflow.py</code><span class="arrow">→</span><code>.github/workflows/daily_forecast.yml</code></div>
-        <div class="row"><code>test_repo_map_workflow.py</code><span class="arrow">→</span><code>repo-map.yml</code>, <code>tools/repo-map/</code>, <code>docs/index.html</code></div>
+        <div class="row"><code>test_cli.py</code><span class="arrow">→</span><code>cli</code>, <code>gbdt</code>, <code>model</code>, <code>prices</code>, <code>forecast.py</code></div>
+        <div class="row"><code>test_workflow.py</code><span class="arrow">→</span><code>.github/workflows/ci.yml</code>, <code>forecast.yml</code></div>
+        <div class="row"><code>test_repo_map_workflow.py</code><span class="arrow">→</span><code>tools/repo-map/</code>, <code>docs/index.html</code>, <code>docs/prices.html</code></div>
       </div>
       <div class="panel">
         <h3>Workflow → repo</h3>
-        <div class="row"><code>daily_forecast.yml</code><span class="arrow">→</span>hourly cron <code>0 * * * *</code> UTC + manual dispatch (serialized)</div>
-        <div class="row"><span class="arrow">→</span>installs <code>requirements.txt</code>, runs <code>pytest</code></div>
-        <div class="row"><span class="arrow">→</span>runs <code>forecast.py</code> (all core modules)</div>
-        <div class="row"><span class="arrow">→</span>commits changed <code>README.md</code> + <code>forecast.png</code> + <code>forecast.json</code> (<code>pull --rebase</code> → push)</div>
-        <div class="row"><code>repo-map.yml</code><span class="arrow">→</span>push / <code>workflow_run</code> after Hourly price forecast / dispatch</div>
-        <div class="row"><span class="arrow">→</span>regenerates <code>docs/repo-map*.html</code> + <code>docs/project-map.html</code>; commits changed maps</div>
-        <div class="row"><span class="arrow">→</span>deploys <code>docs/</code> on <code>main</code> whenever <code>ENABLE_PAGES</code> is set (even if maps did not change)</div>
+        <div class="row"><code>ci.yml</code><span class="arrow">→</span>PR / main push; <code>uv sync --frozen</code>, Ruff, mypy, pytest (<code>contents: read</code>)</div>
+        <div class="row"><code>forecast.yml</code><span class="arrow">→</span>cron <code>0 5,12,13,17 * * *</code> UTC + main push + dispatch (serialized)</div>
+        <div class="row"><span class="arrow">→</span>restores <code>.cache/api</code>, runs <code>uv sync --frozen --no-dev</code>, <code>forecast.py --output-dir _forecast --cache-dir .cache/api</code></div>
+        <div class="row"><span class="arrow">→</span>copies docs + forecast outputs into <code>_site/</code>; builds <code>repo-map.html</code>, <code>repo-map.main.html</code>, <code>project-map.html</code></div>
+        <div class="row"><span class="arrow">→</span>sanity-checks routes and <code>forecast.json</code> schema; deploys Pages artifact (no <code>contents: write</code>, zero commits)</div>
       </div>
     </div>
   </section>
@@ -409,44 +407,44 @@
           <div class="chips"><span class="chip conn">imports → cli.main</span><span class="chip">called by workflow</span></div>
         </div>
         <div class="file">
-          <div class="file-name">README.template.md</div>
-          <p>Human-editable prose with four placeholders: <code>{{updated_at}}</code>, <code>{{recommendation}}</code>, <code>{{backtest_table}}</code>, <code>{{forecast_day}}</code>.</p>
-          <div class="chips"><span class="chip conn">read by → cli.py</span><span class="chip conn out">filled by → report.py</span></div>
+          <div class="file-name">README.md</div>
+          <p>Static hand-maintained documentation: badges, live dashboard link, embedded live chart, methodology, quickstart, project layout and data attribution. Never overwritten by runs.</p>
+          <div class="chips"><span class="chip conn">links to → docs pages + Pages site</span></div>
         </div>
         <div class="file">
-          <div class="file-name">README.md</div>
-          <p>Generated page: template + today’s recommendation + backtest table. Never hand-edit.</p>
-          <div class="chips"><span class="chip conn out">written by → cli.py + report.py</span><span class="chip">committed by workflow</span></div>
+          <div class="file-name">LICENSE</div>
+          <p>MIT license (© 2026 IlliaDol).</p>
+          <div class="chips"><span class="chip">repo metadata</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">pyproject.toml</div>
+          <p>Python &gt;=3.12 dependencies and Ruff, mypy and pytest configuration; single source of truth with <code>uv.lock</code>.</p>
+          <div class="chips"><span class="chip conn">read by → uv / CI</span></div>
+        </div>
+        <div class="file">
+          <div class="file-name">uv.lock</div>
+          <p>Locked dependency resolution for reproducible installs.</p>
+          <div class="chips"><span class="chip">used by → uv sync</span></div>
         </div>
         <div class="file">
           <div class="file-name">forecast.png</div>
-          <p>Generated chart: 48h observed prices, forecast + band, published outcome when known, shaded window.</p>
-          <div class="chips"><span class="chip conn out">figure → chart.py</span><span class="chip conn out">saved by → cli.py</span></div>
+          <p>Generated (ignored) chart: 48h observed prices, forecast + band, published outcome when known, shaded window. Built by CI into <code>_site/</code>.</p>
+          <div class="chips"><span class="chip conn out">figure → chart.py</span><span class="chip conn out">saved to → --output-dir</span></div>
         </div>
         <div class="file">
           <div class="file-name">forecast.json</div>
-          <p>Generated machine-readable snapshot: history, forecast band, speculative outlook, recommendation and backtest.</p>
-          <div class="chips"><span class="chip conn out">snapshot → report.py</span><span class="chip conn out">written by → cli.py</span><span class="chip">committed by workflow</span></div>
-        </div>
-        <div class="file">
-          <div class="file-name">requirements.txt</div>
-          <p>Dependencies: requests, pandas, numpy, statsmodels, scikit-learn, matplotlib, pytest.</p>
-          <div class="chips"><span class="chip">installed by → workflow / dev</span></div>
+          <p>Generated (ignored) machine-readable snapshot: provenance, warnings, history, forecast, outlook, recommendation and expanded backtest metrics. Built by CI into <code>_site/</code>.</p>
+          <div class="chips"><span class="chip conn out">snapshot → report.py</span><span class="chip conn out">written to → --output-dir</span></div>
         </div>
         <div class="file">
           <div class="file-name">.gitignore</div>
-          <p>Keeps caches, virtualenvs, <code>.env</code> and pytest cache out of Git. No runtime connection.</p>
+          <p>Ignores generated outputs (<code>forecast.json</code>, <code>forecast.png</code>, <code>docs/repo-map*.html</code>, <code>docs/project-map.html</code>), <code>_site/</code>, <code>_forecast/</code>, <code>.cache/</code>, caches and virtualenvs.</p>
           <div class="chips"><span class="chip">tooling only</span></div>
         </div>
         <div class="file">
-          <div class="file-name">GATES.md</div>
-          <p>Completion-gate ledger for the v1.1 follow-up. Not part of the runtime.</p>
-          <div class="chips"><span class="chip">tooling only</span><span class="chip">checked by → gate-check.mjs</span></div>
-        </div>
-        <div class="file">
-          <div class="file-name">GATES-repo-map.md</div>
-          <p>Completion-gate ledger for map views, page cleanup/footers, round-2 model, hourly workflow, graph typography/layout/drawing/search and workflow_run map deploys; all gates met. Not part of the runtime.</p>
-          <div class="chips"><span class="chip">tooling only</span><span class="chip">checked by → gate-check.mjs</span></div>
+          <div class="file-name">scripts/benchmark.py</div>
+          <p>Reproducible rolling benchmark for naive, SARIMAX, raw GBDT, asymmetric CQR and symmetric CQR over cached/live data or a CSV/JSON snapshot; writes Markdown + JSON summaries.</p>
+          <div class="chips"><span class="chip conn">imports → config, prices, model, gbdt</span></div>
         </div>
       </div>
 
@@ -489,13 +487,13 @@
         </div>
         <div class="file">
           <div class="file-name">report.py</div>
-          <p>Formats recommendation line and RMSE table; fills README placeholders, rejects leftovers, builds the forecast.json snapshot.</p>
+          <p>Formats recommendation line and expanded metrics table; builds the forecast.json snapshot with provenance, warnings and backtest metrics.</p>
           <div class="chips"><span class="chip conn">imports → model, recommend</span><span class="chip">used by → cli.py</span></div>
         </div>
         <div class="file">
           <div class="file-name">cli.py</div>
-          <p>Reads clock once, picks the forecast day (covered when it is tomorrow, else covered + 1), calls modules in order, fetches features with warning fallback, builds the speculative outlook, reads template, writes forecast.png + README.md + forecast.json, prints line, handles expected errors.</p>
-          <div class="chips"><span class="chip conn shell">imports → all 7 core modules</span><span class="chip">called by → forecast.py</span><span class="chip conn out">writes → README.md, forecast.png, forecast.json</span></div>
+          <p>Argparse flags into Settings; reads clock once, picks forecast day, fetches prices/features with fallback warnings and provenance (<code>model_used</code>, <code>price_source</code>, <code>features_source</code>, <code>degraded</code>, <code>warnings</code>), runs GBDT with SARIMAX fallback, builds speculative outlook, writes only forecast.png + forecast.json to --output-dir, prints line, handles expected errors.</p>
+          <div class="chips"><span class="chip conn shell">imports → all core modules</span><span class="chip">called by → forecast.py</span><span class="chip conn out">writes → forecast.png, forecast.json</span></div>
         </div>
       </div>
 
@@ -508,17 +506,17 @@
         </div>
         <div class="file">
           <div class="file-name">test_prices.py</div>
-          <p>Validation, units, timezone, DST day hours, complete days, request dates, gap repair, retry/backoff, renewables parsing and fetch (with fake session), settings validation.</p>
+          <p>Validation, units, timezone, DST day hours, complete days, request dates, gap repair, retry/backoff, disk cache TTL/immutability/error handling, renewables parsing/fetch, settings validation.</p>
           <div class="chips"><span class="chip conn test">tests → prices, config</span></div>
         </div>
         <div class="file">
           <div class="file-name">test_model.py</div>
-          <p>Naive mapping, forecast invariants, small-spec SARIMAX, exog alignment and rejection, 60-day window, pooled backtest, no-leakage spy.</p>
+          <p>Naive mapping, forecast invariants, small-spec SARIMAX, exog alignment and rejection, 60-day window, pooled backtest with expanded metrics, no-leakage spy.</p>
           <div class="chips"><span class="chip conn test">tests → model, prices</span></div>
         </div>
         <div class="file">
           <div class="file-name">test_gbdt.py</div>
-          <p>GBDT features incl. prior-day price context, no target-day leakage, conformal band calibration, invariants, backtest report and RMSE pooling.</p>
+          <p>Vectorized GBDT features, no target-day leakage, separate quantile predictions, asymmetric CQR offsets/coverage, skipped incomplete folds, invariants and backtest metrics.</p>
           <div class="chips"><span class="chip conn test">tests → gbdt, model, prices</span></div>
         </div>
         <div class="file">
@@ -528,42 +526,42 @@
         </div>
         <div class="file">
           <div class="file-name">test_report.py</div>
-          <p>Formatting, placeholder filling, leftover-placeholder rejection, real template render.</p>
-          <div class="chips"><span class="chip conn test">tests → report + README.template.md</span></div>
+          <p>Recommendation and expanded metrics markdown formatting plus forecast.json schema/provenance assertions.</p>
+          <div class="chips"><span class="chip conn test">tests → report</span></div>
         </div>
         <div class="file">
           <div class="file-name">test_chart.py</div>
-          <p>Figure has 48h history line, forecast line, band collection, shaded window, title, and the published forecast-day outcome when complete.</p>
+          <p>Figure has 48h history line, forecast line, asymmetric band collection, shaded window, model/degraded labels and the published forecast-day outcome when complete.</p>
           <div class="chips"><span class="chip conn test">tests → chart, model, recommend</span></div>
         </div>
         <div class="file">
           <div class="file-name">test_cli.py</div>
-          <p>Offline end-to-end wiring, post-auction and pre-auction forecast-day branches, feature fallback, output files, expected-error exit code, entry point import.</p>
-          <div class="chips"><span class="chip conn test">tests → cli, model, prices, forecast.py</span></div>
+          <p>Offline end-to-end wiring, CLI flag mapping, post-auction/pre-auction branches, historical-gap tolerance, GBDT failure fallback, provenance/degraded schema, output writes and expected-error exit code.</p>
+          <div class="chips"><span class="chip conn test">tests → cli, gbdt, model, prices, forecast.py</span></div>
         </div>
         <div class="file">
           <div class="file-name">test_workflow.py</div>
-          <p>Pins the hourly UTC cron, serialized commit-and-rebase flow and removal of the old Berlin-hour-18 guard.</p>
-          <div class="chips"><span class="chip conn test">tests → .github/workflows/daily_forecast.yml</span></div>
+          <p>Pins ci.yml and forecast.yml triggers, SHA-pinned actions, permissions, cache, _site route/schema checks, Pages deploy and zero bot commits.</p>
+          <div class="chips"><span class="chip conn test">tests → .github/workflows/ci.yml, forecast.yml</span></div>
         </div>
         <div class="file">
           <div class="file-name">test_repo_map_workflow.py</div>
-          <p>Pins push / workflow_run / dispatch triggers, success gate, branch checkout, vendored tools, changed-maps output, Pages deploy and runtime-flow sync.</p>
-          <div class="chips"><span class="chip conn test">tests → repo-map.yml, tools/repo-map/, docs/</span></div>
+          <p>Pins repo-map duplicate-branch skip, configurable build dirs, vendored tools, live page same-origin data, dynamic provenance/degraded banner, metrics table, footer links and map template contracts.</p>
+          <div class="chips"><span class="chip conn test">tests → tools/repo-map/, docs/</span></div>
         </div>
       </div>
 
       <div class="folder">
         <h3>.github/workflows/</h3>
         <div class="file">
-          <div class="file-name">daily_forecast.yml</div>
-          <p>Hourly cloud caller (“Hourly price forecast”): cron 0 * * * * UTC + manual dispatch → install deps → pytest → forecast.py → commit changed outputs (rebased before push).</p>
-          <div class="chips"><span class="chip">uses → requirements.txt</span><span class="chip">runs → tests/</span><span class="chip">runs → forecast.py</span><span class="chip conn out">commits → README.md, forecast.png, forecast.json</span></div>
+          <div class="file-name">ci.yml</div>
+          <p>PR and main push CI: uv setup, frozen sync, Ruff check/format, mypy forecaster+scripts, pytest with warnings as errors; contents: read; SHA-pinned actions.</p>
+          <div class="chips"><span class="chip">uses → pyproject.toml, uv.lock</span><span class="chip">runs → tests/</span><span class="chip">runs → forecaster, scripts</span></div>
         </div>
         <div class="file">
-          <div class="file-name">repo-map.yml</div>
-          <p>Runs on push, workflow_run after successful Hourly price forecast runs, and manual dispatch: regenerates repo/project maps, commits changed maps (rebased before push), and deploys docs/ on main whenever ENABLE_PAGES is set, even when maps did not change.</p>
-          <div class="chips"><span class="chip">runs → tools/repo-map/*</span><span class="chip conn out">commits → docs/repo-map*.html, docs/project-map.html</span><span class="chip conn out">deploys → docs/</span></div>
+          <div class="file-name">forecast.yml</div>
+          <p>Main push, cron 0 5,12,13,17 * * * UTC and manual dispatch: caches .cache/api, runs forecast.py into _forecast/, assembles _site/ with docs and fresh maps, validates routes + provenance schema and deploys Pages; no contents: write and zero commits.</p>
+          <div class="chips"><span class="chip">uses → pyproject.toml, uv.lock</span><span class="chip">runs → forecast.py, tools/repo-map/*</span><span class="chip conn out">deploys → _site/ artwork (GitHub Pages)</span></div>
         </div>
       </div>
 
@@ -571,13 +569,13 @@
         <h3>tools/repo-map/</h3>
         <div class="file">
           <div class="file-name">repo_map.py</div>
-          <p>Stdlib generator: parses the working tree and branches into file facts, import/test/write/CI edges, health flags and map payloads; writes repo-map.html and per-branch pages.</p>
-          <div class="chips"><span class="chip conn">runs → repo-map.html, repo-map.*.html</span><span class="chip">run by → repo-map.yml</span><span class="chip conn">reads → template.html</span></div>
+          <p>Stdlib generator: parses the working tree and branches into file facts, import/test/write/CI edges, health flags and map payloads; writes repo-map.html and per-branch pages (skipping origin/<name> when local <name> exists); accepts --out in _site/.</p>
+          <div class="chips"><span class="chip conn">runs → _site/repo-map*.html</span><span class="chip">run by → forecast.yml</span><span class="chip conn">reads → template.html</span></div>
         </div>
         <div class="file">
           <div class="file-name">build_project_map.py</div>
-          <p>Stdlib builder: combines repo-map data, the runtime flow from file-map.html, architecture sections and file/health/notes panels into docs/project-map.html.</p>
-          <div class="chips"><span class="chip conn">reads → repo-map.html, file-map.html, architecture.html</span><span class="chip conn out">writes → project-map.html</span></div>
+          <p>Stdlib builder: combines repo-map data, the runtime flow from file-map.html, architecture sections and file/health/notes panels into project-map.html; accepts --docs-dir and --out for _site/ builds.</p>
+          <div class="chips"><span class="chip conn">reads → repo-map.html, file-map.html, architecture.html</span><span class="chip conn out">writes → _site/project-map.html</span></div>
         </div>
         <div class="file">
           <div class="file-name">template.html</div>
@@ -600,38 +598,38 @@
         </div>
         <div class="file">
           <div class="file-name">file-map.html</div>
-          <p>Hand-maintained visual: runtime flow, imports, tests, workflows and all 44 tracked files; its runtime flow is reused in project-map.html.</p>
+          <p>Hand-maintained visual: runtime flow, imports, tests, workflows and tracked source/doc/tool files; its runtime flow is reused in project-map.html.</p>
           <div class="chips"><span class="chip">reference only</span></div>
         </div>
         <div class="file">
           <div class="file-name">index.html</div>
-          <p>Live dashboard: README summary, backtest tiles, forecast chart zoom, shared Berlin-time footer and a collapsible browser-local debug panel fed by forecast.json; refreshes on focus/visibility and every 60 seconds.</p>
-          <div class="chips"><span class="chip conn">reads → raw README.md, forecast.png, forecast.json</span><span class="chip">deployed by → repo-map.yml</span></div>
+          <p>Live dashboard: same-origin forecast.json + forecast.png, dynamic model/source provenance, degraded warning banner, expanded backtest metrics table, chart zoom, shared Berlin-time footer and browser-local debug panel; refreshes on focus/visibility and every 60 seconds.</p>
+          <div class="chips"><span class="chip conn">reads → ./forecast.json, ./forecast.png</span><span class="chip">deployed by → forecast.yml</span></div>
         </div>
         <div class="file">
           <div class="file-name">prices.html</div>
-          <p>Interactive price graph: hourly published history, GBDT forecast with 95% band, cheapest window, 3-day speculative outlook line, lower-confidence per-day table, hover/pan/zoom and shared Berlin-time footer.</p>
-          <div class="chips"><span class="chip conn">reads → raw forecast.json</span><span class="chip">deployed by → repo-map.yml</span></div>
+          <p>Interactive price graph: hourly published history, model forecast with asymmetric 95% band, provenance/degraded banner, expanded backtest metrics table, cheapest window, 3-day speculative outlook line, lower-confidence per-day table, hover/pan/zoom and shared Berlin-time footer.</p>
+          <div class="chips"><span class="chip conn">reads → ./forecast.json</span><span class="chip">deployed by → forecast.yml</span></div>
         </div>
         <div class="file">
           <div class="file-name">project-map.html</div>
-          <p>Generated combined visual: three-column code/file/test graph with test-count badges, faint shortcut imports, dashed read arrows, Manhattan arrows and hover edge details, runtime flow, architecture, folders/files, health flags and notes.</p>
-          <div class="chips"><span class="chip conn out">built by → build_project_map.py</span><span class="chip">deployed by → repo-map.yml</span></div>
+          <p>Generated into _site/ at deploy time: three-column code/file/test graph with test-count badges, faint shortcut imports, dashed read arrows, Manhattan arrows and hover edge details, runtime flow, architecture, folders/files, health flags and notes.</p>
+          <div class="chips"><span class="chip conn out">built by → build_project_map.py</span><span class="chip">deployed by → forecast.yml</span></div>
         </div>
         <div class="file">
           <div class="file-name">repo-map.html</div>
-          <p>Generated multi-branch repository map: three-column graph layout (code in the middle, files on the right, tests shown by default with a toggle), test-count badges, faint shortcut imports, dashed read arrows, Manhattan arrows, hover edge details, click/double-click/search direct-neighbour isolation (highlight persists while panning the background and clears on a repeat or different box click; double-click background to fit), drawing toolbar, Reset and embedded notes.</p>
-          <div class="chips"><span class="chip conn out">generated from → repo-map.notes.json</span><span class="chip">deployed by → repo-map.yml</span></div>
+          <p>Generated into _site/ at deploy time: multi-branch repository map with three-column graph layout, test-count badges, faint shortcut imports, dashed read arrows, Manhattan arrows, hover edge details, click/double-click/search isolation, drawing toolbar, Reset and embedded notes.</p>
+          <div class="chips"><span class="chip conn out">generated from → repo-map.notes.json</span><span class="chip">deployed by → forecast.yml</span></div>
         </div>
         <div class="file">
           <div class="file-name">repo-map.main.html</div>
-          <p>Generated single-branch repository map for branch <code>main</code>.</p>
+          <p>Generated single-branch repository map for branch <code>main</code> (built into _site/).</p>
           <div class="chips"><span class="chip conn out">written by → repo_map.py --branches</span></div>
         </div>
         <div class="file">
           <div class="file-name">repo-map.origin-main.html</div>
-          <p>Generated single-branch repository map for branch <code>origin/main</code>.</p>
-          <div class="chips"><span class="chip conn out">written by → repo_map.py --branches</span></div>
+          <p>Removed from the live site: remote-tracking duplicates are skipped when the local branch exists.</p>
+          <div class="chips"><span class="chip conn out">not emitted by → repo_map.py --branches</span></div>
         </div>
         <div class="file">
           <div class="file-name">repo-map.notes.json</div>
@@ -652,8 +650,13 @@
     <span id="stamp" class="fine" data-updated="2026-12-21T15:46+01:00">-</span>
     <nav>
       <a href="index.html">Summary</a>
+      <a href="prices.html">Price graph</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="architecture.md">Architecture notes</a>
+      <a href="file-map.html">File map</a>
       <a href="project-map.html">Project map</a>
       <a href="repo-map.html">Repository map</a>
+      <a href="repo-map.main.html">Main branch map</a>
       <a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>
     </nav>
   </footer>
@@ -664,9 +667,8 @@
   var stamp = document.getElementById("stamp");
   if (!stamp) return;
   var fallback = stamp.getAttribute("data-updated") || "";
-  var REPO = "IlliaDol/electricity_forecaster-de";
   var params = new URLSearchParams(location.search);
-  var DATA_URL = params.get("data") || "https://raw.githubusercontent.com/" + REPO + "/main/forecast.json";
+  var DATA_URL = params.get("data") || "./forecast.json";
   function clock() { return new Date().toLocaleTimeString("en-GB", { hour12: false }); }
   function format(updated) {
     var local = String(updated || "").slice(0, 16).replace("T", " ");

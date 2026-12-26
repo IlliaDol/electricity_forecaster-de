@@ -390,8 +390,13 @@
     <span id="stamp" class="fine" data-updated="__REPO_MAP_UPDATED_AT__">-</span>
     <nav>
       <a href="index.html">Summary</a>
+      <a href="prices.html">Price graph</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="architecture.md">Architecture notes</a>
+      <a href="file-map.html">File map</a>
       <a href="project-map.html">Project map</a>
       <a href="repo-map.html">Repository map</a>
+      <a href="repo-map.main.html">Main branch map</a>
       <a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>
     </nav>
   </footer>
@@ -2084,9 +2089,7 @@
     if (!stamp) return;
     var fallback = stamp.getAttribute("data-updated") || "";
     var params = new URLSearchParams(location.search);
-    var REPO = "IlliaDol/electricity_forecaster-de";
-    var RAW = "https://raw.githubusercontent.com/" + REPO + "/main/";
-    var DATA_URL = params.get("data") || RAW + "forecast.json";
+    var DATA_URL = params.get("data") || "./forecast.json";
     function clock() { return new Date().toLocaleTimeString("en-GB", { hour12: false }); }
     function format(updated) {
       var local = String(updated || "").slice(0, 16).replace("T", " ");

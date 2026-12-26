@@ -1,230 +1,290 @@
-"""Contract tests for the repository-map workflow and its vendored tools."""
+"""Contract tests for repo-map tooling, generated-output separation and live pages."""
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
-WORKFLOW = ROOT / ".github" / "workflows" / "repo-map.yml"
 TOOLS = ROOT / "tools" / "repo-map"
 
 
-def load_text() -> str:
-    return WORKFLOW.read_text(encoding="utf-8")
+def load_repo_map():
+    spec = importlib.util.spec_from_file_location("repo_map_contract", TOOLS / "repo_map.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def test_workflow_runs_on_pushes_hourly_forecast_completion_and_manual_dispatch():
-    text = load_text()
+def test_list_branches_skips_remote_tracking_duplicate_when_local_exists(monkeypatch):
+    module = load_repo_map()
 
-    assert re.search(r"on:\s*\n\s*push:", text)
-    assert 'branches: ["**"]' in text
-    assert 'workflows: ["Hourly price forecast"]' in text
-    assert "workflow_run:" in text and "types: [completed]" in text
-    assert "workflow_dispatch:" in text
-    ignored = re.findall(r'-\s+"([^"]+\.html)"', text)
-    assert ignored == [
+    def fake_run_git(root, *args):
+        if args == ("rev-parse", "--abbrev-ref", "HEAD"):
+            return "main"
+        if args == ("for-each-ref", "--format=%(refname)", "refs/heads"):
+            return "refs/heads/main\nrefs/heads/feature-x"
+        if args == ("for-each-ref", "--format=%(refname)\t%(symref)", "refs/remotes"):
+            return (
+                "refs/remotes/origin/main\t\n"
+                "refs/remotes/origin/HEAD\trefs/remotes/origin/main\n"
+                "refs/remotes/origin/feature-x\t\n"
+                "refs/remotes/origin/other\t"
+            )
+        return ""
+
+    monkeypatch.setattr(module, "run_git", fake_run_git)
+    branches = module.list_branches(Path("."))
+    assert [branch["name"] for branch in branches] == [
+        "main",
+        "feature-x",
+        "origin/other",
+    ]
+    assert branches[0]["local"] is True and branches[0]["current"] is True
+    assert branches[-1]["local"] is False
+
+
+def test_repo_map_and_project_map_write_directly_into_site_dir(tmp_path):
+    site = tmp_path / "site"
+    site.mkdir()
+    for name in ("file-map.html", "architecture.html", "index.html", "prices.html"):
+        shutil.copy2(ROOT / "docs" / name, site / name)
+
+    built_map = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS / "repo_map.py"),
+            "--root",
+            str(ROOT),
+            "--out",
+            str(site / "repo-map.html"),
+            "--no-notes",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert built_map.returncode == 0, built_map.stderr
+    assert (site / "repo-map.html").exists()
+    assert not (site / "repo-map.origin-main.html").exists()
+    assert not (ROOT / "docs" / "repo-map.html").exists()
+
+    built_project = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS / "build_project_map.py"),
+            "--docs-dir",
+            str(site),
+            "--out",
+            str(site / "project-map.html"),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert built_project.returncode == 0, built_project.stderr
+    assert (site / "project-map.html").exists()
+    project = (site / "project-map.html").read_text(encoding="utf-8")
+    assert "DE-LU day-ahead electricity price forecaster" in project
+    assert '<a href="prices.html">Price graph</a>' in project
+    assert '<a href="project-map.html">Project map</a>' in project
+    assert 'id="stamp"' in project
+    assert "How the code connects" not in project
+
+
+def test_generated_artifacts_are_untracked_and_ignored():
+    tracked = set(
+        subprocess.run(
+            ["git", "ls-files"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+    )
+    for path in (
+        "forecast.json",
+        "forecast.png",
         "docs/repo-map.html",
-        "docs/repo-map.*.html",
+        "docs/repo-map.main.html",
+        "docs/repo-map.origin-main.html",
         "docs/project-map.html",
-    ], ignored
-    assert "permissions:\n  contents: write" in text
-    assert "concurrency:" in text
-    assert "timeout-minutes: 20" in text
+        "README.template.md",
+        "GATES.md",
+        "GATES-repo-map.md",
+        "requirements.txt",
+    ):
+        assert path not in tracked, path
+    ignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+    for pattern in (
+        "forecast.json",
+        "forecast.png",
+        "docs/repo-map*.html",
+        "docs/project-map.html",
+        "_site/",
+        "_forecast/",
+        ".cache/",
+        ".mypy_cache/",
+        ".ruff_cache/",
+    ):
+        assert pattern in ignore, pattern
 
 
-def test_map_job_runs_only_after_successful_forecast_and_checks_out_the_branch():
-    text = load_text()
-
-    assert (
-        "if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'"
-        in text
-    )
-    checkout_ref = "ref: ${{ github.event_name == 'workflow_run' && format('refs/heads/{0}', github.event.workflow_run.head_branch) || github.ref }}"
-    assert checkout_ref in text
-    assert "outputs:\n      changed: ${{ steps.commit.outputs.changed }}" in text
-    assert 'echo "changed=false" >> "$GITHUB_OUTPUT"' in text
-    assert 'echo "changed=true" >> "$GITHUB_OUTPUT"' in text
-
-
-def test_workflow_fetches_all_branches_and_uses_the_vendored_tools():
-    text = load_text()
-
-    assert "fetch-depth: 0" in text
-    assert "git fetch origin '+refs/heads/*:refs/remotes/origin/*'" in text
-    assert "python tools/repo-map/repo_map.py --root . --out docs/repo-map.html --branches" in text
-    assert "python tools/repo-map/build_project_map.py" in text
-    assert 'python-version: "3.12"' in text
-    assert "pip install" not in text  # generator and builder are stdlib only
-
-
-def test_workflow_commits_only_generated_maps_and_pushes_if_changed():
-    text = load_text()
-
-    assert "git add docs/repo-map.html docs/repo-map.*.html docs/project-map.html" in text
-    assert "git diff --cached --quiet" in text
-    assert "github-actions[bot]" in text
-    assert 'git commit -m "chore: update repository maps"' in text
-    assert (
-        "git pull --rebase origin \"${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}\""
-        in text
-    )
-    push_line = "git push origin \"HEAD:${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}\""
-    assert push_line in text
-    assert text.index("git pull --rebase origin") < text.index(push_line)
-
-
-def test_workflow_deploys_the_docs_folder_to_github_pages_from_main():
-    text = load_text()
-
-    deploy_at = text.index("\n  deploy:\n")
-    deploy = text[deploy_at:]
-    assert "needs: map" in deploy
-    assert (
-        "if: vars.ENABLE_PAGES == 'true' && ((github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main') || (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'))"
-        in deploy
-    )
-    assert "needs.map.outputs.changed == 'true'" not in deploy
-    assert "environment:\n      name: github-pages" in deploy
-    assert "url: ${{ steps.deployment.outputs.page_url }}" in deploy
-    assert "pages: write" in deploy
-    assert "id-token: write" in deploy
-    assert "contents: read" in deploy
-    assert "uses: actions/checkout@v4" in deploy
-    checkout_ref = "ref: ${{ github.event_name == 'workflow_run' && format('refs/heads/{0}', github.event.workflow_run.head_branch) || github.ref }}"
-    assert checkout_ref in deploy
-    assert "uses: actions/configure-pages@v5" in deploy
-    assert "uses: actions/upload-pages-artifact@v3" in deploy
-    assert "path: docs" in deploy
-    assert "id: deployment" in deploy
-    assert "uses: actions/deploy-pages@v4" in deploy
-
-    assert (ROOT / "docs" / ".nojekyll").exists()
-    index = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
-    assert 'http-equiv="refresh"' not in index
-    assert 'href="prices.html"' not in index
-    assert 'href="index.html"' in index
-    assert 'href="project-map.html"' in index
-    assert 'href="repo-map.html"' in index
-    assert "raw.githubusercontent.com" in index
-    assert "README.md" in index and "forecast.png" in index
-    assert "setInterval(refresh, POLL_MS)" in index
-    assert 'addEventListener("focus", refresh)' in index
-    assert 'id="zoom"' in index and "showModal" in index
-    assert "Generated by repo-map" not in index
-
-
-def test_live_pages_share_requested_footer_and_removed_ui():
+def test_live_pages_use_same_origin_data_and_dynamic_provenance():
     docs = ROOT / "docs"
     index = (docs / "index.html").read_text(encoding="utf-8")
     prices = (docs / "prices.html").read_text(encoding="utf-8")
-    forecast_updated = json.loads((ROOT / "forecast.json").read_text(encoding="utf-8"))[
-        "updated_at"
-    ]
+    for page in (index, prices):
+        assert "raw.githubusercontent.com" not in page
+        assert "./forecast.json" in page
+        assert "README.md" not in page
+        for needle in (
+            "model_used",
+            "price_source",
+            "features_source",
+            "degraded",
+            "warnings",
+            "degradedBanner",
+            "backtestRows",
+            "RMSE",
+            "MAE",
+            "Pinball",
+            "95% coverage",
+            "Mean width",
+        ):
+            assert needle in page, needle
+        assert 'id="degradedBanner"' in page
+        assert 'id="provenance"' in page
+        assert 'id="backtestRows"' in page
+        assert "GBDT forecast" not in page
+    assert "./forecast.png" in index
+    assert 'id="debugPanel"' in index
+    assert 'id="zoom"' in index and "showModal" in index
+    assert 'id="chart"' in prices and "wheel" in prices
+
+
+def test_live_pages_share_footer_links_and_removed_ui():
+    docs = ROOT / "docs"
     expected_links = [
         '<a href="index.html">Summary</a>',
+        '<a href="prices.html">Price graph</a>',
+        '<a href="architecture.html">Architecture</a>',
+        '<a href="architecture.md">Architecture notes</a>',
+        '<a href="file-map.html">File map</a>',
         '<a href="project-map.html">Project map</a>',
         '<a href="repo-map.html">Repository map</a>',
+        '<a href="repo-map.main.html">Main branch map</a>',
         '<a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>',
     ]
-    all_pages = [
-        "index.html",
-        "prices.html",
-        "architecture.html",
-        "file-map.html",
-        "project-map.html",
-        "repo-map.html",
-        "repo-map.main.html",
-        "repo-map.origin-main.html",
-    ]
-    for name in all_pages:
+    for name in ("index.html", "prices.html", "architecture.html", "file-map.html"):
         page = (docs / name).read_text(encoding="utf-8")
         assert '<footer class="foot">' in page, f"{name}: shared footer missing"
         assert '<span id="stamp"' in page, f"{name}: footer stamp missing"
         positions = [page.index(link) for link in expected_links]
         assert positions == sorted(positions), f"{name}: footer link order"
-        assert "(Berlin)" in page and "checked " in page and "Updated " in page, (
-            f"{name}: Berlin stamp text missing"
-        )
+        assert "(Berlin)" in page and "checked " in page and "Updated " in page
     for name in ("architecture.html", "file-map.html"):
         page = (docs / name).read_text(encoding="utf-8")
-        assert re.search(r'data-updated="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}', page), (
-            f"{name}: stamp fallback missing"
-        )
-    for name in (
-        "project-map.html",
-        "repo-map.html",
-        "repo-map.main.html",
-        "repo-map.origin-main.html",
-    ):
-        page = (docs / name).read_text(encoding="utf-8")
-        assert f'data-updated="{forecast_updated}"' in page, (
-            f"{name}: stamp fallback updated_at stale"
-        )
+        assert "./forecast.json" in page
+        assert "raw.githubusercontent.com" not in page
+        assert re.search(r'data-updated="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}', page)
+    index = (docs / "index.html").read_text(encoding="utf-8")
+    prices = (docs / "prices.html").read_text(encoding="utf-8")
     for page in (index, prices):
         assert 'id="status"' not in page
         assert 'class="status"' not in page
-        assert ".status" not in page.replace("response.status", "")
-        assert "DE-LU day-ahead · live" not in page
-        assert "(Berlin)" in page and " · checked " in page
-        assert "Updated " in page
-
-    assert "DE-LU day-ahead · hourly" in prices
+        assert "DE-LU day-ahead Â· live" not in page
+        assert "setInterval(refresh, POLL_MS)" in page
+        assert 'addEventListener("focus", refresh)' in page
+        assert "Updated " in page and "checked " in page
     assert "<h2>Debug panel</h2>" in index
     assert "tweak the model for your preferences" not in index
     assert "text-transform: uppercase" not in index
-    assert "— local only, repo settings unchanged" not in index
-    assert 'id="dbgMore"' not in index
-    assert 'id="dbgConfig"' not in index
-    assert "dbg-more" not in index
-    assert "Local tweak values (JSON, never committed)" not in index
     assert "formatUpdated" in index and "stampText" in index
+    assert "localStorage" in index
 
 
-def test_runtime_flow_overview_tracks_current_workflow_and_outputs():
-    file_map = (ROOT / "docs" / "file-map.html").read_text(encoding="utf-8")
-
+def test_docs_describe_turnaround_and_runtime_flow():
+    docs = ROOT / "docs"
+    architecture_md = (docs / "architecture.md").read_text(encoding="utf-8")
+    architecture_html = (docs / "architecture.html").read_text(encoding="utf-8")
+    file_map = (docs / "file-map.html").read_text(encoding="utf-8")
+    for text in (architecture_md, architecture_html):
+        for needle in (
+            "asymmetric",
+            "model_used",
+            "price_source",
+            "features_source",
+            "degraded",
+            "warnings",
+            "scripts/benchmark.py",
+            "pyproject.toml",
+            "forecast.yml",
+            "ci.yml",
+            "_site/",
+        ):
+            assert needle in text, needle
     for needle in (
-        "cron 0 * * * *",
-        "Hourly price forecast",
-        "workflow_run",
-        "repo-map.yml",
-        "gbdt.py",
+        "0 5,12,13,17 * * *",
+        "forecast.yml",
+        "ci.yml",
+        ".cache/api",
         "forecast.json",
-        "ENABLE_PAGES",
+        "_site/",
+        "asymmetric CQR",
+        "model_used",
         "maintained by hand in <code>docs/file-map.html</code>",
     ):
         assert needle in file_map, needle
-    for stale in ("guard: Berlin hour 18", "crons 0 16", "two UTC crons", "Daily price forecast"):
-        assert stale not in file_map, stale
-    for needle in (
-        '<section class="card runtime-flow">',
-        ".runtime-flow h2 { font-size: 14.5px; }",
-        ".runtime-flow .note { font-size: 11.5px; }",
-        ".runtime-flow .panel h3 { font-size: 12px; }",
-        ".runtime-flow .row { font-size: 11px; }",
-        ".runtime-flow svg .node .title { font-size: 12px; }",
-        ".runtime-flow svg .node .sub { font-size: 9.6px; }",
-        ".runtime-flow svg .edge-label { font-size: 9px; }",
+    for stale in (
+        "requirements.txt",
+        "README.template.md",
+        "GATES.md",
+        "GATES-repo-map.md",
+        "daily_forecast.yml",
+        "repo-map.yml",
+        "ENABLE_PAGES",
     ):
-        assert needle in file_map, needle
-    assert file_map.count('<section class="card runtime-flow">') == 2
-    assert (
-        '<text x="285" y="384" class="edge-label" text-anchor="middle">Recommendation</text>'
-        in file_map
-    )
-    assert '<text x="46" y="340" class="edge-label">Forecast</text>' in file_map
-    architecture = (ROOT / "docs" / "architecture.html").read_text(encoding="utf-8")
-    assert (
-        ".lede { font-size: 13.5px; color: var(--ink-muted); max-width: none; line-height: 1.55; }"
-        in architecture
-    )
-    project_map = (ROOT / "docs" / "project-map.html").read_text(encoding="utf-8")
-    assert (
-        ".pm-lede { margin: 0; font-size: 13.5px; color: var(--ink-muted); max-width: none; line-height: 1.55; }"
-        in project_map
-    )
+        assert stale not in file_map, stale
+    for stale in (
+        "108 offline tests",
+        "v1.2 + round-2 + live maps implemented",
+        "README.template.md",
+        "requirements.txt",
+        "ENABLE_PAGES",
+        "daily_forecast.yml",
+        "repo-map.yml",
+    ):
+        assert stale not in architecture_md, stale
+        assert stale not in architecture_html, stale
+    notes = json.loads((docs / "repo-map.notes.json").read_text(encoding="utf-8"))
+    assert notes["graph"]["forecaster/cli.py"]
+    assert notes["intro"]
+    assert (ROOT / "docs" / ".nojekyll").exists()
+
+
+def test_vendored_tools_are_self_contained():
+    script = (TOOLS / "repo_map.py").read_text(encoding="utf-8")
+    builder = (TOOLS / "build_project_map.py").read_text(encoding="utf-8")
+    assert 'TEMPLATE_PATH = HERE / "template.html"' in script
+    assert (TOOLS / "template.html").exists()
+    assert "HERE = pathlib.Path(__file__).resolve().parent" in builder
+    assert "ROOT = HERE.parents[1]" in builder
+    assert 'TEMPLATE = HERE / "template.html"' in builder
+    for text in (script, builder):
+        lowered = text.lower()
+        assert "c:\\users" not in lowered
+        assert "appdata\\local\\temp" not in lowered
 
 
 def test_graph_template_uses_bigger_boxes_stage_and_typography():
@@ -471,103 +531,6 @@ def test_rubber_eraser_only_masks_existing_drawings():
     assert "erasers = [];\n      drawSeq = 0;\n      drawing = null;" in template
 
 
-def test_live_pages_copy_reflects_current_hourly_full_map_site():
-    docs = ROOT / "docs"
-    index = (docs / "index.html").read_text(encoding="utf-8")
-    prices = (docs / "prices.html").read_text(encoding="utf-8")
-    arch_md = (docs / "architecture.md").read_text(encoding="utf-8")
-    arch_html = (docs / "architecture.html").read_text(encoding="utf-8")
-    file_map = (docs / "file-map.html").read_text(encoding="utf-8")
-    readme_template = (ROOT / "README.template.md").read_text(encoding="utf-8")
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-
-    assert "updated automatically from the hourly forecast" in index
-    assert r"average (-?[\d.]+) ct\/kWh" in index
-    assert "refreshed from the latest hourly run" in prices
-    assert "Refreshes from forecast.json automatically." in prices
-
-    for text in (arch_md, arch_html):
-        assert "108 offline tests" in text
-        assert "tools/repo-map/" in text
-        assert "project-map.html" in text
-        assert "double-click" in text
-        assert "three-column layout" in text
-        assert "faint shortcut imports" in text
-        assert "dashed read arrows" in text
-        assert "Manhattan" in text
-        assert "shown on the left by default" in text and "tests hidden" not in text
-        assert "dependency-order" not in text
-        assert "99 tests" not in text and "99 offline tests" not in text
-        assert (
-            "103 offline tests" not in text
-            and "106 offline tests" not in text
-            and "107 offline tests" not in text
-        )
-        assert (
-            "drafted in review-first" not in text.lower()
-            and "owner review pending" not in text.lower()
-        )
-    assert "Every hour, unattended" in arch_md
-    assert "<h2>The hourly run</h2>" in arch_html
-    assert "v1.2 + round-2 + live maps implemented" in arch_html
-    project_map = (ROOT / "docs" / "project-map.html").read_text(encoding="utf-8")
-    assert ">Code map</button>" in project_map and "How the code connects" not in project_map
-    notes = json.loads((docs / "repo-map.notes.json").read_text(encoding="utf-8"))
-    notes_text = (docs / "repo-map.notes.json").read_text(encoding="utf-8")
-    assert notes["graph"]["forecaster/cli.py"] == "orchestrator · writes outputs"
-    assert notes["graph"]["forecaster/gbdt.py"] == "GBDT · primary forecast"
-    assert notes["graph"]["tools/repo-map/template.html"] == "shared map page shell"
-    assert "three-column layout" in notes["per_file"]["tools/repo-map/template.html"]
-    assert "test-count badges" in notes["per_file"]["tools/repo-map/template.html"]
-    assert "faint shortcut imports" in notes["per_file"]["tools/repo-map/template.html"]
-    assert "dashed read arrows" in notes["per_file"]["tools/repo-map/template.html"]
-    assert "three-column" in notes["per_file"]["docs/project-map.html"]
-    assert "three-column" in notes["per_file"]["docs/repo-map.html"]
-    assert "tests hidden" not in notes_text and "shown on the left by default" in notes_text
-    assert "dependency-order" not in notes_text
-    for text in (arch_html, project_map):
-        for gone in (
-            "Energy-Charts API · no key",
-            "15-min → hourly · Europe/Berlin",
-            "GBDT primary · SARIMAX (0,1,1)(0,1,1,24) fallback",
-            'hourly cron <span class="mono">0 * * * *</span> UTC · workflow_run maps',
-            "ct/kWh · 3-year history · 14-fold backtest · 3-day outlook",
-            'source: <span class="mono">docs/architecture.md</span> · v1.2 + round-2 + live maps implemented',
-        ):
-            assert gone not in text, gone
-
-    cards = re.findall(r'<div class="file-name">(.*?)</div>', file_map)
-    assert len(cards) == 44 and len(set(cards)) == 44
-    for name in (
-        "project-map.html",
-        "repo-map.main.html",
-        "repo-map.origin-main.html",
-        ".nojekyll",
-        "repo_map.py",
-        "build_project_map.py",
-        "template.html",
-    ):
-        assert name in cards, name
-    assert "three-column graph layout" in file_map
-    assert "test-count badges" in file_map
-    assert "faint shortcut imports" in file_map
-    assert "dashed read arrows" in file_map
-    assert "Manhattan orthogonal routed arrows with hover edge details" in file_map
-    assert "tests hidden" not in file_map and "tests shown" in file_map
-    assert "dependency-order" not in file_map
-    assert "published-hourly" not in file_map and "Every folder and file" in file_map
-
-    for text in (readme_template, readme):
-        assert "refreshed every hour" in text
-        assert "tools/repo-map/" in text and "docs/project-map.html" in text
-        assert "click/double-click/search isolation" in text
-        assert "three-column layout" in text
-        assert "test-count badges" in text
-        assert "faint shortcut imports" in text and "dashed read arrows" in text
-        assert "test files shown" in text and "test files hidden" not in text
-        assert "dependency-order" not in text
-
-
 def test_graph_drag_suppresses_text_selection():
     template = (TOOLS / "template.html").read_text(encoding="utf-8")
 
@@ -608,18 +571,3 @@ def test_graph_background_pan_keeps_box_highlight():
     assert "select(" not in click_handler
     assert "if (suppressClick) { suppressClick = false; }" in click_handler
     assert "panning the background" in template
-
-
-def test_vendored_tools_are_self_contained():
-    script = (TOOLS / "repo_map.py").read_text(encoding="utf-8")
-    builder = (TOOLS / "build_project_map.py").read_text(encoding="utf-8")
-
-    assert 'TEMPLATE_PATH = HERE / "template.html"' in script
-    assert (TOOLS / "template.html").exists()
-    assert "HERE = pathlib.Path(__file__).resolve().parent" in builder
-    assert "ROOT = HERE.parents[1]" in builder
-    assert 'TEMPLATE = HERE / "template.html"' in builder
-    for text in (script, builder):
-        lowered = text.lower()
-        assert "c:\\users" not in lowered
-        assert "appdata\\local\\temp" not in lowered

@@ -11,6 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+from matplotlib.figure import Figure
 
 from .chart import build_chart
 from .config import Settings
@@ -26,10 +27,9 @@ from .prices import (
     fetch_renewables_smard,
 )
 from .recommend import recommend_tomorrow
-from .report import build_price_data, format_recommendation, render_readme
+from .report import build_price_data, format_recommendation
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATE_PATH = ROOT / "README.template.md"
 SARIMAX_EXOG_COLUMNS = ("solar_gw", "wind_onshore_gw", "wind_offshore_gw")
 
 
@@ -42,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--output-dir",
         type=Path,
         default=None,
-        help="directory for forecast.png, forecast.json and README.md (default: repo root)",
+        help="directory for forecast.png and forecast.json (default: repo root)",
     )
     parser.add_argument("--history-days", type=int, default=None, help="days of history to fetch")
     parser.add_argument("--window-hours", type=int, default=None, help="cheapest window length")
@@ -80,8 +80,7 @@ def _settings_from_args(args: argparse.Namespace) -> Settings:
 
 
 def _write_outputs(
-    figure: object,
-    readme: str,
+    figure: Figure,
     price_json: str,
     *,
     output_dir: Path,
@@ -89,20 +88,16 @@ def _write_outputs(
     """Write all artifacts only after every computation has succeeded."""
     output_dir.mkdir(parents=True, exist_ok=True)
     chart_path = output_dir / "forecast.png"
-    readme_path = output_dir / "README.md"
     price_data_path = output_dir / "forecast.json"
     chart_tmp = chart_path.with_name(chart_path.name + ".tmp")
-    readme_tmp = readme_path.with_name(readme_path.name + ".tmp")
     data_tmp = price_data_path.with_name(price_data_path.name + ".tmp")
     try:
-        figure.savefig(chart_tmp, format="png", dpi=150, bbox_inches="tight")  # type: ignore[attr-defined]
-        readme_tmp.write_text(readme, encoding="utf-8")
+        figure.savefig(chart_tmp, format="png", dpi=150, bbox_inches="tight")
         data_tmp.write_text(price_json, encoding="utf-8")
         chart_tmp.replace(chart_path)
-        readme_tmp.replace(readme_path)
         data_tmp.replace(price_data_path)
     finally:
-        for temporary in (chart_tmp, readme_tmp, data_tmp):
+        for temporary in (chart_tmp, data_tmp):
             if temporary.exists():
                 temporary.unlink()
 
@@ -285,14 +280,6 @@ def main(argv: list[str] | None = None) -> int:
         )
         outlook = _build_outlook(settings, prices, forecast_day)
 
-        template = TEMPLATE_PATH.read_text(encoding="utf-8")
-        readme = render_readme(
-            template,
-            recommendation=recommendation,
-            backtest=backtest_result,
-            updated_at=now,
-            forecast_day=forecast_day,
-        )
         figure = build_chart(
             prices,
             forecast,
@@ -318,7 +305,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         price_json = json.dumps(price_data, separators=(",", ":"), ensure_ascii=False)
 
-        _write_outputs(figure, readme, price_json, output_dir=output_dir)
+        _write_outputs(figure, price_json, output_dir=output_dir)
         print(format_recommendation(recommendation))
         return 0
     except (DataError, ValueError, OSError) as exc:

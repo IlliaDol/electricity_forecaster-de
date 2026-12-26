@@ -1,17 +1,13 @@
-"""Pure Markdown formatting and README template rendering."""
+"""Pure Markdown formatting and the forecast.json snapshot."""
 
 from __future__ import annotations
 
-import re
 from datetime import date, datetime
 
 import pandas as pd
 
 from .model import BacktestResult, Forecast, ModelScore
 from .recommend import Recommendation
-
-PLACEHOLDERS = ("updated_at", "recommendation", "backtest_table", "forecast_day")
-_PLACEHOLDER_RE = re.compile(r"\{\{[^{}]+\}\}")
 
 
 def format_recommendation(rec: Recommendation) -> str:
@@ -56,14 +52,8 @@ def format_scores(backtest: BacktestResult) -> str:
     return "\n".join(lines)
 
 
-# Alias matching the placeholder name in the template.
+# Alias kept for callers that use the older formatter name.
 format_backtest_table = format_scores
-
-
-def _format_updated_at(updated_at: datetime) -> str:
-    if updated_at.tzinfo is not None:
-        return updated_at.strftime("%Y-%m-%d %H:%M %Z")
-    return updated_at.strftime("%Y-%m-%d %H:%M")
 
 
 def _epoch_seconds(timestamp: pd.Timestamp) -> int:
@@ -145,33 +135,3 @@ def build_price_data(
         "forecast": _forecast_rows(forecast),
         "outlook": _forecast_rows(outlook) if outlook is not None else [],
     }
-
-
-def render_readme(
-    template: str,
-    *,
-    recommendation: Recommendation,
-    backtest: BacktestResult,
-    updated_at: datetime,
-    forecast_day: date,
-) -> str:
-    """Fill the four README placeholders and refuse to leave any placeholder behind."""
-    day_text = (
-        forecast_day.date().isoformat()
-        if isinstance(forecast_day, datetime)
-        else forecast_day.isoformat()
-    )
-    replacements = {
-        "updated_at": _format_updated_at(updated_at),
-        "recommendation": format_recommendation(recommendation),
-        "backtest_table": format_scores(backtest),
-        "forecast_day": day_text,
-    }
-    rendered = template
-    for key, value in replacements.items():
-        rendered = rendered.replace("{{" + key + "}}", value)
-
-    leftover = _PLACEHOLDER_RE.findall(rendered)
-    if leftover:
-        raise ValueError(f"unfilled placeholder(s): {', '.join(leftover)}")
-    return rendered

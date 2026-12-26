@@ -3,23 +3,17 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-import pytest
 
 from forecaster.model import BacktestResult, Forecast, ModelScore
 from forecaster.recommend import Recommendation, Window
 from forecaster.report import (
-    PLACEHOLDERS,
     build_price_data,
     format_recommendation,
     format_scores,
-    render_readme,
 )
-
-ROOT = Path(__file__).parents[1]
 
 
 def make_recommendation(source: str = "day-ahead") -> Recommendation:
@@ -69,43 +63,6 @@ def test_format_scores_renders_markdown_table():
     )
     assert "| naive | 1.23 | 0.91 | — | — | — |" in table
     assert "| SARIMA | 0.99 | 0.74 | 0.46 | 96.0% | 2.35 |" in table
-
-
-def test_render_readme_fills_all_placeholders():
-    template = (
-        "Updated: {{updated_at}}\n\n"
-        "{{recommendation}}\n\n"
-        "Forecast day: {{forecast_day}}\n\n"
-        "{{backtest_table}}\n"
-    )
-    updated_at = datetime(2026, 12, 20, 18, 0, tzinfo=ZoneInfo("Europe/Berlin"))
-
-    rendered = render_readme(
-        template,
-        recommendation=make_recommendation(),
-        backtest=make_backtest(),
-        updated_at=updated_at,
-        forecast_day=date(2026, 12, 22),
-    )
-
-    assert "{{" not in rendered
-    assert "2026-12-20 18:00" in rendered
-    assert "cheapest 3-hour window" in rendered
-    assert "2026-12-22" in rendered
-    assert "| naive | 1.23 |" in rendered
-
-
-def test_render_readme_refuses_leftover_placeholder():
-    updated_at = datetime(2026, 12, 20, 18, 0, tzinfo=ZoneInfo("Europe/Berlin"))
-
-    with pytest.raises(ValueError, match="unfilled placeholder"):
-        render_readme(
-            "{{updated_at}} {{mystery}}",
-            recommendation=make_recommendation(),
-            backtest=make_backtest(),
-            updated_at=updated_at,
-            forecast_day=date(2026, 12, 22),
-        )
 
 
 def test_build_price_data_exports_history_forecast_and_recommendation():
@@ -211,20 +168,3 @@ def test_build_price_data_exports_history_forecast_and_recommendation():
     assert without_outlook["warnings"] == [
         "Energy-Charts price API unavailable; falling back to SMARD"
     ]
-
-
-def test_project_template_has_all_placeholders_and_renders():
-    template = (ROOT / "README.template.md").read_text(encoding="utf-8")
-    for placeholder in PLACEHOLDERS:
-        assert "{{" + placeholder + "}}" in template
-
-    rendered = render_readme(
-        template,
-        recommendation=make_recommendation(),
-        backtest=make_backtest(),
-        updated_at=datetime(2026, 12, 20, 18, 0, tzinfo=ZoneInfo("Europe/Berlin")),
-        forecast_day=date(2026, 12, 22),
-    )
-
-    assert "{{" not in rendered
-    assert "DE-LU day-ahead electricity price forecaster" in rendered

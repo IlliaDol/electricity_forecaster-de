@@ -6,13 +6,28 @@ and the repo-map template. Writes one new self-contained HTML file.
 
 from __future__ import annotations
 
+import argparse
 import json
 import pathlib
 import re
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-DOCS = ROOT / "docs"
+PARSER = argparse.ArgumentParser(description="Build docs/project-map.html.")
+PARSER.add_argument(
+    "--docs-dir",
+    type=pathlib.Path,
+    default=ROOT / "docs",
+    help="source directory containing repo-map.html, file-map.html and architecture.html",
+)
+PARSER.add_argument(
+    "--out",
+    type=pathlib.Path,
+    default=None,
+    help="output HTML path (default: <docs-dir>/project-map.html)",
+)
+ARGS = PARSER.parse_args()
+DOCS = ARGS.docs_dir if ARGS.docs_dir.is_absolute() else ARGS.docs_dir.resolve()
 TEMPLATE = HERE / "template.html"
 
 repo_map_html = (DOCS / "repo-map.html").read_text(encoding="utf-8")
@@ -410,8 +425,13 @@ doc = f"""<!doctype html>
     <span id="stamp" class="fine" data-updated="{updated_at}">-</span>
     <nav>
       <a href="index.html">Summary</a>
+      <a href="prices.html">Price graph</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="architecture.md">Architecture notes</a>
+      <a href="file-map.html">File map</a>
       <a href="project-map.html">Project map</a>
       <a href="repo-map.html">Repository map</a>
+      <a href="repo-map.main.html">Main branch map</a>
       <a href="https://github.com/IlliaDol/electricity_forecaster-de" rel="noopener">GitHub</a>
     </nav>
   </footer>
@@ -425,7 +445,10 @@ doc = f"""<!doctype html>
 </html>
 """
 
-out = DOCS / "project-map.html"
+out = ARGS.out if ARGS.out is not None else DOCS / "project-map.html"
+if not out.is_absolute():
+    out = out.resolve()
+out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(doc, encoding="utf-8")
 print("wrote", out, len(doc), "chars")
 print("sections:", doc.count("<section"), doc.count("</section>"))

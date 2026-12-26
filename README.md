@@ -1,67 +1,123 @@
 # DE-LU day-ahead electricity price forecaster
 
-An automated forecast for German/Luxembourg (DE-LU) day-ahead electricity prices, refreshed every hour by GitHub Actions. It fetches prices and day-ahead wind, solar and load forecasts from the free Energy-Charts API (falling back to SMARD.de chart data when Energy-Charts is unavailable), checks and converts them to ct/kWh (prices) and GW (forecasts), and produces:
+[![CI](https://github.com/IlliaDol/electricity_forecaster-de/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/IlliaDol/electricity_forecaster-de/actions/workflows/ci.yml)
+[![Forecast and Pages deploy](https://github.com/IlliaDol/electricity_forecaster-de/actions/workflows/forecast.yml/badge.svg?branch=main)](https://github.com/IlliaDol/electricity_forecaster-de/actions/workflows/forecast.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
 
-- a cheapest 3-hour window recommendation for tomorrow;
-- a gradient-boosted tree (GBDT) forecast chart for the forecast day, with its 95% band;
-- a lower-confidence speculative 3-day outlook after the forecast day (plain SARIMAX, mean only, dotted on the price graph and summarised in a separate per-day table);
-- a 14-fold rolling-origin backtest against naive and SARIMAX baselines (plus the GBDT when features cover every fold).
+A reproducible DE-LU day-ahead electricity price forecaster: it fetches hourly
+prices and day-ahead wind, solar and load forecasts from Energy-Charts (falling
+back to SMARD.de when Energy-Charts is unavailable), trains a gradient-boosted
+tree model with asymmetric conformalized quantile regression (CQR) intervals,
+and publishes a cheapest-window recommendation, machine-readable
+`forecast.json`, an interactive dashboard and a price graph on GitHub Pages.
 
-**Updated:** 2026-12-26 12:30 CET
+**[Live dashboard](https://illiadol.github.io/electricity_forecaster-de/)** ·
+[Price graph](https://illiadol.github.io/electricity_forecaster-de/prices.html) ·
+[Architecture](https://illiadol.github.io/electricity_forecaster-de/architecture.html) ·
+[Project map](https://illiadol.github.io/electricity_forecaster-de/project-map.html) ·
+[Repository map](https://illiadol.github.io/electricity_forecaster-de/repo-map.html)
 
-## Tomorrow at a glance
-
-2026-12-27: cheapest 3-hour window 03:00–06:00, average -1.47 ct/kWh (model forecast).
-
-## Forecast day: 2026-12-27
-
-![GBDT forecast and recommended window](forecast.png)
-
-## Backtest
-
-Backtest over 14 folds (336 evaluated hours):
-
-| Model | RMSE (ct/kWh) |
-|---|---:|
-| naive | 5.21 |
-| SARIMA | 4.64 |
+![Latest DE-LU day-ahead electricity price forecast](https://illiadol.github.io/electricity_forecaster-de/forecast.png)
 
 ## How it works
 
-`python forecast.py` runs the complete pipeline. It reads the clock once in Europe/Berlin, fetches the last 1095 Berlin calendar days (three years) ending tomorrow of hourly prices and day-ahead load, wind and solar forecasts, derives which days are fully published from the data itself, and picks the forecast day: when tomorrow is already fully published (any post-auction run after the day-ahead auction), it forecasts tomorrow — the last published day — using the day-ahead load, wind and solar forecasts as model inputs; otherwise it forecasts the next unpublished day (tomorrow). If tomorrow is already fully published, the recommendation comes from those real day-ahead prices; otherwise it comes from the forecast.
+`python forecast.py` runs one linear pipeline:
 
-The primary model is a gradient-boosted tree (`HistGradientBoostingRegressor` from scikit-learn) on calendar terms, lagged prices and rolling daily price statistics, prior-day volatility and range context, and day-ahead load, wind and solar fundamentals (including wind total and residual load). Two quantile-loss models supply the raw width of its 95% band; the 14-fold backtest's out-of-sample residuals calibrate an additive conformal offset (rolling conformalized quantile regression), which reached 95.8% coverage at 14.06 ct/kWh mean width on the 28-fold benchmark (raw 88.8%, fixed ×1.35 fallback 96.1% at 14.43). Over 28 rolling days it scored 5.17 ct/kWh RMSE, versus 5.28 without the prior-day context features, 9.06 for SARIMAX(60 d) with wind/solar features, 9.55 for plain SARIMAX(60 d) and 11.07 for the naive baseline; on the 62 earlier held-out days it scored 3.40 vs 3.64 for the previous GBDT and 6.21 naive, and over all 90 days 4.03 vs 4.22 and 8.04. Ensembles, peak/off-peak splits, absolute-loss models and SARIMAX blends were tested on the same folds and rejected (no meaningful or broad gain). When the day-ahead features do not cover every needed hour, the run prints a warning and falls back to SARIMAX(0,1,1)(0,1,1,24) on hourly ct/kWh prices (trained on the last 60 complete days). After the forecast day, a lower-confidence speculative 3-day outlook is produced with plain SARIMAX (no wind/solar features exist for those days), drawn mean-only as a dotted violet line and summarised in a separate per-day table (mean, range, cheapest 3-hour window, widest 95% band); over a 22-day check plain SARIMAX beat the naive baseline at all three horizons (day +1/+2/+3 RMSE 10.5/12.6/12.9 vs 12.1/16.1/14.9 ct/kWh).
+1. Fetch `history_days` (default 1095) of Europe/Berlin hourly day-ahead prices
+   and day-ahead solar, onshore wind, offshore wind and load forecasts. Raw
+   Energy-Charts JSON responses are cached on disk when `--cache-dir` is set;
+   immutable historical chunks are reused while recent/today/tomorrow slices
+   refresh under a TTL. Transient request failures retry with exponential
+   backoff and short quarter-hour gaps are repaired by interpolation.
+2. Derive complete published days from the data, pick the forecast day, and train
+   `HistGradientBoostingRegressor` on calendar terms, price lags, rolling daily
+   price context and day-ahead fundamentals. Historical rows with gaps are
+   dropped safely; only the forecast day requires complete feature coverage.
+3. Produce 95% intervals with asymmetric CQR: separate lower and upper quantile
+   models are calibrated by separate additive offsets from out-of-sample
+   backtest residuals, preserving `lower <= mean <= upper` and price-spike
+   asymmetry. Missing calibration history falls back to fixed asymmetric
+   widening.
+4. **Honest fallbacks and provenance:** if Energy-Charts fails, prices and
+   features fall back to SMARD.de. If the forecast day lacks features (or GBDT
+   cannot train safely), the model falls back to SARIMAX. Every `forecast.json`
+   records `model_used`, `price_source`, `features_source`, `degraded` and
+   `warnings`; the dashboard and price graph render a prominent degraded banner
+   and never present a fallback model as the primary one.
+5. Backtest naive, SARIMAX and GBDT on the same rolling folds with RMSE, MAE,
+   pinball loss, 95% coverage and mean interval width. A lower-confidence
+   speculative 3-day SARIMAX outlook is produced after the forecast day.
 
-Transient network failures (timeouts, connection errors, HTTP 429 and 5xx) are retried with exponential backoff, and short gaps in the 15-minute source data are repaired by interpolation. The 14-fold backtest retrains strictly before each target day and compares the naive baseline and plain SARIMAX on the same published hours (plus the GBDT when the day-ahead features cover every fold).
+Scheduled runs use `.github/workflows/forecast.yml` at 05:00, 12:00, 13:00 and
+17:00 UTC plus manual dispatch and pushes to pipeline inputs. The workflow never
+commits generated files: it assembles `_site/` from `docs/`, copies
+`forecast.json` and `forecast.png`, builds the interactive repository maps into
+`_site/`, and deploys the artifact to GitHub Pages. CI
+(`.github/workflows/ci.yml`) runs Ruff, mypy and the offline pytest suite on
+pull requests and pushes to `main`.
 
-The scheduled workflow runs every hour (UTC cron `0 * * * *`, at the top of each hour) plus manual dispatch, serialized so runs do not overlap; each run recalculates the forecast and writes `README.md`, `forecast.png` and `forecast.json` when outputs change. Day-ahead auction prices and their forecasts are themselves republished around the daily auction, so hourly runs refresh timestamps every hour and incorporate new predictions whenever new inputs arrive. The Repository map workflow also runs after every successful hourly forecast run (`workflow_run`) to refresh and deploy the live maps.
+## Quickstart
 
-The code is split into a pure core (`prices`, `model`, `gbdt`, `recommend`, `chart`, `report`) and a thin CLI (`cli` plus `forecast.py`). The test suite is offline and uses captured API fixtures.
-
-## Run locally
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-python -m pip install -r requirements.txt
-python -m pytest -q
-python forecast.py
+uv sync
+uv run pytest
+uv run python forecast.py --output-dir _site
+uv run python scripts/benchmark.py --cache-dir .cache/api
 ```
 
-`README.md`, `forecast.png` and `forecast.json` are generated artifacts; edit `README.template.md` for prose changes. `docs/index.html` and `docs/prices.html` are live pages that read `README.md`/`forecast.png` and `forecast.json` from the repo. The dashboard's collapsible debug panel lets visitors test local what-if preferences (window length, avoided hours, price source, bias, band width, outlook confidence) beside read-only ground values; its inline preview has hour/day ticks and a hover readout for time and values, with legend entries for the orange-dashed repo window, green local window, and tweaked 95% band. Tweaks stay in the visitor's browser (`localStorage`) and never modify repo settings or `forecast.json`. `docs/architecture.html` and `docs/file-map.html` summarize the design and runtime connections; `docs/project-map.html`, `docs/repo-map.html` and per-branch `docs/repo-map*.html` are generated interactive maps with a three-column layout (code flow in the middle, written/read files on the right, test files shown on the left by default with a tests toggle), Manhattan orthogonal arrows, faint shortcut imports, dashed read arrows, test-count badges and hover edge details, click/double-click/search isolation of a file and its direct connections (double-click the background to fit), a bottom-left Draw control that opens a compact overlay (freehand, line, arrow, rectangle, circle and Rubber eraser that only cuts existing strokes; white/black/red; numeric radius 1-20 for drawing and rubber) and reset. All live pages share a Berlin-time footer linking Summary, Project map, Repository map and GitHub.
+CLI flags include `--output-dir`, `--history-days`, `--window-hours`,
+`--backtest-folds`, `--outlook-days`, `--no-renewables`, `--cache-dir` and
+`--timezone`.
 
-## Data
-
-Prices and day-ahead solar, wind and load forecasts come from the Energy-Charts API (`bzn=DE-LU`; `public_power_forecast` for `solar`, `wind_onshore`, `wind_offshore` and `load`; 15-minute source data resampled to hourly ct/kWh and GW). If Energy-Charts fails (for example an HTTP 503 outage), the run falls back to SMARD.de's chart-data API (`4169`/`DE-LU` hourly day-ahead prices; `125` solar, `123` wind onshore, `3791` wind offshore and `411` load under `DE`; weekly hourly chunks with the same ct/kWh and GW contract). Source attribution: CC BY 4.0 from Bundesnetzagentur | SMARD.de via Energy-Charts.
+`scripts/benchmark.py` reproduces the reported model comparison (naive, SARIMAX,
+GBDT raw quantiles, asymmetric CQR and symmetric CQR) over configurable rolling
+folds using cached/live API data or a local CSV/JSON snapshot, and writes a
+Markdown + JSON summary (`benchmark-results/` by default). Every benchmark
+number is computed by that script rather than hardcoded here.
 
 ## Project layout
 
-- `forecaster/prices.py` — payload validation, unit conversion, Europe/Berlin hourly time axis, complete-day derivation, retry and short-gap repair, price and solar/wind/load forecast fetch
-- `forecaster/model.py` — naive baseline, SARIMAX forecast with band and optional wind/solar features, rolling-origin backtest
-- `forecaster/gbdt.py` — gradient-boosted tree forecast from calendar, lagged prices, prior-day price context and day-ahead fundamentals, with conformal-calibrated quantile band and backtest report
-- `forecaster/recommend.py` — cheapest-window search and day-ahead-vs-forecast rule
-- `forecaster/chart.py`, `forecaster/report.py` — figure, README formatting and `forecast.json` snapshot
-- `forecaster/cli.py`, `forecast.py` — wiring and entry point
-- `tools/repo-map/` - vendored stdlib generators and shared template for the repository/project maps (three-column code/file/test layout, test-count badges, Manhattan arrows, shortcut/read edge styling, hover edge details, drawing, search isolation, branch pages, health flags)
-- `docs/index.html`, `docs/prices.html` — live summary dashboard and interactive price graph (GitHub Pages)
-- `docs/architecture.html`, `docs/file-map.html`, `docs/project-map.html`, `docs/repo-map*.html` — architecture overview, hand-maintained runtime file map and generated interactive maps
-- `tests/` — offline test suite, including `test_gbdt.py`, `test_workflow.py` for the hourly schedule and push flow, and `test_repo_map_workflow.py` for map/page contracts
-- `docs/architecture.md` — design notes
+- `.github/workflows/ci.yml` — PR/push lint, type-check and offline test CI
+- `.github/workflows/forecast.yml` — scheduled/manual forecast, cache, `_site/` assembly and Pages deploy
+- `forecast.py` — entry point
+- `forecaster/config.py` — immutable `Settings` defaults
+- `forecaster/prices.py` — data contracts, Energy-Charts/SMARD fetching, disk cache, retries and gap repair
+- `forecaster/model.py` — naive baseline, SARIMAX forecast/backtest and shared metrics
+- `forecaster/gbdt.py` — vectorized features, GBDT forecast, asymmetric CQR and backtest
+- `forecaster/recommend.py` — cheapest-window search and recommendation rule
+- `forecaster/chart.py` — matplotlib forecast chart
+- `forecaster/report.py` — Markdown formatting and `forecast.json` schema
+- `forecaster/cli.py` — argparse CLI wiring
+- `scripts/benchmark.py` — reproducible rolling benchmark
+- `tests/` — offline pytest suite
+- `docs/` — live dashboard (`index.html`, `prices.html`), architecture docs and hand-maintained file map
+- `tools/repo-map/` — vendored stdlib repository/project map generator
+- `pyproject.toml`, `uv.lock` — single dependency and toolchain source of truth
+- `LICENSE` — MIT license
+
+## Documentation & maps
+
+- [Architecture notes](docs/architecture.md) — design contracts, data flow and load-bearing decisions
+- [Visual architecture](docs/architecture.html) — dark-mode overview
+- [File map](docs/file-map.html) — hand-maintained runtime and file connections
+- [Project map](https://illiadol.github.io/electricity_forecaster-de/project-map.html) —
+  combined interactive code/runtime/architecture map
+- [Repository map](https://illiadol.github.io/electricity_forecaster-de/repo-map.html) ·
+  [Main branch map](https://illiadol.github.io/electricity_forecaster-de/repo-map.main.html)
+
+## Data
+
+Prices and day-ahead solar, wind and load forecasts come from the
+Energy-Charts API (`bzn=DE-LU`; `public_power_forecast` for `solar`,
+`wind_onshore`, `wind_offshore` and `load`; 15-minute source data resampled to
+hourly ct/kWh and GW). If Energy-Charts fails, the run falls back to SMARD.de's
+chart-data API (`4169`/`DE-LU` hourly day-ahead prices; `125` solar, `123` wind
+onshore, `3791` wind offshore and `411` load under `DE`). Source attribution:
+CC BY 4.0 Bundesnetzagentur | SMARD.de via Energy-Charts.
+
+## License
+
+[MIT](LICENSE) © 2026 IlliaDol

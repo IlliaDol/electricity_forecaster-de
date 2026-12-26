@@ -602,15 +602,17 @@ def run_git(root: Path, *args):
 
 
 def list_branches(root: Path):
-    """Return local and remote-tracking branches with the checked-out one marked."""
+    """Return local and remote-tracking branches with local names preferred."""
     current = run_git(root, "rev-parse", "--abbrev-ref", "HEAD")
     entries = []
+    local_names = set()
     local = run_git(root, "for-each-ref", "--format=%(refname)", "refs/heads") or ""
     for ref in local.splitlines():
         ref = ref.strip()
         if not ref.startswith("refs/heads/"):
             continue
         name = ref[len("refs/heads/") :]
+        local_names.add(name)
         entries.append({"name": name, "ref": ref, "local": True, "current": name == current})
     remote = run_git(root, "for-each-ref", "--format=%(refname)\t%(symref)", "refs/remotes") or ""
     for line in remote.splitlines():
@@ -620,6 +622,9 @@ def list_branches(root: Path):
         if not ref.startswith("refs/remotes/") or symref:
             continue  # skip origin/HEAD and other symbolic refs
         name = ref[len("refs/remotes/") :]
+        local_name = name.split("/", 1)[1] if "/" in name else name
+        if local_name in local_names:
+            continue  # local branch is canonical; skip origin/<name> duplicate
         entries.append({"name": name, "ref": ref, "local": False, "current": False})
     return entries
 
