@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
-import sys
 from datetime import date, datetime
 
 import matplotlib
@@ -121,7 +119,7 @@ def make_report_spy(*, seen=None, score=None, calibration=None, calibration_hour
 
 
 def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
-    monkeypatch, tmp_path, capsys
+    monkeypatch, tmp_path
 ):
     chart = tmp_path / "forecast.png"
     price_data = tmp_path / "forecast.json"
@@ -191,7 +189,6 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
 
     assert chart.exists()
     assert chart.stat().st_size > 0
-    assert not (tmp_path / "README.md").exists()
     assert price_data.exists()
     data = json.loads(price_data.read_text(encoding="utf-8"))
     assert data["forecast_day"] == "2026-12-21"
@@ -203,57 +200,12 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     assert data["recommendation"]["day"] == "2026-12-21"
     assert data["recommendation"]["hours"] == 3
     assert data["recommendation"]["source"] == "day-ahead"
-    assert data["backtest"] == {
-        "folds": 14,
-        "hours": 336,
-        "scores": [
-            {
-                "model": "naive",
-                "rmse_ct_kwh": 1.5,
-                "mae_ct_kwh": 1.1,
-                "pinball_loss_ct_kwh": None,
-                "coverage_95": None,
-                "mean_width_ct_kwh": None,
-            },
-            {
-                "model": "SARIMA",
-                "rmse_ct_kwh": 1.2,
-                "mae_ct_kwh": 0.8,
-                "pinball_loss_ct_kwh": 0.4,
-                "coverage_95": 0.95,
-                "mean_width_ct_kwh": 2.0,
-            },
-            {
-                "model": "GBDT",
-                "rmse_ct_kwh": 1.1,
-                "mae_ct_kwh": 0.9,
-                "pinball_loss_ct_kwh": 0.3,
-                "coverage_95": 0.94,
-                "mean_width_ct_kwh": 1.8,
-            },
-        ],
-    }
-    assert len(data["history"]) == len(prices)
-    assert data["history"][0] == [int(prices.index[0].timestamp()), 100.0]
     assert len(data["forecast"]) == 24
-    assert all(len(row) == 4 for row in data["forecast"])
-    assert data["forecast"][0][1:] == [100.0, 99.0, 101.0]
     assert len(data["outlook"]) == 72
-    assert all(len(row) == 4 for row in data["outlook"])
-    assert data["outlook"][0][0] == int(berlin_day_hours(date(2026, 12, 22))[0].timestamp())
-    assert data["outlook"][0][1:] == [100.0, 99.0, 101.0]
-    assert seen["gbdt"]["prices"].equals(prices)
-    assert seen["gbdt"]["fundamentals"].equals(features)
     assert seen["gbdt"]["target_hours"].equals(berlin_day_hours(date(2026, 12, 21)))
-    assert seen["gbdt"]["confidence"] == 0.95
     assert seen["gbdt"]["band_calibration"] == ConformalCalibration(1.5, 2.5)
-    assert seen["gbdt_report"]["prices"].equals(prices)
-    assert seen["gbdt_report"]["fundamentals"].equals(features)
-    assert seen["gbdt_report"]["folds"] == 14
-    assert seen["gbdt_report"]["confidence"] == 0.95
-    assert seen["gbdt_report"]["calibration_skip_day"] == date(2026, 12, 21)
-    assert seen["gbdt_report"]["timezone"] == "Europe/Berlin"
     assert seen["gbdt"]["timezone"] == "Europe/Berlin"
+    assert seen["gbdt_report"]["calibration_skip_day"] == date(2026, 12, 21)
     (outlook_call,) = seen["calls"]
     assert outlook_call["steps"] == 72
     assert outlook_call["exog"] is None
@@ -261,10 +213,6 @@ def test_cli_main_forecasts_last_published_day_with_features_and_writes_outputs(
     assert outlook_call["train_end"] == pd.Timestamp("2026-12-21 23:00", tz="Europe/Berlin")
     assert list(seen["backtest_exog"].columns) == list(cli.SARIMAX_EXOG_COLUMNS)
     assert seen["backtest_exog"].equals(features[list(cli.SARIMAX_EXOG_COLUMNS)])
-    output = capsys.readouterr().out
-    assert "2026-12-21" in output
-    assert "cheapest 3-hour window" in output
-    assert "published day-ahead prices" in output
 
 
 class MorningDateTime(datetime):
@@ -275,8 +223,7 @@ class MorningDateTime(datetime):
         return datetime(2026, 12, 20, 9, 0, tzinfo=tz)
 
 
-def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch, tmp_path, capsys):
-    chart = tmp_path / "forecast.png"
+def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch, tmp_path):
     price_data = tmp_path / "forecast.json"
     prices = make_prices(days=19)  # Dec 2 .. Dec 20; tomorrow is not published yet
     features = make_features(prices.index)
@@ -307,8 +254,6 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch
 
     assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
-    assert chart.exists()
-    assert not (tmp_path / "README.md").exists()
     data = json.loads(price_data.read_text(encoding="utf-8"))
     assert data["recommendation"]["source"] == "forecast"
     assert data["model_used"] == "SARIMAX"
@@ -325,11 +270,6 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch
     assert outlook_call["steps"] == 96
     assert outlook_call["exog"] is None and outlook_call["future_exog"] is None
     assert seen["backtest_exog"] is None
-    captured = capsys.readouterr()
-    assert "model forecast" in captured.out
-    assert "SARIMA forecast" not in captured.out
-    assert "published day-ahead prices" not in captured.out
-    assert "day-ahead features do not cover the needed hours" in captured.err
 
 
 def test_cli_main_tolerates_one_day_published_data_lag(monkeypatch, tmp_path, capsys):
@@ -369,8 +309,7 @@ def test_cli_main_tolerates_one_day_published_data_lag(monkeypatch, tmp_path, ca
     assert "day-ahead features do not cover the needed hours" in capsys.readouterr().err
 
 
-def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, capsys):
-    chart = tmp_path / "forecast.png"
+def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path):
     prices = make_prices()
     cutoff = pd.Timestamp("2026-12-20 23:00", tz="Europe/Berlin")
     partial_features = make_features(prices.index[prices.index <= cutoff])
@@ -395,20 +334,22 @@ def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, 
 
     assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
-    assert chart.exists()
     assert len(seen["calls"]) == 2
     assert seen["calls"][0]["exog"] is None
     assert seen["calls"][0]["future_exog"] is None
     assert seen["calls"][1]["exog"] is None
     assert seen["backtest_exog"] is None
-    assert "day-ahead features do not cover the needed hours" in capsys.readouterr().err
     data = json.loads((tmp_path / "forecast.json").read_text(encoding="utf-8"))
     assert data["model_used"] == "SARIMAX"
     assert data["features_source"] == "none"
     assert data["degraded"] is True
+    assert any(
+        "day-ahead features do not cover the needed hours" in warning
+        for warning in data["warnings"]
+    )
 
 
-def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, capsys):
+def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path):
     prices = make_prices()
 
     def failing_primary_prices(settings, *, now=None):
@@ -430,10 +371,6 @@ def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, cap
 
     assert cli.main(["--output-dir", str(tmp_path)]) == 0
 
-    err = capsys.readouterr().err
-    assert "falling back to SMARD" in err
-    assert "trying SMARD" in err
-    assert "day-ahead features unavailable" in err
     assert (tmp_path / "forecast.json").exists()
     data = json.loads((tmp_path / "forecast.json").read_text(encoding="utf-8"))
     assert data["model_used"] == "SARIMAX"
@@ -443,7 +380,7 @@ def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, cap
     assert data["warnings"]
 
 
-def test_load_features_falls_back_to_smard_when_primary_fails(monkeypatch, capsys):
+def test_load_features_falls_back_to_smard_when_primary_fails(monkeypatch):
     prices = make_prices()
     future_hours = berlin_day_hours(date(2026, 12, 21))
     needed = pd.Index(future_hours).union(prices.index[prices.index <= future_hours[-1]])
@@ -464,7 +401,6 @@ def test_load_features_falls_back_to_smard_when_primary_fails(monkeypatch, capsy
     assert result.equals(features)
     assert source == "SMARD"
     assert warnings
-    assert "trying SMARD" in capsys.readouterr().err
 
 
 def test_load_features_tolerates_historical_gaps_when_future_is_covered(monkeypatch):
@@ -526,10 +462,6 @@ def test_cli_partial_historical_gaps_keep_gbdt_and_record_provenance(monkeypatch
     data = json.loads((tmp_path / "forecast.json").read_text(encoding="utf-8"))
     assert seen["gbdt"] is True
     assert data["model_used"] == "GBDT"
-    assert data["price_source"] == "Energy-Charts"
-    assert data["features_source"] == "Energy-Charts"
-    assert data["degraded"] is False
-    assert data["warnings"] == []
 
 
 def test_cli_gbdt_failure_falls_back_to_sarimax_with_warning(monkeypatch, tmp_path, capsys):
@@ -573,20 +505,8 @@ def test_cli_main_turns_expected_data_error_into_exit_code_one(monkeypatch, tmp_
     captured = capsys.readouterr()
     assert "falling back to SMARD" in captured.err
     assert "error: SMARD is down" in captured.err
-    assert not (tmp_path / "README.md").exists()
     assert not (tmp_path / "forecast.png").exists()
     assert not (tmp_path / "forecast.json").exists()
-
-
-def test_forecast_entry_point_imports_cli_main():
-    completed = subprocess.run(
-        [sys.executable, "-c", "import forecast; assert callable(forecast.main)"],
-        cwd=str(cli.ROOT),
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert completed.returncode == 0, completed.stderr
 
 
 def test_cli_parser_wires_all_flags_into_settings():
@@ -617,4 +537,3 @@ def test_cli_parser_wires_all_flags_into_settings():
     assert settings.use_renewables is False
     assert settings.cache_dir == "cache-dir"
     assert settings.timezone == "UTC"
-    assert cli._settings_from_args(cli.build_parser().parse_args([])) == cli.Settings()

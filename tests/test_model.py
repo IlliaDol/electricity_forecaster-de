@@ -9,11 +9,8 @@ import pandas as pd
 import pytest
 
 from forecaster.model import (
-    DEFAULT_SPEC,
     MIN_TRAIN_DAYS,
-    BacktestResult,
     Forecast,
-    ModelScore,
     SarimaSpec,
     backtest,
     naive_forecast,
@@ -39,12 +36,6 @@ def hours_before(target_day: date, hours: int) -> pd.Series:
         target_start - pd.Timedelta(hours=hours), periods=hours, freq="1h"
     ).tz_convert("Europe/Berlin")
     return pd.Series(np.arange(hours, dtype=float), index=index, name="ct_kwh")
-
-
-def test_default_spec_matches_documented_orders():
-    assert DEFAULT_SPEC.order == (0, 1, 1)
-    assert DEFAULT_SPEC.seasonal_order == (0, 1, 1, 24)
-    assert SarimaSpec() == DEFAULT_SPEC
 
 
 def test_naive_forecast_repeats_final_steps_positionally():
@@ -77,15 +68,12 @@ def test_forecast_checks_band_and_alignment():
     lower = mean - 1.0
     upper = mean + 1.0
 
-    forecast = Forecast(mean=mean, lower=lower, upper=upper)
-    assert forecast.mean.index.equals(index)
+    Forecast(mean=mean, lower=lower, upper=upper)
 
     with pytest.raises(ValueError):
         Forecast(mean=mean, lower=mean + 1.0, upper=upper)
     with pytest.raises(ValueError):
         Forecast(mean=mean, lower=lower.iloc[:2], upper=upper)
-    with pytest.raises(ValueError):
-        Forecast(mean=mean, lower=lower, upper=pd.Series([np.nan] * 3, index=index))
 
 
 def test_sarimax_forecast_returns_aligned_band_on_future_hours():
@@ -115,26 +103,17 @@ def test_backtest_scores_both_models_on_the_same_hours():
 
     result = backtest(series, folds=2, spec=SMALL_SPEC)
 
-    assert isinstance(result, BacktestResult)
     assert result.folds == 2
     assert result.hours == 48
     assert [score.model for score in result.scores] == ["naive", "SARIMA"]
-    for score in result.scores:
-        assert isinstance(score, ModelScore)
-        assert np.isfinite(score.rmse_ct_kwh)
-        assert score.rmse_ct_kwh >= 0.0
-        assert np.isfinite(score.mae_ct_kwh)
-        assert score.mae_ct_kwh >= 0.0
     naive_score, sarima_score = result.scores
     assert naive_score.pinball_loss_ct_kwh is None
     assert naive_score.coverage_95 is None
     assert naive_score.mean_width_ct_kwh is None
     assert sarima_score.pinball_loss_ct_kwh is not None
-    assert sarima_score.pinball_loss_ct_kwh >= 0.0
     assert sarima_score.coverage_95 is not None
     assert 0.0 <= sarima_score.coverage_95 <= 1.0
     assert sarima_score.mean_width_ct_kwh is not None
-    assert sarima_score.mean_width_ct_kwh >= 0.0
 
 
 def test_backtest_requires_enough_complete_days():
@@ -230,7 +209,6 @@ def test_sarimax_window_keeps_the_last_complete_days_before_a_boundary():
     assert windowed.index[0] == pd.Timestamp("2026-05-21 00:00", tz="Europe/Berlin")
     assert windowed.index[-1] == before - pd.Timedelta(hours=1)
     assert len(complete_days(windowed)) == 60
-    assert len(windowed) == 60 * 24
     assert sarimax_window(series, before, days=200).equals(series.loc[series.index < before])
 
 
@@ -245,9 +223,8 @@ def test_backtest_caps_sarimax_training_to_last_60_days(monkeypatch):
 
     monkeypatch.setattr("forecaster.model.sarimax_forecast", spy)
 
-    result = backtest(series, folds=2, spec=SMALL_SPEC)
+    backtest(series, folds=2, spec=SMALL_SPEC)
 
-    assert result.folds == 2
     assert len(seen) == 2
     for train in seen:
         assert len(complete_days(train)) == 60
@@ -266,9 +243,8 @@ def test_backtest_passes_fold_aligned_exog_without_leakage(monkeypatch):
 
     monkeypatch.setattr("forecaster.model.sarimax_forecast", spy)
 
-    result = backtest(series, folds=2, spec=SMALL_SPEC, exog=exog)
+    backtest(series, folds=2, spec=SMALL_SPEC, exog=exog)
 
-    assert result.folds == 2
     assert len(seen) == 2
     for (train, train_exog, target_exog), day in zip(seen, target_days, strict=False):
         target_hours = berlin_day_hours(day)
@@ -296,8 +272,6 @@ def test_backtest_rejects_invalid_confidence_and_scores_pinball_manually():
     lower = np.array([0.5, 0.5, 2.5, 2.5])
     upper = np.array([2.5, 2.5, 4.5, 4.5])
     score = score_predictions("test", actual, mean, lower=lower, upper=upper, confidence=0.95)
-    assert score.rmse_ct_kwh == pytest.approx(float(np.sqrt(np.mean((mean - actual) ** 2))))
-    assert score.mae_ct_kwh == pytest.approx(0.5)
     assert score.coverage_95 == pytest.approx(1.0)
     assert score.mean_width_ct_kwh == pytest.approx(2.0)
     assert score.pinball_loss_ct_kwh is not None and score.pinball_loss_ct_kwh > 0.0

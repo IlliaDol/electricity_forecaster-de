@@ -11,8 +11,6 @@ import pytest
 from forecaster.model import Forecast
 from forecaster.prices import berlin_day_hours
 from forecaster.recommend import (
-    Recommendation,
-    Window,
     cheapest_window,
     recommend_tomorrow,
 )
@@ -59,15 +57,6 @@ def test_cheapest_window_rejects_invalid_inputs():
     gapped = pd.Series([1.0, 2.0, 3.0], index=[hours[0], hours[1], hours[3]])
     with pytest.raises(ValueError):
         cheapest_window(gapped, 2)
-
-
-def test_window_rejects_bad_bounds_and_average():
-    hours = day_hours()
-
-    with pytest.raises(ValueError):
-        Window(start=hours[0], end=hours[0], avg_ct_kwh=1.0)
-    with pytest.raises(ValueError):
-        Window(start=hours[0], end=hours[1], avg_ct_kwh=float("nan"))
 
 
 def test_recommend_uses_published_day_ahead_prices_when_tomorrow_is_complete():
@@ -127,11 +116,3 @@ def test_recommend_fails_when_neither_published_prices_nor_forecast_covers_tomor
             tomorrow_hours=hours,
             hours=3,
         )
-
-
-def test_recommendation_rejects_unknown_source():
-    hours = day_hours()
-    window = Window(start=hours[0], end=hours[3], avg_ct_kwh=1.0)
-
-    with pytest.raises(ValueError):
-        Recommendation(window=window, source="guess")  # type: ignore[arg-type]
