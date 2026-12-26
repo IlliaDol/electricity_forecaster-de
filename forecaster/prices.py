@@ -1,8 +1,8 @@
 """Time axis, data contracts, and API fetches for DE-LU prices and renewables.
 
 The public price series contract: float ct/kWh values, indexed by tz-aware
-Europe/Berlin hour-start timestamps, sorted, unique, without gaps or NaNs.
-Only this module performs network I/O.
+local hour-start timestamps (default Europe/Berlin), sorted, unique, without
+gaps or NaNs. Only this module performs network I/O.
 """
 
 from __future__ import annotations
