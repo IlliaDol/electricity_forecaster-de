@@ -326,6 +326,43 @@ def test_cli_main_before_auction_forecasts_tomorrow_without_features(monkeypatch
     assert "day-ahead features do not cover the needed hours" in captured.err
 
 
+def test_cli_main_tolerates_one_day_published_data_lag(monkeypatch, tmp_path, capsys):
+    chart = tmp_path / "forecast.png"
+    price_data = tmp_path / "forecast.json"
+    prices = make_prices(days=18)  # Dec 2 .. Dec 19; now is Dec 20 (one-day lag)
+    features = make_features(prices.index)
+    calls = []
+
+    def forecast_spy(train, steps, *, exog=None, future_exog=None, spec=None, confidence=0.95):
+        calls.append({"steps": steps, "exog": exog, "future_exog": future_exog})
+        return fake_sarimax_forecast(
+            train,
+            steps,
+            exog=exog,
+            future_exog=future_exog,
+            spec=spec,
+            confidence=confidence,
+        )
+
+    monkeypatch.setattr(cli, "datetime", FixedDateTime)
+    monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
+    monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: features)
+    monkeypatch.setattr(cli, "sarimax_forecast", forecast_spy)
+    monkeypatch.setattr(cli, "backtest", fake_backtest)
+
+    assert cli.main(["--output-dir", str(tmp_path)]) == 0
+
+    assert chart.exists()
+    data = json.loads(price_data.read_text(encoding="utf-8"))
+    assert data["forecast_day"] == "2026-12-21"
+    assert data["recommendation"]["day"] == "2026-12-21"
+    assert data["recommendation"]["source"] == "forecast"
+    assert len(data["forecast"]) == 24
+    assert calls[0]["steps"] == 48
+    assert calls[1]["steps"] == 120
+    assert "day-ahead features do not cover the needed hours" in capsys.readouterr().err
+
+
 def test_cli_main_falls_back_without_incomplete_features(monkeypatch, tmp_path, capsys):
     chart = tmp_path / "forecast.png"
     prices = make_prices()
