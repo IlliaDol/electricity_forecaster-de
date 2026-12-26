@@ -141,7 +141,9 @@ def test_live_pages_share_requested_footer_and_removed_ui():
         assert "Updated " in page
 
     assert "DE-LU day-ahead · hourly" in prices
-    assert '<span class="dbg-sub">tweak the model for your preferences</span>' in index
+    assert "<h2>Debug panel</h2>" in index
+    assert "tweak the model for your preferences" not in index
+    assert "text-transform: uppercase" not in index
     assert "— local only, repo settings unchanged" not in index
     assert 'id="dbgMore"' not in index
     assert 'id="dbgConfig"' not in index
@@ -378,6 +380,7 @@ def test_live_pages_copy_reflects_current_hourly_full_map_site():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
     assert "updated automatically from the hourly forecast" in index
+    assert r"average (-?[\d.]+) ct\/kWh" in index
     assert "refreshed from the latest hourly run" in prices
     assert "Refreshes from forecast.json automatically." in prices
 
