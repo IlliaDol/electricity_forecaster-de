@@ -122,7 +122,6 @@ def _load_prices(settings: Settings, now: datetime, warnings: list[str]) -> tupl
 def _load_features(
     settings: Settings,
     now: datetime,
-    prices: pd.Series,
     future_hours: pd.DatetimeIndex,
     warnings: list[str],
 ) -> tuple[pd.DataFrame | None, str]:
@@ -203,9 +202,7 @@ def _sarimax_target_forecast(
         end=future_hours[-1],
         freq="1h",
     )
-    fitted = sarimax_forecast(
-        train, len(horizon), spec=DEFAULT_SPEC, confidence=settings.band
-    )
+    fitted = sarimax_forecast(train, len(horizon), spec=DEFAULT_SPEC, confidence=settings.band)
     if not fitted.mean.index.equals(horizon):
         raise DataError("SARIMAX forecast index does not match the target horizon")
     chosen = fitted.mean.index.isin(future_hours)
@@ -235,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
         forecast_day = max(days[-1], tomorrow)
         future_hours = berlin_day_hours(forecast_day, settings.timezone)
 
-        features, features_source = _load_features(settings, now, prices, future_hours, warnings)
+        features, features_source = _load_features(settings, now, future_hours, warnings)
 
         gbdt_backtest = None
         model_used = "SARIMAX"

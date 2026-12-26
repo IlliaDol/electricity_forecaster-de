@@ -407,9 +407,7 @@ def _combine_ec_payloads(
     first = payloads[0]
     if not isinstance(first, dict):
         raise DataError(f"{label} returned an unexpected payload")
-    metadata_keys = [
-        key for key in first if key not in {timestamp_key, value_key}
-    ]
+    metadata_keys = [key for key in first if key not in {timestamp_key, value_key}]
     combined = dict(first)
     merged_timestamps: list = []
     merged_values: list = []
@@ -773,9 +771,9 @@ def complete_days(series: pd.Series, timezone: str = DEFAULT_TIMEZONE) -> list[d
     )
     if local_index.tz is None:
         day_starts = day_starts.tz_localize(None)
-    expected_hours = (
-        (day_starts[1:] - day_starts[:-1]) / pd.Timedelta(hours=1)
-    ).to_numpy(dtype=float)
+    expected_hours = ((day_starts[1:] - day_starts[:-1]) / pd.Timedelta(hours=1)).to_numpy(
+        dtype=float
+    )
     observed = (
         pd.Series(1, index=local_index.normalize())
         .groupby(level=0)

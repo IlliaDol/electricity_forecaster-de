@@ -462,7 +462,7 @@ def test_load_features_falls_back_to_smard_when_primary_fails(monkeypatch, capsy
     warnings: list[str] = []
 
     result, source = cli._load_features(
-        cli.Settings(), FixedDateTime.now(tz=None), prices, future_hours, warnings
+        cli.Settings(), FixedDateTime.now(tz=None), future_hours, warnings
     )
 
     assert result is not None
@@ -482,7 +482,7 @@ def test_load_features_tolerates_historical_gaps_when_future_is_covered(monkeypa
     monkeypatch.setattr(cli, "fetch_renewables", lambda settings, *, now=None: partial)
 
     result, source = cli._load_features(
-        cli.Settings(), FixedDateTime.now(tz=None), prices, future_hours, warnings
+        cli.Settings(), FixedDateTime.now(tz=None), future_hours, warnings
     )
 
     assert result is not None
