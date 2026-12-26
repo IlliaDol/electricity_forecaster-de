@@ -7,13 +7,13 @@ An automated forecast for German/Luxembourg (DE-LU) day-ahead electricity prices
 - a lower-confidence speculative 3-day outlook after the forecast day (plain SARIMAX, mean only, dotted on the price graph and summarised in a separate per-day table);
 - a 14-fold rolling-origin backtest against naive and SARIMAX baselines (plus the GBDT when features cover every fold).
 
-**Updated:** 2026-12-23 20:48 CET
+**Updated:** 2026-12-26 02:19 CET
 
 ## Tomorrow at a glance
 
-2026-12-24: cheapest 3-hour window 02:00–05:00, average 0.35 ct/kWh (published day-ahead prices).
+2026-12-27: cheapest 3-hour window 03:00–06:00, average -1.47 ct/kWh (model forecast).
 
-## Forecast day: 2026-12-24
+## Forecast day: 2026-12-27
 
 ![GBDT forecast and recommended window](forecast.png)
 
@@ -23,9 +23,8 @@ Backtest over 14 folds (336 evaluated hours):
 
 | Model | RMSE (ct/kWh) |
 |---|---:|
-| naive | 4.73 |
-| SARIMA | 4.91 |
-| GBDT | 2.15 |
+| naive | 5.21 |
+| SARIMA | 4.64 |
 
 ## How it works
 
