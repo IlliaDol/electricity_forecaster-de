@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cheapest electricity window — DE-LU</title>
-<meta name="description" content="The cheapest 3-hour day-ahead electricity window for the forecast day, updated automatically from the scheduled forecast, with a local-only debug panel for what-if model preferences and degraded-run provenance warnings.">
+<meta name="description" content="The cheapest day-ahead electricity window for the forecast day, updated automatically from the scheduled forecast, with a local-only debug panel for what-if model preferences and degraded-run provenance warnings.">
 <style>
   :root {
     color-scheme: dark;
@@ -147,7 +147,7 @@
     </div>
     <div class="hero-grid">
       <div class="metric">
-        <span class="label">3-hour window</span>
+        <span class="label" id="windowLabel">Cheapest window</span>
         <span id="window" class="value">—</span>
       </div>
       <div class="metric">
@@ -169,7 +169,7 @@
       <h2 id="chartTitle">Forecast</h2>
     </div>
     <figure class="chart-wrap">
-      <img id="chart" alt="Day-ahead price forecast with 95% band and the recommended 3-hour window" tabindex="0" role="button" aria-label="Enlarge forecast chart">
+      <img id="chart" alt="Day-ahead price forecast with 95% band and the recommended cheapest window" tabindex="0" role="button" aria-label="Enlarge forecast chart">
     </figure>
   </section>
 
@@ -203,7 +203,7 @@
       <p class="dbg-status" id="dbgStatus">Loading…</p>
       <div class="dbg-controls" id="dbgControls" hidden>
         <div class="dbg-control">
-          <label for="dbgHours">Window length <output id="dbgHoursOut">3 h</output></label>
+          <label for="dbgHours">Window length <output id="dbgHoursOut">—</output></label>
           <select id="dbgHours"></select>
         </div>
         <div class="dbg-control">
@@ -308,7 +308,6 @@
 
   function $(id) { return document.getElementById(id); }
   var lastHash = null;
-  var lastDataHash = null;
   var DBG = null;
   var dbgPrefs = loadDbgPrefs();
   var chart = $("chart");
@@ -393,6 +392,7 @@
   function renderSummary(data, hashValue) {
     var rec = data.recommendation;
     var published = rec.source === "day-ahead";
+    $("windowLabel").textContent = rec.hours + "-hour window";
     $("day").textContent = rec.day;
     $("window").textContent = fmtTime.format(new Date(rec.start * 1000)) + "–" +
       fmtTime.format(new Date(rec.end * 1000));
@@ -448,7 +448,7 @@
   function initDbgControls() {
     var rec = DBG && DBG.data && DBG.data.recommendation;
     if (!rec) return;
-    var groundHours = Number(rec.hours) || 3;
+    var groundHours = Number(rec.hours) || 1;
     var maxHours = Math.max(8, groundHours);
     var hsel = $("dbgHours");
     if (hsel.options.length !== maxHours) {
@@ -478,7 +478,7 @@
   function applyDbgPrefs() {
     var rec = DBG && DBG.data && DBG.data.recommendation;
     if (!rec) return;
-    var groundHours = Number(rec.hours) || 3;
+    var groundHours = Number(rec.hours) || 1;
     var savedHours = dbgPrefs.hours != null ? Number(dbgPrefs.hours) : null;
     $("dbgHours").value = String(savedHours != null && savedHours >= 1 && savedHours <= Math.max(8, groundHours) ? Math.round(savedHours) : groundHours);
     $("dbgSource").value = (dbgPrefs.source === "published" || dbgPrefs.source === "forecast") ? dbgPrefs.source : "auto";
@@ -677,7 +677,7 @@
     }
     var data = DBG.data;
     var rec = data.recommendation;
-    var groundHours = Number(rec.hours) || 3;
+    var groundHours = Number(rec.hours) || 1;
     var prefs = readDbgPrefs();
 
     $("dbgHoursOut").textContent = prefs.hours + " h";
@@ -786,10 +786,74 @@
     });
   }
 
+  function isFiniteNumber(value) {
+    return typeof value === "number" && isFinite(value);
+  }
+
+  function validRows(rows, width) {
+    return Array.isArray(rows) && rows.length > 0 && rows.every(function (row) {
+      if (!Array.isArray(row) || row.length !== width) return false;
+      if (!isFiniteNumber(row[0]) || !isFiniteNumber(row[1])) return false;
+      return width < 3 || (isFiniteNumber(row[2]) && isFiniteNumber(row[3]));
+    });
+  }
+
   function isValidForecast(data) {
-    return !!(data && data.recommendation && data.forecast && data.history &&
-      data.model_used && data.price_source && data.features_source &&
-      typeof data.degraded === "boolean" && Array.isArray(data.warnings));
+    if (!data || typeof data !== "object") return false;
+    var rec = data.recommendation;
+    if (!rec || typeof rec !== "object") return false;
+    if (typeof rec.day !== "string" || !rec.day || typeof rec.source !== "string") return false;
+    if (!isFiniteNumber(rec.start) || !isFiniteNumber(rec.end) ||
+        !isFiniteNumber(rec.hours) || !isFiniteNumber(rec.avg_ct_kwh)) return false;
+    if (rec.hours <= 0 || rec.end <= rec.start) return false;
+    var backtest = data.backtest;
+    if (!backtest || typeof backtest !== "object") return false;
+    if (!isFiniteNumber(backtest.folds) || backtest.folds <= 0 ||
+        !isFiniteNumber(backtest.hours) || backtest.hours <= 0) return false;
+    if (!Array.isArray(backtest.scores) || !backtest.scores.length) return false;
+    if (!backtest.scores.every(function (score) {
+      if (!score || typeof score !== "object" || typeof score.model !== "string" || !score.model) return false;
+      if (!isFiniteNumber(score.rmse_ct_kwh) || !isFiniteNumber(score.mae_ct_kwh)) return false;
+      return (score.pinball_loss_ct_kwh == null || isFiniteNumber(score.pinball_loss_ct_kwh)) &&
+        (score.coverage_95 == null || isFiniteNumber(score.coverage_95)) &&
+        (score.mean_width_ct_kwh == null || isFiniteNumber(score.mean_width_ct_kwh));
+    })) return false;
+    if (!validRows(data.history, 2) || !validRows(data.forecast, 4)) return false;
+    if (!Array.isArray(data.outlook)) return false;
+    if (data.outlook.length && !validRows(data.outlook, 4)) return false;
+    if (typeof data.model_used !== "string" || !data.model_used) return false;
+    if (typeof data.price_source !== "string" || !data.price_source) return false;
+    if (typeof data.features_source !== "string" || !data.features_source) return false;
+    if (typeof data.updated_at !== "string" || !data.updated_at) return false;
+    if (typeof data.degraded !== "boolean" || !Array.isArray(data.warnings)) return false;
+    return data.warnings.every(function (warning) { return typeof warning === "string"; });
+  }
+
+  function stageError(stage, err) {
+    var error = err instanceof Error ? err : new Error(String(err));
+    error.stage = stage;
+    return error;
+  }
+
+  function setSourceLine(message) {
+    var line = $("sourceLine");
+    if (message) {
+      line.textContent = message;
+      line.hidden = false;
+    } else {
+      line.hidden = true;
+    }
+  }
+
+  function showDebugFailure(message) {
+    var statusEl = $("dbgStatus");
+    if (!statusEl) return;
+    statusEl.hidden = false;
+    statusEl.textContent = message;
+    ["dbgControls", "dbgReadout", "dbgPreview", "dbgActions"].forEach(function (id) {
+      var el = $(id);
+      if (el) el.hidden = true;
+    });
   }
 
   function refresh() {
@@ -797,25 +861,52 @@
     return fetchText(url)
       .then(function (text) {
         var h = hash(text);
-        if (h !== lastHash) {
-          var data = JSON.parse(text);
-          if (!isValidForecast(data)) throw new Error("unexpected forecast.json schema");
-          lastHash = h;
+        if (h === lastHash && DBG && DBG.data) {
+          $("stamp").textContent = stampText(DBG.data.updated_at);
+          return;
+        }
+        var data;
+        try {
+          data = JSON.parse(text);
+        } catch (err) {
+          throw stageError("parse", err);
+        }
+        if (!isValidForecast(data)) {
+          throw stageError("schema", new Error("unexpected forecast.json schema"));
+        }
+        var previous = DBG && DBG.data ? DBG : null;
+        try {
           DBG = { data: data, groundWin: null };
           renderSummary(data, h);
           initDbgControls();
           applyDbgPrefs();
           renderDebug();
-        } else if (DBG && DBG.data) {
-          $("stamp").textContent = stampText(DBG.data.updated_at);
+        } catch (err) {
+          DBG = previous;
+          throw stageError("render", err);
         }
+        lastHash = h;
+        setSourceLine("");
       })
       .catch(function (err) {
-        if (!lastHash) {
-          var line = $("sourceLine");
-          line.textContent = "Could not load forecast.json. Retrying.";
-          line.hidden = false;
+        var stage = err && err.stage;
+        var detail = err && err.message ? " (" + err.message + ")" : "";
+        var debugMessage;
+        if (stage === "render") {
+          setSourceLine("Could not display forecast.json" + detail + ". Retrying.");
+          debugMessage = "could not display forecast.json";
+        } else if (stage === "schema") {
+          setSourceLine("Invalid forecast.json schema" + detail + ". Retrying.");
+          debugMessage = "forecast.json schema invalid";
+        } else if (stage === "parse") {
+          setSourceLine("Invalid forecast.json" + detail + ". Retrying.");
+          debugMessage = "forecast.json is not valid JSON";
+        } else {
+          setSourceLine((DBG && DBG.data ? "Could not refresh" : "Could not load") +
+            " forecast.json. Retrying.");
+          debugMessage = "forecast.json unavailable";
         }
+        if (!DBG || !DBG.data) showDebugFailure(debugMessage);
         console.warn("refresh failed:", err);
       });
   }

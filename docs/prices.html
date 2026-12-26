@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Price graph — DE-LU electricity</title>
-<meta name="description" content="Hourly DE-LU day-ahead electricity prices: published history, the model forecast with its 95% band and a lower-confidence speculative 3-day outlook, refreshed from the latest forecast run.">
+<meta name="description" content="Hourly DE-LU day-ahead electricity prices: published history, the model forecast with its 95% band and a lower-confidence speculative multi-day outlook, refreshed from the latest forecast run.">
 <style>
   :root {
     color-scheme: dark;
@@ -101,7 +101,7 @@
     <div>
       <div class="eyebrow">DE-LU day-ahead · scheduled runs</div>
       <h1>Price graph</h1>
-      <p class="sub">Hourly published prices and the next day's model forecast with its 95% band, plus a lower-confidence speculative 3-day outlook (violet dots, plain SARIMAX mean only, separate per-day table). Refreshes from forecast.json automatically. Drag to pan, scroll to zoom, double-click to fit.</p>
+      <p class="sub">Hourly published prices and the next day's model forecast with its 95% band, plus a lower-confidence speculative multi-day outlook (violet dots, plain SARIMAX mean only, separate per-day table). Refreshes from forecast.json automatically. Drag to pan, scroll to zoom, double-click to fit.</p>
       <p id="provenance" class="provenance">Model: — · Prices: — · Features: —</p>
     </div>
   </header>
@@ -177,7 +177,7 @@
             <th scope="col">Day</th>
             <th scope="col">Avg ct/kWh</th>
             <th scope="col">Range</th>
-            <th scope="col">Cheapest 3 h</th>
+            <th scope="col" id="outlookCheapestHead">Cheapest window</th>
             <th scope="col">Widest 95% band</th>
           </tr>
         </thead>
@@ -295,18 +295,23 @@
 
   function renderSummary() {
     var rec = DATA.recommendation;
+    var winHours = Number(rec.hours) || 1;
+    $("outlookCheapestHead").textContent = "Cheapest " + winHours + " h";
     var source = rec.source === "day-ahead" ? "published prices" : DATA.model_used + " forecast";
     $("rec").textContent =
       "Cheapest " + rec.hours + " h · " + rec.day + " " +
       fmtTime.format(dateOf(rec.start)) + "–" + fmtTime.format(dateOf(rec.end)) + " · " +
       Number(rec.avg_ct_kwh).toFixed(2) + " ct/kWh · " + source;
+    var backtest = DATA.backtest || {};
+    var scores = Array.isArray(backtest.scores) ? backtest.scores : [];
     var parts = [];
-    (DATA.backtest.scores || []).forEach(function (score) {
-      parts.push(score.model + " " + Number(score.rmse_ct_kwh).toFixed(2));
+    scores.forEach(function (score) {
+      if (score && score.model) parts.push(score.model + " " + metricText(score.rmse_ct_kwh, false));
     });
     $("backtest").textContent =
-      "Backtest RMSE · " + parts.join(" · ") +
-      " ct/kWh · " + DATA.backtest.folds + " folds, " + DATA.backtest.hours + " h";
+      "Backtest RMSE · " + (parts.length ? parts.join(" · ") : "—") +
+      " ct/kWh · " + (backtest.folds != null ? backtest.folds : "—") + " folds, " +
+      (backtest.hours != null ? backtest.hours : "—") + " h";
     renderProvenance();
     renderDegraded();
     renderBacktest();
@@ -332,12 +337,15 @@
         });
         if (dayHalf > maxHalf) maxHalf = dayHalf;
         var best = null;
-        for (var i = 0; i + 3 <= rows.length; i++) {
-          var s = rows[i][1] + rows[i + 1][1] + rows[i + 2][1];
-          if (!best || s < best.sum) best = { sum: s, start: rows[i][0], end: rows[i + 2][0] + 3600 };
+        for (var i = 0; i + winHours <= rows.length; i++) {
+          var s = 0;
+          for (var j = 0; j < winHours; j++) s += rows[i + j][1];
+          if (!best || s < best.sum) {
+            best = { sum: s, start: rows[i][0], end: rows[i + winHours - 1][0] + 3600 };
+          }
         }
         var cheap = best
-          ? fmtTime.format(dateOf(best.start)) + "–" + fmtTime.format(dateOf(best.end)) + " · " + (best.sum / 3).toFixed(2)
+          ? fmtTime.format(dateOf(best.start)) + "–" + fmtTime.format(dateOf(best.end)) + " · " + (best.sum / winHours).toFixed(2)
           : "—";
         rowsHtml.push(
           "<tr><th scope=\"row\">" + fmtDay.format(dateOf(rows[0][0])) + "</th>" +
@@ -619,6 +627,55 @@
     b.addEventListener("click", function () { setRange(Number(b.dataset.days)); });
   });
 
+  function isFiniteNumber(value) {
+    return typeof value === "number" && isFinite(value);
+  }
+
+  function validRows(rows, width) {
+    return Array.isArray(rows) && rows.length > 0 && rows.every(function (row) {
+      if (!Array.isArray(row) || row.length !== width) return false;
+      if (!isFiniteNumber(row[0]) || !isFiniteNumber(row[1])) return false;
+      return width < 3 || (isFiniteNumber(row[2]) && isFiniteNumber(row[3]));
+    });
+  }
+
+  function isValidForecast(data) {
+    if (!data || typeof data !== "object") return false;
+    var rec = data.recommendation;
+    if (!rec || typeof rec !== "object") return false;
+    if (typeof rec.day !== "string" || !rec.day || typeof rec.source !== "string") return false;
+    if (!isFiniteNumber(rec.start) || !isFiniteNumber(rec.end) ||
+        !isFiniteNumber(rec.hours) || !isFiniteNumber(rec.avg_ct_kwh)) return false;
+    if (rec.hours <= 0 || rec.end <= rec.start) return false;
+    var backtest = data.backtest;
+    if (!backtest || typeof backtest !== "object") return false;
+    if (!isFiniteNumber(backtest.folds) || backtest.folds <= 0 ||
+        !isFiniteNumber(backtest.hours) || backtest.hours <= 0) return false;
+    if (!Array.isArray(backtest.scores) || !backtest.scores.length) return false;
+    if (!backtest.scores.every(function (score) {
+      if (!score || typeof score !== "object" || typeof score.model !== "string" || !score.model) return false;
+      if (!isFiniteNumber(score.rmse_ct_kwh) || !isFiniteNumber(score.mae_ct_kwh)) return false;
+      return (score.pinball_loss_ct_kwh == null || isFiniteNumber(score.pinball_loss_ct_kwh)) &&
+        (score.coverage_95 == null || isFiniteNumber(score.coverage_95)) &&
+        (score.mean_width_ct_kwh == null || isFiniteNumber(score.mean_width_ct_kwh));
+    })) return false;
+    if (!validRows(data.history, 2) || !validRows(data.forecast, 4)) return false;
+    if (!Array.isArray(data.outlook)) return false;
+    if (data.outlook.length && !validRows(data.outlook, 4)) return false;
+    if (typeof data.model_used !== "string" || !data.model_used) return false;
+    if (typeof data.price_source !== "string" || !data.price_source) return false;
+    if (typeof data.features_source !== "string" || !data.features_source) return false;
+    if (typeof data.updated_at !== "string" || !data.updated_at) return false;
+    if (typeof data.degraded !== "boolean" || !Array.isArray(data.warnings)) return false;
+    return data.warnings.every(function (warning) { return typeof warning === "string"; });
+  }
+
+  function stageError(stage, err) {
+    var error = err instanceof Error ? err : new Error(String(err));
+    error.stage = stage;
+    return error;
+  }
+
   function refresh() {
     var url = DATA_URL + (DATA_URL.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
     return fetch(url, { cache: "no-store" })
@@ -628,22 +685,44 @@
       })
       .then(function (text) {
         var h = hash(text);
-        if (h !== lastHash) {
-          var data = JSON.parse(text);
-          if (!data || !data.recommendation || !Array.isArray(data.history) || !Array.isArray(data.forecast) ||
-              !data.model_used || !data.price_source || !data.features_source ||
-              typeof data.degraded !== "boolean" || !Array.isArray(data.warnings)) {
-            throw new Error("unexpected forecast.json schema");
-          }
-          lastHash = h;
-          setData(data);
-          $("empty").hidden = true;
-        } else {
+        if (h === lastHash && DATA) {
           $("stamp").textContent = "Updated " + isoLocal(DATA.updated_at) + " (Berlin) · checked " + stampNow();
+          return;
         }
+        var data;
+        try {
+          data = JSON.parse(text);
+        } catch (err) {
+          throw stageError("parse", err);
+        }
+        if (!isValidForecast(data)) {
+          throw stageError("schema", new Error("unexpected forecast.json schema"));
+        }
+        var previousData = DATA, previousPoints = POINTS;
+        try {
+          setData(data);
+        } catch (err) {
+          DATA = previousData;
+          POINTS = previousPoints;
+          throw stageError("render", err);
+        }
+        $("empty").hidden = true;
+        lastHash = h;
       })
       .catch(function (err) {
-        if (!DATA) $("empty").textContent = "Could not load forecast.json — retrying…";
+        var stage = err && err.stage;
+        var detail = err && err.message ? " (" + err.message + ")" : "";
+        if (!DATA) {
+          if (stage === "render") {
+            $("empty").textContent = "Could not display forecast.json" + detail + " — retrying…";
+          } else if (stage === "schema") {
+            $("empty").textContent = "Invalid forecast.json schema" + detail + " — retrying…";
+          } else if (stage === "parse") {
+            $("empty").textContent = "Invalid forecast.json" + detail + " — retrying…";
+          } else {
+            $("empty").textContent = "Could not load forecast.json — retrying…";
+          }
+        }
         console.warn("refresh failed:", err);
       });
   }
