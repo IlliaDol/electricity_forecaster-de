@@ -14,7 +14,7 @@ lower-confidence speculative 3-day outlook (plain SARIMAX, mean only, separate p
 14-fold rolling backtest against naive and SARIMAX baselines, for the README, `forecast.json` and
 the live Pages price graph.
 
-What makes the shape non-obvious is the data source, verified live on 2026-12-20 and 2026-12-21:
+What makes the shape non-obvious is the data source, verified live on 2026-12-20 and 2026-12-21, with the SMARD fallback verified live on 2026-12-26:
 
 - `GET https://api.energy-charts.info/price?bzn=DE-LU&start=YYYY-MM-DD&end=YYYY-MM-DD`, no API key.
   Response carries `unix_seconds` (UTC epoch), `price` (EUR/MWh), `unit` (`"EUR / MWh"`),
@@ -33,14 +33,25 @@ What makes the shape non-obvious is the data source, verified live on 2026-12-20
   load forecasts reached tomorrow (2026-12-22 23:45). A run whose forecast day is not covered by
   wind/solar prints a warning and falls back to plain SARIMAX; when they do cover it, the GBDT
   uses them as day-ahead features.
+- **Fallback when Energy-Charts is unavailable.** If the price fetch raises `DataError` (for
+  example the HTTP 503 outage observed 2026-12-24..26), the CLI falls back to the Bundesnetzagentur
+  SMARD.de chart-data API: filter `4169` / region `DE-LU` for hourly day-ahead prices, and filters
+  `125` solar, `123` wind onshore, `3791` wind offshore and `411` load under region `DE` for
+  day-ahead forecasts. SMARD publishes weekly hourly chunks (167-169 hours across DST weeks); the
+  fallback reads all chunks overlapping the 1095-day window, drops unpublished trailing nulls,
+  enforces the same Berlin hourly alignment and gap contract (up to 3 h interpolated; longer fails)
+  and converts EUR/MWh by /10 to ct/kWh and MW by /1000 to GW. A run stays green and uses GBDT
+  whenever the SMARD features cover the forecast day; otherwise it still warns and falls back to
+  plain SARIMAX.
 
 So one fetched series mixes history and already-known tomorrow. Which day is published, which day
 is forecast, and what the recommendation rests on must be **derived** from the data, never assumed
 ("last 24 rows = tomorrow" is wrong half the day).
 
-Systems the design touches: the Energy-Charts price and public-power-forecast APIs (the only
-external runtime dependencies), the GitHub Actions runner (UTC hourly cron, git push, workflow_run
-maps), the repo's `README.md`, `forecast.png` and `forecast.json` as published artifacts plus the
+Systems the design touches: the Energy-Charts price and public-power-forecast APIs with the
+SMARD.de chart-data fallback (the only external runtime dependencies), the GitHub Actions runner
+(UTC hourly cron, git push, workflow_run maps), the repo's `README.md`, `forecast.png` and
+`forecast.json` as published artifacts plus the
 live Pages pages `docs/index.html`, `docs/prices.html`, `docs/architecture.html`,
 `docs/file-map.html`, `docs/project-map.html` and `docs/repo-map*.html`, and the local Python
 environment (3.12 in CI, 3.14 locally; requests, pandas, numpy, statsmodels, scikit-learn,
@@ -107,7 +118,7 @@ The build order is also the ARIMA learning path; each step adds one visible part
 
 | Concept | Meaning | Invariant |
 |---|---|---|
-| Settings | The tunables: bidding zone DE-LU, timezone Europe/Berlin, 1095 days of history, 3-hour window, 14 backtest folds, 3 outlook days, 95 % band, Energy-Charts price and forecast URLs, retry attempts/backoff, features toggle. Immutable, one owner of every constant. | Created once with defaults; nothing else hard-codes these numbers; retry attempts >= 1 and backoff >= 0; outlook days >= 0. |
+| Settings | The tunables: bidding zone DE-LU, timezone Europe/Berlin, 1095 days of history, 3-hour window, 14 backtest folds, 3 outlook days, 95 % band, Energy-Charts price and forecast URLs, SMARD fallback base URL/filters/regions, retry attempts/backoff, features toggle. Immutable, one owner of every constant. | Created once with defaults; nothing else hard-codes these numbers; retry attempts >= 1 and backoff >= 0; outlook days >= 0. |
 | Price series | Hourly prices in **ct/kWh**, indexed by Europe/Berlin hour-start timestamps. | Float, sorted, unique hours, no gaps, no NaNs. Only the parsing step creates one; gaps up to 3 h in the source are interpolated, longer gaps fail. |
 | Renewable features | Day-ahead solar, wind and load forecasts in **GW**, hourly, same Europe/Berlin index: `solar_gw`, `wind_onshore_gw`, `wind_offshore_gw`, `load_gw`. | Day-ahead features for the GBDT (calendar/lags/fundamentals) and SARIMAX exogenous regressors; used only when they cover every needed hour, otherwise the run warns and falls back to plain SARIMAX. |
 | Model spec | The ARIMA and seasonal ARIMA orders as an explicit value. | Default is `(0,1,1)(0,1,1,24)`; tests and experiments can use other orders. |
@@ -530,7 +541,7 @@ Remaining risks:
 V1.2 plus round-2 model/outlook/calibration, the hourly workflow, live page cleanup, three-column
 graph layout with tests shown by default, graph drawing/search and generated maps are implemented and deployed: **108 offline tests
 pass** with `python -m pytest -q`, a live `python forecast.py` run generates `README.md`,
-`forecast.png` and `forecast.json` from live Energy-Charts data, and the Repository map workflow
+`forecast.png` and `forecast.json` from live Energy-Charts or SMARD fallback data, and the Repository map workflow
 publishes `docs/` to GitHub Pages on `main`.
 
 Next: iterate on owner requests, keep the gate ledgers and generated maps current, and monitor the

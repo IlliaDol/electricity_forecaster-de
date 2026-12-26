@@ -8,6 +8,7 @@ Only this module performs network I/O.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+import math
 import time
 from zoneinfo import ZoneInfo
 
@@ -34,6 +35,15 @@ RENEWABLE_COLUMNS = {
     "load": "load_gw",
 }
 MEGAWATT_PER_GIGAWATT = 1000.0
+EUR_MWH_PER_CT_KWH = 10.0
+SMARD_HOUR = pd.Timedelta(hours=1)
+SMARD_WEEK = pd.Timedelta(days=7)
+SMARD_FORECAST_FILTERS = {
+    "solar": "125",
+    "wind_onshore": "123",
+    "wind_offshore": "3791",
+    "load": "411",
+}
 QUARTER = pd.Timedelta(minutes=15)
 MAX_REPAIRABLE_GAP = pd.Timedelta(hours=3)
 REQUEST_TIMEOUT_SECONDS = 30.0
@@ -295,6 +305,180 @@ def fetch_renewables(
     if frame.isna().any().any():
         raise DataError("renewables series do not share a complete hourly index")
     return frame
+
+
+def _fetch_smard_hourly_series(
+    settings: Settings,
+    *,
+    filter_id: str,
+    region: str,
+    label: str,
+    divisor: float,
+    name: str,
+    now: datetime | None,
+    session: requests.Session | None,
+) -> pd.Series:
+    """Fetch one SMARD hourly series over the run window as a clean Berlin series."""
+    tz = ZoneInfo(settings.timezone)
+    local_now = _local_now(now, tz)
+    start, end = request_dates(settings, local_now.date())
+    win_start = pd.Timestamp(start.isoformat(), tz=settings.timezone)
+    win_end = pd.Timestamp((end + timedelta(days=1)).isoformat(), tz=settings.timezone)
+    base = settings.smard_base_url.rstrip("/")
+    index_payload = _get_json(
+        f"{base}/{filter_id}/{region}/index_hour.json",
+        {},
+        session=session,
+        settings=settings,
+        label=f"SMARD {label} index",
+    )
+    if not isinstance(index_payload, dict) or not isinstance(
+        index_payload.get("timestamps"), list
+    ):
+        raise DataError(f"SMARD {label} index has an unexpected shape")
+    raw_timestamps = index_payload["timestamps"]
+    if not raw_timestamps:
+        raise DataError(f"SMARD {label} index is empty")
+    try:
+        chunk_starts = pd.to_datetime(raw_timestamps, unit="ms", utc=True)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise DataError(f"SMARD {label} index timestamps are invalid") from exc
+    if chunk_starts.isna().any():
+        raise DataError(f"SMARD {label} index timestamps contain nulls")
+    selected = [
+        raw
+        for raw, ts in zip(raw_timestamps, chunk_starts)
+        if ts + SMARD_WEEK > win_start and ts < win_end
+    ]
+    if not selected:
+        raise DataError(f"SMARD {label} index has no chunks for the requested window")
+
+    points: dict[int, float] = {}
+    for raw_ts in selected:
+        chunk = _get_json(
+            f"{base}/{filter_id}/{region}/{filter_id}_{region}_hour_{raw_ts}.json",
+            {},
+            session=session,
+            settings=settings,
+            label=f"SMARD {label} chunk {raw_ts}",
+        )
+        if not isinstance(chunk, dict) or not isinstance(chunk.get("series"), list):
+            raise DataError(f"SMARD {label} chunk {raw_ts} has an unexpected shape")
+        for point in chunk["series"]:
+            if not (isinstance(point, (list, tuple)) and len(point) == 2):
+                raise DataError(f"SMARD {label} chunk {raw_ts} has a malformed point")
+            ms, value = point
+            if value is None:
+                continue
+            if not isinstance(ms, (int, float)) or isinstance(ms, bool):
+                raise DataError(f"SMARD {label} chunk {raw_ts} has a malformed timestamp")
+            try:
+                numeric = float(value)
+            except (TypeError, ValueError) as exc:
+                raise DataError(
+                    f"SMARD {label} chunk {raw_ts} has a non-numeric value"
+                ) from exc
+            if not math.isfinite(numeric):
+                raise DataError(f"SMARD {label} chunk {raw_ts} has a non-finite value")
+            points[int(ms)] = numeric
+    if not points:
+        raise DataError(f"SMARD {label} returned no hourly values")
+
+    utc_index = pd.to_datetime(list(points.keys()), unit="ms", utc=True)
+    series = pd.Series(
+        list(points.values()), index=utc_index, dtype="float64"
+    ).sort_index()
+    series.index = series.index.tz_convert(settings.timezone)
+    series = series.loc[(series.index >= win_start) & (series.index < win_end)]
+    if series.empty:
+        raise DataError(f"SMARD {label} has no values in the requested window")
+    if not series.index.is_monotonic_increasing or not series.index.is_unique:
+        raise DataError(f"SMARD {label} timestamps are not strictly increasing")
+    if (
+        (series.index.minute != 0).any()
+        or (series.index.second != 0).any()
+        or (series.index.microsecond != 0).any()
+        or (series.index.nanosecond != 0).any()
+    ):
+        raise DataError(f"SMARD {label} timestamps are not aligned to hour boundaries")
+    for position in range(len(series) - 1):
+        step = series.index[position + 1] - series.index[position]
+        if step > SMARD_HOUR + MAX_REPAIRABLE_GAP:
+            missing = step - SMARD_HOUR
+            at = series.index[position]
+            raise DataError(
+                f"SMARD {label} has a gap of {missing} after {at:%Y-%m-%d %H:%M %Z}; "
+                f"gaps longer than {MAX_REPAIRABLE_GAP} are not repaired"
+            )
+    if len(series) >= 2:
+        grid = pd.date_range(series.index[0], series.index[-1], freq="1h")
+        if len(grid) != len(series):
+            series = series.reindex(grid).interpolate(method="time")
+    if series.isna().any():
+        raise DataError(f"SMARD {label} hourly series contains nulls")
+    series = series / divisor
+    series.name = name
+    return series
+
+
+def fetch_prices_smard(
+    settings: Settings = DEFAULT_SETTINGS,
+    *,
+    now: datetime | None = None,
+    session: requests.Session | None = None,
+) -> pd.Series:
+    """Fetch DE-LU day-ahead prices from SMARD (fallback when Energy-Charts is down)."""
+    tz = ZoneInfo(settings.timezone)
+    resolved_now = _local_now(now, tz)
+    active = session if session is not None else requests.Session()
+    try:
+        return _fetch_smard_hourly_series(
+            settings,
+            filter_id=settings.smard_price_filter,
+            region=settings.smard_price_region,
+            label="price API",
+            divisor=EUR_MWH_PER_CT_KWH,
+            name="ct_kwh",
+            now=resolved_now,
+            session=active,
+        )
+    finally:
+        if session is None:
+            active.close()
+
+
+def fetch_renewables_smard(
+    settings: Settings = DEFAULT_SETTINGS,
+    *,
+    now: datetime | None = None,
+    session: requests.Session | None = None,
+) -> pd.DataFrame:
+    """Fetch SMARD day-ahead solar, wind and load forecast history as hourly GW columns."""
+    tz = ZoneInfo(settings.timezone)
+    resolved_now = _local_now(now, tz)
+    active = session if session is not None else requests.Session()
+    try:
+        series: list[pd.Series] = []
+        for production_type in RENEWABLE_TYPES:
+            series.append(
+                _fetch_smard_hourly_series(
+                    settings,
+                    filter_id=SMARD_FORECAST_FILTERS[production_type],
+                    region=settings.smard_renewables_region,
+                    label=f"renewables API ({production_type})",
+                    divisor=MEGAWATT_PER_GIGAWATT,
+                    name=RENEWABLE_COLUMNS[production_type],
+                    now=resolved_now,
+                    session=active,
+                )
+            )
+        frame = pd.concat(series, axis=1, join="inner")
+        if frame.isna().any().any():
+            raise DataError("renewables series do not share a complete hourly index")
+        return frame
+    finally:
+        if session is None:
+            active.close()
 
 
 def berlin_day_hours(day: date) -> pd.DatetimeIndex:

@@ -20,7 +20,9 @@ from .prices import (
     berlin_day_hours,
     complete_days,
     fetch_prices,
+    fetch_prices_smard,
     fetch_renewables,
+    fetch_renewables_smard,
 )
 from .recommend import recommend_tomorrow
 from .report import build_price_data, format_recommendation, render_readme
@@ -54,6 +56,19 @@ def _write_outputs(figure, readme: str, price_json: str) -> None:
             data_tmp.unlink()
 
 
+def _load_prices(settings: Settings, now: datetime) -> pd.Series:
+    """Fetch prices from Energy-Charts, falling back to SMARD when it is unavailable."""
+    try:
+        return fetch_prices(settings, now=now)
+    except DataError as exc:
+        print(
+            f"warning: Energy-Charts price API unavailable ({exc}); "
+            "falling back to SMARD",
+            file=sys.stderr,
+        )
+        return fetch_prices_smard(settings, now=now)
+
+
 def _load_features(
     settings: Settings,
     now: datetime,
@@ -66,8 +81,19 @@ def _load_features(
     try:
         features = fetch_renewables(settings, now=now)
     except DataError as exc:
-        print(f"warning: day-ahead features unavailable: {exc}", file=sys.stderr)
-        return None
+        print(
+            f"warning: Energy-Charts day-ahead features unavailable ({exc}); "
+            "trying SMARD",
+            file=sys.stderr,
+        )
+        try:
+            features = fetch_renewables_smard(settings, now=now)
+        except DataError as fallback_exc:
+            print(
+                f"warning: day-ahead features unavailable: {fallback_exc}",
+                file=sys.stderr,
+            )
+            return None
     needed = pd.Index(future_hours).union(prices.index[prices.index <= future_hours[-1]])
     if features.reindex(needed).isna().any().any():
         print(
@@ -117,7 +143,7 @@ def main() -> int:
     settings = Settings()
     try:
         now = datetime.now(ZoneInfo(settings.timezone))
-        prices = fetch_prices(settings, now=now)
+        prices = _load_prices(settings, now)
         days = complete_days(prices)
         if not days:
             raise DataError("no complete Berlin day found in fetched prices")

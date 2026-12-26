@@ -333,12 +333,20 @@ def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, cap
     template = make_template(tmp_path)
     prices = make_prices()
 
+    def failing_primary_prices(settings, *, now=None):
+        raise DataError("Energy-Charts price API is down")
+
     def failing_features(settings, *, now=None):
-        raise DataError("renewables API is down")
+        raise DataError("Energy-Charts renewables API is down")
+
+    def failing_smard_features(settings, *, now=None):
+        raise DataError("SMARD renewables API is down")
 
     monkeypatch.setattr(cli, "datetime", FixedDateTime)
-    monkeypatch.setattr(cli, "fetch_prices", lambda settings, *, now=None: prices)
+    monkeypatch.setattr(cli, "fetch_prices", failing_primary_prices)
+    monkeypatch.setattr(cli, "fetch_prices_smard", lambda settings, *, now=None: prices)
     monkeypatch.setattr(cli, "fetch_renewables", failing_features)
+    monkeypatch.setattr(cli, "fetch_renewables_smard", failing_smard_features)
     monkeypatch.setattr(cli, "sarimax_forecast", fake_sarimax_forecast)
     monkeypatch.setattr(cli, "backtest", fake_backtest)
     monkeypatch.setattr(cli, "TEMPLATE_PATH", template)
@@ -348,16 +356,46 @@ def test_cli_main_falls_back_when_feature_fetch_fails(monkeypatch, tmp_path, cap
 
     assert cli.main() == 0
 
-    assert "day-ahead features unavailable" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "falling back to SMARD" in err
+    assert "trying SMARD" in err
+    assert "day-ahead features unavailable" in err
     assert (tmp_path / "forecast.json").exists()
+
+
+def test_load_features_falls_back_to_smard_when_primary_fails(monkeypatch, capsys):
+    prices = make_prices()
+    future_hours = berlin_day_hours(date(2026, 12, 21))
+    needed = pd.Index(future_hours).union(prices.index[prices.index <= future_hours[-1]])
+    features = make_features(needed)
+
+    def failing_primary(settings, *, now=None):
+        raise DataError("Energy-Charts features are down")
+
+    monkeypatch.setattr(cli, "fetch_renewables", failing_primary)
+    monkeypatch.setattr(
+        cli, "fetch_renewables_smard", lambda settings, *, now=None: features
+    )
+
+    result = cli._load_features(
+        cli.Settings(), FixedDateTime.now(tz=None), prices, future_hours
+    )
+
+    assert result is not None
+    assert result.equals(features)
+    assert "trying SMARD" in capsys.readouterr().err
 
 
 def test_cli_main_turns_expected_data_error_into_exit_code_one(monkeypatch, tmp_path, capsys):
     def boom(settings, *, now=None):
-        raise DataError("API is down")
+        raise DataError("Energy-Charts API is down")
+
+    def smard_boom(settings, *, now=None):
+        raise DataError("SMARD is down")
 
     monkeypatch.setattr(cli, "datetime", FixedDateTime)
     monkeypatch.setattr(cli, "fetch_prices", boom)
+    monkeypatch.setattr(cli, "fetch_prices_smard", smard_boom)
     monkeypatch.setattr(cli, "README_PATH", tmp_path / "README.md")
     monkeypatch.setattr(cli, "CHART_PATH", tmp_path / "forecast.png")
     monkeypatch.setattr(cli, "PRICE_DATA_PATH", tmp_path / "forecast.json")
@@ -365,7 +403,8 @@ def test_cli_main_turns_expected_data_error_into_exit_code_one(monkeypatch, tmp_
     assert cli.main() == 1
 
     captured = capsys.readouterr()
-    assert "error: API is down" in captured.err
+    assert "falling back to SMARD" in captured.err
+    assert "error: SMARD is down" in captured.err
     assert not (tmp_path / "README.md").exists()
     assert not (tmp_path / "forecast.png").exists()
     assert not (tmp_path / "forecast.json").exists()

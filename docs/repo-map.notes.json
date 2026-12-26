@@ -11,7 +11,7 @@
   ],
   "per_file": {
     "forecaster/config.py": "The single owner of every tunable: 1095 days of history, 14 backtest folds, 3 outlook days, 95% band, endpoints, retry policy and the day-ahead features toggle.",
-    "forecaster/prices.py": "Only file that talks to the network; turns Energy-Charts price and solar/wind/load forecast JSON into clean hourly series, with retry, backoff and short-gap repair.",
+    "forecaster/prices.py": "Only file that talks to the network; turns Energy-Charts price and solar/wind/load forecast JSON into clean hourly series, with retry, backoff and short-gap repair; falls back to SMARD.de weekly hourly chunks (filter 4169 DE-LU prices, filters 125/123/3791/411 DE forecasts) when Energy-Charts is unavailable.",
     "forecaster/model.py": "Naive baseline, SARIMAX forecast with a 95% band (optional aligned wind/solar features), 60-day training window and the rolling-origin backtest.",
     "forecaster/recommend.py": "Picks the cheapest contiguous window and decides day-ahead vs forecast.",
     "forecaster/chart.py": "Matplotlib figure: 48 h history, forecast band, the published outcome when known, and the shaded window.",

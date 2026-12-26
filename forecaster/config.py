@@ -19,6 +19,10 @@ class Settings:
     api_url: str = "https://api.energy-charts.info/price"
     renewables_url: str = "https://api.energy-charts.info/public_power_forecast"
     renewables_country: str = "de"
+    smard_base_url: str = "https://www.smard.de/app/chart_data"
+    smard_price_filter: str = "4169"
+    smard_price_region: str = "DE-LU"
+    smard_renewables_region: str = "DE"
     use_renewables: bool = True
     request_attempts: int = 4
     request_backoff_seconds: float = 5.0

@@ -37,7 +37,9 @@ from forecaster.prices import (
     berlin_day_hours,
     complete_days,
     fetch_prices,
+    fetch_prices_smard,
     fetch_renewables,
+    fetch_renewables_smard,
     parse_payload,
     parse_renewables_payload,
     request_dates,
@@ -377,6 +379,21 @@ class FakeSession:
 FAST = Settings(request_attempts=3, request_backoff_seconds=0.0)
 
 
+def smard_chunk(start_berlin: pd.Timestamp, values: list[float | None]) -> dict:
+    """Synthetic SMARD weekly chunk: hourly points with Berlin-aligned timestamps."""
+    hours = pd.date_range(start_berlin, periods=len(values), freq="1h")
+    return {
+        "meta_data": {"version": 1},
+        "series": [
+            [int(ts.timestamp() * 1000), value] for ts, value in zip(hours, values)
+        ],
+    }
+
+
+def smard_index(chunk_starts: list[pd.Timestamp]) -> dict:
+    return {"timestamps": [int(ts.timestamp() * 1000) for ts in chunk_starts]}
+
+
 def test_parse_names_series_ct_kwh():
     assert parse_payload(load_payload()).name == "ct_kwh"
 
@@ -543,6 +560,109 @@ def test_fetch_renewables_retries_a_rate_limit():
 
     assert len(session.calls) == 5
     assert list(frame.columns) == ["solar_gw", "wind_onshore_gw", "wind_offshore_gw", "load_gw"]
+
+
+def test_fetch_prices_smard_reads_weekly_chunks_over_window():
+    settings = Settings(history_days=7)
+    earlier_start = pd.Timestamp("2026-12-07 00:00", tz="Europe/Berlin")
+    chunk1_start = pd.Timestamp("2026-12-14 00:00", tz="Europe/Berlin")
+    chunk2_start = pd.Timestamp("2026-12-21 00:00", tz="Europe/Berlin")
+    session = FakeSession(
+        FakeResponse(smard_index([earlier_start, chunk1_start, chunk2_start])),
+        FakeResponse(smard_chunk(chunk1_start, [100.0 + i for i in range(168)])),
+        FakeResponse(smard_chunk(chunk2_start, [200.0 + i for i in range(168)])),
+    )
+
+    series = fetch_prices_smard(settings, now=NOW, session=session)
+
+    assert series.name == "ct_kwh"
+    assert str(series.index.tz) == "Europe/Berlin"
+    assert len(series) == 7 * 24
+    assert series.index[0] == pd.Timestamp("2026-12-15 00:00", tz="Europe/Berlin")
+    assert series.index[-1] == pd.Timestamp("2026-12-21 23:00", tz="Europe/Berlin")
+    assert series.iloc[0] == pytest.approx((100.0 + 24) / 10.0)
+    assert series.iloc[-1] == pytest.approx((200.0 + 23) / 10.0)
+    chunk1_ms = int(chunk1_start.timestamp() * 1000)
+    chunk2_ms = int(chunk2_start.timestamp() * 1000)
+    assert [call["url"] for call in session.calls] == [
+        f"{settings.smard_base_url}/4169/DE-LU/index_hour.json",
+        f"{settings.smard_base_url}/4169/DE-LU/4169_DE-LU_hour_{chunk1_ms}.json",
+        f"{settings.smard_base_url}/4169/DE-LU/4169_DE-LU_hour_{chunk2_ms}.json",
+    ]
+    assert all(call["params"] == {} for call in session.calls)
+
+
+def test_fetch_prices_smard_ignores_unpublished_future_nulls():
+    settings = Settings(history_days=1)
+    chunk_start = pd.Timestamp("2026-12-21 00:00", tz="Europe/Berlin")
+    session = FakeSession(
+        FakeResponse(smard_index([chunk_start])),
+        FakeResponse(smard_chunk(chunk_start, [123.0] * 24 + [None] * 144)),
+    )
+
+    series = fetch_prices_smard(settings, now=NOW, session=session)
+
+    assert len(series) == 24
+    assert series.iloc[0] == pytest.approx(12.3)
+    assert series.index[-1] == pd.Timestamp("2026-12-21 23:00", tz="Europe/Berlin")
+
+
+def test_fetch_prices_smard_handles_fall_back_dst_day():
+    settings = Settings(history_days=1)
+    now = datetime(2026, 10, 24, 18, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+    chunk_start = pd.Timestamp("2026-10-19 00:00", tz="Europe/Berlin")
+    session = FakeSession(
+        FakeResponse(smard_index([chunk_start])),
+        FakeResponse(smard_chunk(chunk_start, [100.0] * 169)),
+    )
+
+    series = fetch_prices_smard(settings, now=now, session=session)
+
+    assert len(series) == 25
+    assert series.index[0] == pd.Timestamp("2026-10-25 00:00", tz="Europe/Berlin")
+    assert series.index[-1] == pd.Timestamp("2026-10-25 23:00", tz="Europe/Berlin")
+    assert series.index.is_unique
+    assert str(series.index[3].tz) == "Europe/Berlin"
+
+
+def test_fetch_prices_smard_rejects_a_gap_longer_than_three_hours():
+    settings = Settings(history_days=1)
+    chunk_start = pd.Timestamp("2026-12-21 00:00", tz="Europe/Berlin")
+    chunk = smard_chunk(chunk_start, [100.0] * 24)
+    del chunk["series"][5:11]
+    session = FakeSession(FakeResponse(smard_index([chunk_start])), FakeResponse(chunk))
+
+    with pytest.raises(DataError, match="gap"):
+        fetch_prices_smard(settings, now=NOW, session=session)
+
+
+def test_fetch_renewables_smard_uses_forecast_filters_and_gw_columns():
+    settings = Settings(history_days=1)
+    chunk_start = pd.Timestamp("2026-12-21 00:00", tz="Europe/Berlin")
+    values = [("125", 1000.0), ("123", 2000.0), ("3791", 3000.0), ("411", 4000.0)]
+    outcomes = []
+    for _, value in values:
+        outcomes.append(FakeResponse(smard_index([chunk_start])))
+        outcomes.append(FakeResponse(smard_chunk(chunk_start, [value] * 24)))
+    session = FakeSession(*outcomes)
+
+    frame = fetch_renewables_smard(settings, now=NOW, session=session)
+
+    assert list(frame.columns) == [
+        "solar_gw",
+        "wind_onshore_gw",
+        "wind_offshore_gw",
+        "load_gw",
+    ]
+    assert len(frame) == 24
+    assert frame.iloc[0].tolist() == pytest.approx([1.0, 2.0, 3.0, 4.0])
+    chunk_ms = int(chunk_start.timestamp() * 1000)
+    base = settings.smard_base_url
+    expected_urls = []
+    for filter_id, _ in values:
+        expected_urls.append(f"{base}/{filter_id}/DE/index_hour.json")
+        expected_urls.append(f"{base}/{filter_id}/DE/{filter_id}_DE_hour_{chunk_ms}.json")
+    assert [call["url"] for call in session.calls] == expected_urls
 
 
 def test_settings_reject_invalid_retry_values():

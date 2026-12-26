@@ -464,7 +464,7 @@
         </div>
         <div class="file">
           <div class="file-name">prices.py</div>
-          <p>Only network file. Fetches prices and day-ahead solar/wind/load forecasts with retry and backoff; validates payloads, converts to ct/kWh and GW, resamples to Berlin hours, repairs quarter-hour gaps up to 3 h, derives complete days.</p>
+          <p>Only network file. Fetches prices and day-ahead solar/wind/load forecasts from Energy-Charts with retry and backoff, falling back to SMARD weekly hourly chunks when Energy-Charts fails; validates payloads, converts to ct/kWh and GW, resamples to Berlin hours, repairs gaps up to 3 h, derives complete days.</p>
           <div class="chips"><span class="chip conn">imports → config.py</span><span class="chip">HTTP → Energy-Charts API</span><span class="chip">used by → model, gbdt, cli</span></div>
         </div>
         <div class="file">

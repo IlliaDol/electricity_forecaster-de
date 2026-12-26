@@ -1,6 +1,6 @@
 # DE-LU day-ahead electricity price forecaster
 
-An automated forecast for German/Luxembourg (DE-LU) day-ahead electricity prices, refreshed every hour by GitHub Actions. It fetches prices and day-ahead wind, solar and load forecasts from the free Energy-Charts API, checks and converts them to ct/kWh (prices) and GW (forecasts), and produces:
+An automated forecast for German/Luxembourg (DE-LU) day-ahead electricity prices, refreshed every hour by GitHub Actions. It fetches prices and day-ahead wind, solar and load forecasts from the free Energy-Charts API (falling back to SMARD.de chart data when Energy-Charts is unavailable), checks and converts them to ct/kWh (prices) and GW (forecasts), and produces:
 
 - a cheapest 3-hour window recommendation for tomorrow;
 - a gradient-boosted tree (GBDT) forecast chart for the forecast day, with its 95% band;
@@ -45,7 +45,7 @@ python forecast.py
 
 ## Data
 
-Prices and day-ahead solar, wind and load forecasts come from the Energy-Charts API (`bzn=DE-LU`; `public_power_forecast` for `solar`, `wind_onshore`, `wind_offshore` and `load`; 15-minute source data resampled to hourly ct/kWh and GW). Source attribution: CC BY 4.0 from Bundesnetzagentur | SMARD.de via Energy-Charts.
+Prices and day-ahead solar, wind and load forecasts come from the Energy-Charts API (`bzn=DE-LU`; `public_power_forecast` for `solar`, `wind_onshore`, `wind_offshore` and `load`; 15-minute source data resampled to hourly ct/kWh and GW). If Energy-Charts fails (for example an HTTP 503 outage), the run falls back to SMARD.de's chart-data API (`4169`/`DE-LU` hourly day-ahead prices; `125` solar, `123` wind onshore, `3791` wind offshore and `411` load under `DE`; weekly hourly chunks with the same ct/kWh and GW contract). Source attribution: CC BY 4.0 from Bundesnetzagentur | SMARD.de via Energy-Charts.
 
 ## Project layout
 
