@@ -41,9 +41,8 @@ What makes the shape non-obvious is the data source, verified live on 2026-12-20
   fallback reads all chunks overlapping the 1095-day window, drops unpublished trailing nulls,
   enforces the same Berlin hourly alignment and gap contract (up to 3 h interpolated; longer fails)
   and converts EUR/MWh by /10 to ct/kWh and MW by /1000 to GW. A run stays green and uses GBDT
-  whenever the SMARD features cover the forecast day; if history is covered but the forecast day
-  is not yet published, it reuses the previous day's same-hour forecast profile (with a warning)
-  so GBDT still runs; only a missing historical hour forces plain SARIMAX.
+  whenever the SMARD features cover the forecast day; otherwise it still warns and falls back to
+  plain SARIMAX.
 
 So one fetched series mixes history and already-known tomorrow. Which day is published, which day
 is forecast, and what the recommendation rests on must be **derived** from the data, never assumed
