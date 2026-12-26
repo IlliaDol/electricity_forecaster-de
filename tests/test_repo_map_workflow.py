@@ -77,9 +77,7 @@ def test_repo_map_and_project_map_write_directly_into_site_dir(tmp_path):
     assert not (site / "repo-map.origin-main.html").exists()
     assert not (ROOT / "docs" / "repo-map.html").exists()
     forecast_json = site / "forecast.json"
-    forecast_json.write_text(
-        json.dumps({"updated_at": "2026-12-26T16:46+01:00"}), encoding="utf-8"
-    )
+    forecast_json.write_text(json.dumps({"updated_at": "2026-12-26T16:46+01:00"}), encoding="utf-8")
 
     built_project = subprocess.run(
         [

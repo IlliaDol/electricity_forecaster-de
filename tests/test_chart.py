@@ -20,30 +20,9 @@ from forecaster.recommend import Recommendation, Window
 
 
 def test_build_chart_shows_last_history_forecast_band_and_window():
-    observed_hours = pd.date_range(
-        pd.Timestamp("2026-12-19 00:00", tz="Europe/Berlin").tz_convert("UTC"),
-        periods=72,
-        freq="1h",
-    ).tz_convert("Europe/Berlin")
-    forecast_hours = pd.date_range(
-        start=observed_hours[-1] + pd.Timedelta(hours=1),
-        periods=24,
-        freq="1h",
+    observed_hours, forecast_hours, prices, forecast, recommendation, updated_at = (
+        make_chart_inputs()
     )
-    prices = pd.Series(
-        np.linspace(80.0, 120.0, len(observed_hours)),
-        index=observed_hours,
-        name="ct_kwh",
-    )
-    mean = pd.Series(np.linspace(100.0, 110.0, 24), index=forecast_hours)
-    forecast = Forecast(mean=mean, lower=mean - 5.0, upper=mean + 5.0)
-    window = Window(
-        start=forecast_hours[3],
-        end=forecast_hours[6],
-        avg_ct_kwh=100.0,
-    )
-    recommendation = Recommendation(window=window, source="forecast")
-    updated_at = datetime(2026, 12, 20, 18, 0, tzinfo=ZoneInfo("Europe/Berlin"))
 
     fig = build_chart(
         prices,
