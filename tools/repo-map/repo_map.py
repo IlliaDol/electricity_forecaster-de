@@ -55,6 +55,9 @@ SKIP_DIRS = {
     "site-packages",
     ".eggs",
     ".ipynb_checkpoints",
+    "_site",
+    "_forecast",
+    "benchmark-results",
 }
 KEEP_DOT_DIRS = {".github", ".gitlab", ".circleci", ".devcontainer"}
 
